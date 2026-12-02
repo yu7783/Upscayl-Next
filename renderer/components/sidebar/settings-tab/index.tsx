@@ -26,6 +26,7 @@ import AutoUpdateToggle from "./auto-update-toggle";
 import TTAModeToggle from "./tta-mode-toggle";
 import SystemInfo from "./system-info";
 import CopyMetadataToggle from "./copy-metadata-toggle";
+import ModernGuiToggle from "./modern-gui-toggle";
 
 interface IProps {
   batchMode: boolean;
@@ -170,6 +171,12 @@ function SettingsTab({
             <TurnOffNotificationsToggle />
             <AutoUpdateToggle />
           </SettingsSection>
+
+          {FEATURE_FLAGS.EXPERIMENTAL_MODERN_GUI && (
+            <SettingsSection title={t("SETTINGS.SECTIONS.EXPERIMENTAL")}>
+              <ModernGuiToggle />
+            </SettingsSection>
+          )}
 
           <SettingsSection title={t("SETTINGS.SECTIONS.MODELS")}>
             <CustomModelsFolderSelect

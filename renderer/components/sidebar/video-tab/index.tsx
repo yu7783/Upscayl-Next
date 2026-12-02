@@ -228,7 +228,7 @@ const VideoTab = ({
   const isRunning = progress.length > 0;
 
   return (
-    <div className="animate-step-in flex h-screen flex-col gap-5 overflow-y-auto overflow-x-hidden p-5">
+    <div className="animate-step-in flex h-full flex-col gap-5 overflow-y-auto overflow-x-hidden p-5">
       <RecipeBar />
 
       {/* FFmpeg Status */}

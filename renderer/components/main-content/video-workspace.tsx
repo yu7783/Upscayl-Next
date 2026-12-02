@@ -126,7 +126,7 @@ const VideoWorkspace = ({
     const succeeded = batchVideoResults.filter((r) => r.status === "done").length;
     return (
       <div
-        className="flex h-screen w-full flex-col overflow-hidden bg-base-300"
+        className="flex h-full w-full flex-col overflow-hidden bg-base-300"
         onDoubleClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-base-content/10 bg-base-100 px-4 py-3">
@@ -251,7 +251,7 @@ const VideoWorkspace = ({
 
     return (
       <div
-        className="flex h-screen w-full flex-col overflow-hidden bg-base-300"
+        className="flex h-full w-full flex-col overflow-hidden bg-base-300"
         onDoubleClick={(e) => e.stopPropagation()}
       >
         {/* Top bar */}
@@ -442,7 +442,7 @@ const VideoWorkspace = ({
   // Source preview state: video selected, ready to upscale
   return (
     <div
-      className="flex h-screen w-full flex-col overflow-hidden bg-base-300"
+      className="flex h-full w-full flex-col overflow-hidden bg-base-300"
       onDoubleClick={(e) => e.stopPropagation()}
     >
       <div className="flex items-center justify-between gap-2 border-b border-base-content/10 bg-base-100 px-4 py-2.5 text-xs">

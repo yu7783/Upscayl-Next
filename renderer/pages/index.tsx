@@ -17,6 +17,7 @@ import {
   videoBatchModeAtom,
   videoBatchPathsAtom,
   roiRectAtom,
+  modernGuiAtom,
 } from "../atoms/user-settings-atom";
 import useLogger from "../components/hooks/use-logger";
 import { useToast } from "@/components/ui/use-toast";
@@ -25,8 +26,11 @@ import UpscaylSVGLogo from "@/components/icons/upscayl-logo-svg";
 import { translationAtom } from "@/atoms/translations-atom";
 import Sidebar from "@/components/sidebar";
 import MainContent from "@/components/main-content";
+import StudioTopbar from "@/components/modern/studio-topbar";
+import StudioCommandPalette from "@/components/modern/command-palette";
 import getDirectoryFromPath from "@common/get-directory-from-path";
 import { FEATURE_FLAGS } from "@common/feature-flags";
+import { isModernGuiActive } from "@common/modern-gui-helpers";
 import {
   BatchVideoDonePayload,
   BatchVideoItemResult,
@@ -45,12 +49,37 @@ import { ImageFormat, VALID_IMAGE_FORMATS } from "@/lib/valid-formats";
 import { initCustomModels } from "@/components/hooks/use-custom-models";
 import { OnboardingDialog } from "@/components/main-content/onboarding-dialog";
 import useSystemInfo from "@/components/hooks/use-system-info";
+import useUpscaylVersion from "@/components/hooks/use-upscayl-version";
 
 const Home = () => {
   const t = useAtomValue(translationAtom);
   const logit = useLogger();
   const { toast } = useToast();
   const { systemInfo } = useSystemInfo();
+  const version = useUpscaylVersion();
+
+  const modernGuiPreference = useAtomValue(modernGuiAtom);
+  const modernGuiActive = isModernGuiActive(
+    FEATURE_FLAGS.EXPERIMENTAL_MODERN_GUI,
+    modernGuiPreference,
+  );
+  const [modelManagerOpen, setModelManagerOpen] = useState(false);
+  const [queueDrawerOpen, setQueueDrawerOpen] = useState(false);
+  const [queueActiveCount, setQueueActiveCount] = useState(0);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.modernGui = modernGuiActive
+        ? "true"
+        : "false";
+    }
+    return () => {
+      if (typeof document !== "undefined") {
+        delete document.documentElement.dataset.modernGui;
+      }
+    };
+  }, [modernGuiActive]);
 
   initCustomModels();
 
@@ -710,71 +739,125 @@ const Home = () => {
     );
   }
 
+  const sidebarElement = (
+    <Sidebar
+      imagePath={imagePath}
+      dimensions={dimensions}
+      setUpscaledImagePath={setUpscaledImagePath}
+      setMultiModelResults={setMultiModelResults}
+      setMultiModelStopped={setMultiModelStopped}
+      setRoiPreview={setRoiPreview}
+      batchFolderPath={batchFolderPath}
+      setUpscaledBatchFolderPath={setUpscaledBatchFolderPath}
+      selectImageHandler={selectImageHandler}
+      selectFolderHandler={selectFolderHandler}
+      videoPath={videoPath}
+      videoInfo={videoInfo}
+      ffmpegStatus={ffmpegStatus}
+      videoSessions={videoSessions}
+      setVideoDoneInfo={setVideoDoneInfo}
+      setBatchVideoResults={setBatchVideoResults}
+      selectVideoHandler={selectVideoHandler}
+      selectMultipleVideosHandler={selectMultipleVideosHandler}
+      resumeVideoSessionHandler={resumeVideoSessionHandler}
+      discardVideoSessionHandler={discardVideoSessionHandler}
+      registerImageActions={(actions) => {
+        imageActionsRef.current = actions;
+      }}
+      modernGui={modernGuiActive}
+      modelManagerOpen={modelManagerOpen}
+      setModelManagerOpen={setModelManagerOpen}
+      queueDrawerOpen={queueDrawerOpen}
+      setQueueDrawerOpen={setQueueDrawerOpen}
+      onQueueActiveCountChange={setQueueActiveCount}
+    />
+  );
+
+  const mainContentElement = (
+    <MainContent
+      imagePath={imagePath}
+      resetImagePaths={resetImagePaths}
+      upscaledBatchFolderPath={upscaledBatchFolderPath}
+      setImagePath={setImagePath}
+      validateImagePath={validateImagePath}
+      selectFolderHandler={selectFolderHandler}
+      selectImageHandler={selectImageHandler}
+      batchFolderPath={batchFolderPath}
+      upscaledImagePath={upscaledImagePath}
+      multiModelResults={multiModelResults}
+      setMultiModelResults={setMultiModelResults}
+      multiModelStopped={multiModelStopped}
+      roiPreview={roiPreview}
+      onExitRoiPreview={() => {
+        setRoiPreview(null);
+        setMultiModelResults([]);
+      }}
+      onRunRoiUpscale={() => {
+        imageActionsRef.current.runRoiUpscale();
+      }}
+      onUpscaleFullFromRoi={() => {
+        setRoiPreview(null);
+        imageActionsRef.current.runFullUpscale();
+      }}
+      setDimensions={setDimensions}
+      videoPath={videoPath}
+      videoInfo={videoInfo}
+      videoDoneInfo={videoDoneInfo}
+      batchVideoResults={batchVideoResults}
+      ffmpegStatus={ffmpegStatus}
+      selectVideoHandler={selectVideoHandler}
+      loadVideoPath={loadVideoPath}
+      resetVideoHandler={resetVideoHandler}
+      modernGui={modernGuiActive}
+    />
+  );
+
+  if (modernGuiActive) {
+    return (
+      <div
+        data-modern-gui="true"
+        className="flex h-screen w-screen flex-col overflow-hidden bg-base-300"
+        onPaste={(e) => console.log(e)}
+      >
+        <StudioTopbar
+          version={version}
+          onOpenModelManager={() => setModelManagerOpen(true)}
+          onOpenQueue={() => setQueueDrawerOpen(true)}
+          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+          queueActiveCount={queueActiveCount}
+        />
+        <div className="flex min-h-0 flex-1 flex-row overflow-hidden">
+          {sidebarElement}
+          {mainContentElement}
+        </div>
+        <StudioCommandPalette
+          open={commandPaletteOpen}
+          onOpenChange={setCommandPaletteOpen}
+          onSelectImage={selectImageHandler}
+          onSelectFolder={selectFolderHandler}
+          onSelectVideo={selectVideoHandler}
+          onRunUpscale={() => {
+            imageActionsRef.current.runFullUpscale();
+          }}
+          onResetWorkspace={() => {
+            resetImagePaths();
+            resetVideoHandler();
+          }}
+          onOpenModelManager={() => setModelManagerOpen(true)}
+          onOpenQueue={() => setQueueDrawerOpen(true)}
+        />
+        <OnboardingDialog />
+      </div>
+    );
+  }
+
   return (
     <div
       className="flex h-screen w-screen flex-row overflow-hidden bg-base-300"
       onPaste={(e) => console.log(e)}
     >
-      <Sidebar
-        imagePath={imagePath}
-        dimensions={dimensions}
-        setUpscaledImagePath={setUpscaledImagePath}
-        setMultiModelResults={setMultiModelResults}
-        setMultiModelStopped={setMultiModelStopped}
-        setRoiPreview={setRoiPreview}
-        batchFolderPath={batchFolderPath}
-        setUpscaledBatchFolderPath={setUpscaledBatchFolderPath}
-        selectImageHandler={selectImageHandler}
-        selectFolderHandler={selectFolderHandler}
-        videoPath={videoPath}
-        videoInfo={videoInfo}
-        ffmpegStatus={ffmpegStatus}
-        videoSessions={videoSessions}
-        setVideoDoneInfo={setVideoDoneInfo}
-        setBatchVideoResults={setBatchVideoResults}
-        selectVideoHandler={selectVideoHandler}
-        selectMultipleVideosHandler={selectMultipleVideosHandler}
-        resumeVideoSessionHandler={resumeVideoSessionHandler}
-        discardVideoSessionHandler={discardVideoSessionHandler}
-        registerImageActions={(actions) => {
-          imageActionsRef.current = actions;
-        }}
-      />
-      <MainContent
-        imagePath={imagePath}
-        resetImagePaths={resetImagePaths}
-        upscaledBatchFolderPath={upscaledBatchFolderPath}
-        setImagePath={setImagePath}
-        validateImagePath={validateImagePath}
-        selectFolderHandler={selectFolderHandler}
-        selectImageHandler={selectImageHandler}
-        batchFolderPath={batchFolderPath}
-        upscaledImagePath={upscaledImagePath}
-        multiModelResults={multiModelResults}
-        setMultiModelResults={setMultiModelResults}
-        multiModelStopped={multiModelStopped}
-        roiPreview={roiPreview}
-        onExitRoiPreview={() => {
-          setRoiPreview(null);
-          setMultiModelResults([]);
-        }}
-        onRunRoiUpscale={() => {
-          imageActionsRef.current.runRoiUpscale();
-        }}
-        onUpscaleFullFromRoi={() => {
-          setRoiPreview(null);
-          imageActionsRef.current.runFullUpscale();
-        }}
-        setDimensions={setDimensions}
-        videoPath={videoPath}
-        videoInfo={videoInfo}
-        videoDoneInfo={videoDoneInfo}
-        batchVideoResults={batchVideoResults}
-        ffmpegStatus={ffmpegStatus}
-        selectVideoHandler={selectVideoHandler}
-        loadVideoPath={loadVideoPath}
-        resetVideoHandler={resetVideoHandler}
-      />
+      {sidebarElement}
+      {mainContentElement}
       <OnboardingDialog />
     </div>
   );

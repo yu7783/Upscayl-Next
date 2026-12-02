@@ -1,6 +1,6 @@
 "use client";
 import useLogger from "../hooks/use-logger";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { ELECTRON_COMMANDS } from "@common/electron-commands";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
@@ -37,6 +37,7 @@ import { ImageFormat, VALID_IMAGE_FORMATS } from "@/lib/valid-formats";
 import ProgressBar from "./progress-bar";
 import InstructionsCard from "./instructions-card";
 import MoreOptionsDrawer from "./more-options-drawer";
+import StudioCanvasHud from "../modern/studio-canvas-hud";
 import useUpscaylVersion from "../hooks/use-upscayl-version";
 import MacTitlebarDragRegion from "./mac-titlebar-drag-region";
 import LensViewer from "./lens-view";
@@ -78,6 +79,7 @@ type MainContentProps = {
   selectVideoHandler: () => Promise<void>;
   loadVideoPath: (path: string) => Promise<void>;
   resetVideoHandler: () => void;
+  modernGui?: boolean;
 };
 
 const MainContent = ({
@@ -106,6 +108,7 @@ const MainContent = ({
   selectVideoHandler,
   loadVideoPath,
   resetVideoHandler,
+  modernGui = false,
 }: MainContentProps) => {
   const t = useTranslation();
   const logit = useLogger();
@@ -125,6 +128,8 @@ const MainContent = ({
   const roiMode = useAtomValue(roiModeAtom);
   const [roiRect, setRoiRect] = useAtom(roiRectAtom);
   const [singleBlendOpen, setSingleBlendOpen] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragCounterRef = useRef(0);
 
   useEffect(() => {
     setSingleBlendOpen(false);
@@ -173,9 +178,15 @@ const MainContent = ({
   // DRAG AND DROP HANDLERS
   const handleDragEnter = (e) => {
     e.preventDefault();
+    dragCounterRef.current += 1;
+    setIsDragging(true);
   };
   const handleDragLeave = (e) => {
     e.preventDefault();
+    dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+    if (dragCounterRef.current === 0) {
+      setIsDragging(false);
+    }
   };
   const handleDragOver = (e) => {
     e.preventDefault();
@@ -196,6 +207,8 @@ const MainContent = ({
 
   const handleDrop = (e) => {
     e.preventDefault();
+    dragCounterRef.current = 0;
+    setIsDragging(false);
     if (
       e.dataTransfer.items.length === 0 ||
       e.dataTransfer.files.length === 0
@@ -388,7 +401,9 @@ const MainContent = ({
 
   return (
     <div
-      className="relative flex h-screen w-full flex-col items-center justify-center"
+      className={`relative flex h-full w-full flex-col items-center justify-center overflow-hidden ${
+        modernGui ? "studio-canvas-bg" : ""
+      }`}
       onDrop={handleDrop}
       onDragOver={handleDragOver}
       onDragEnter={handleDragEnter}
@@ -401,7 +416,15 @@ const MainContent = ({
             : selectImageHandler
       }
     >
-      <MacTitlebarDragRegion />
+      {!modernGui && <MacTitlebarDragRegion />}
+
+      {modernGui && isDragging && !showInformationCard && (
+        <div className="pointer-events-none absolute inset-3 z-50 flex items-center justify-center rounded-2xl border-2 border-dashed border-primary bg-primary/10 backdrop-blur-xs">
+          <div className="studio-hud rounded-xl px-5 py-3 text-sm font-semibold text-base-content">
+            {t("MODERN_GUI.DROP_ACTIVE_TITLE")}
+          </div>
+        </div>
+      )}
 
       {showProgressOverlay && (
         <ProgressBar
@@ -411,6 +434,7 @@ const MainContent = ({
           batchProgress={batchProgress}
           multiModelProgress={multiModelProgress}
           videoProgress={videoProgress}
+          modernGui={modernGui}
         />
       )}
 
@@ -430,14 +454,34 @@ const MainContent = ({
 
       {/* DEFAULT PANE INFO */}
       {showInformationCard && (
-        <InstructionsCard version={version} batchMode={batchMode} />
+        <InstructionsCard
+          version={version}
+          batchMode={batchMode}
+          modernGui={modernGui}
+          isDragging={isDragging}
+          onBrowse={batchMode ? selectFolderHandler : selectImageHandler}
+        />
       )}
 
-      {!isVideoTab && (
+      {!isVideoTab && !modernGui && (
         <MoreOptionsDrawer
           zoomAmount={zoomAmount}
           setZoomAmount={setZoomAmount}
           resetImagePaths={resetImagePaths}
+        />
+      )}
+
+      {!isVideoTab && modernGui && !showInformationCard && !showProgressOverlay && (
+        <StudioCanvasHud
+          zoomAmount={zoomAmount}
+          setZoomAmount={setZoomAmount}
+          resetImagePaths={resetImagePaths}
+          hasImage={imagePath.length > 0 || batchFolderPath.length > 0}
+          hasUpscaledImage={upscaledImagePath.length > 0}
+          batchMode={batchMode}
+          hasMultiModelResults={hasMultiModelResults}
+          singleBlendOpen={singleBlendOpen}
+          onToggleBlend={() => setSingleBlendOpen((v) => !v)}
         />
       )}
 
@@ -477,18 +521,32 @@ const MainContent = ({
         batchMode &&
         upscaledBatchFolderPath.length === 0 &&
         batchFolderPath.length > 0 && (
-          <p className="select-none text-base-content">
-            <span className="font-bold">
+          <div
+            className={
+              modernGui
+                ? "studio-card animate-studio-in mx-6 flex max-w-lg flex-col items-center gap-2 p-6 text-center"
+                : ""
+            }
+          >
+            <p className="select-none text-sm font-semibold text-base-content">
               {t("APP.PROGRESS.BATCH.SELECTED_FOLDER_TITLE")}
-            </span>{" "}
-            {batchFolderPath}
-          </p>
+            </p>
+            <p className="break-all text-xs text-base-content/70">
+              {batchFolderPath}
+            </p>
+          </div>
         )}
 
       {/* BATCH UPSCALE DONE INFO */}
       {!isVideoTab && batchMode && upscaledBatchFolderPath.length > 0 && (
-        <div className="z-50 flex flex-col items-center">
-          <p className="select-none py-4 font-bold text-base-content">
+        <div
+          className={
+            modernGui
+              ? "studio-card animate-studio-in z-40 flex flex-col items-center gap-3 p-6 text-center"
+              : "z-50 flex flex-col items-center"
+          }
+        >
+          <p className="select-none py-2 font-bold text-base-content">
             {t("APP.PROGRESS.BATCH.DONE_TITLE")}
           </p>
           <button
@@ -500,8 +558,9 @@ const MainContent = ({
         </div>
       )}
 
-      {/* SINGLE IMAGE BLEND FLOATING TOGGLE */}
-      {!isVideoTab &&
+      {/* SINGLE IMAGE BLEND FLOATING TOGGLE (Classic mode only; Modern mode has it in StudioCanvasHud) */}
+      {!modernGui &&
+        !isVideoTab &&
         !batchMode &&
         !hasMultiModelResults &&
         upscaledImagePath.length > 0 &&
@@ -528,7 +587,7 @@ const MainContent = ({
         upscaledImagePath.length > 0 &&
         imagePath.length > 0 && (
           <div
-            className="h-screen w-full"
+            className="h-full w-full"
             onDoubleClick={(e) => e.stopPropagation()}
           >
             <BlendPanel

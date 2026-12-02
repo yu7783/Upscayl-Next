@@ -233,3 +233,9 @@ export const roiRectAtom = atom(
 export const customRecipesAtom = atomWithStorage<
   import("@common/recipe-helpers").UpscaylRecipe[]
 >("customRecipes", []);
+
+// Experimental Modern Studio GUI
+export const modernGuiAtom = atomWithStorage<boolean>(
+  "experimentalModernGui",
+  true,
+);

@@ -44,6 +44,7 @@ import {
   faceRestoreAtom,
   faceRestoreStrengthAtom,
   roiRectAtom,
+  modernGuiAtom,
 } from "../../atoms/user-settings-atom";
 import useLogger from "../hooks/use-logger";
 import {
@@ -63,6 +64,7 @@ import {
   VideoUpscaylPayload,
 } from "@common/types/types";
 import getFilenameFromPath from "@common/get-file-name";
+import { FEATURE_FLAGS } from "@common/feature-flags";
 import {
   QueueSnapshot,
   summarizeQueue,
@@ -70,6 +72,7 @@ import {
 import { parseTimeInput } from "@common/video-upscayl-helpers";
 import { useToast } from "@/components/ui/use-toast";
 import UpscaylSteps from "./upscayl-tab/upscayl-steps";
+import StudioImagePanel from "../modern/studio-image-panel";
 import VideoTab from "./video-tab";
 import SettingsTab from "./settings-tab";
 import ModelManagerDialog from "./model-manager-dialog";
@@ -78,7 +81,7 @@ import Footer from "../footer";
 import { NewsModal } from "../news-modal";
 import Tabs from "../tabs";
 import Header from "../header";
-import { ChevronLeftIcon } from "../icons/original-icons";
+import { ChevronLeftIcon, FlaskIcon } from "../icons/original-icons";
 import { logAtom } from "@/atoms/log-atom";
 import { ELECTRON_COMMANDS } from "@common/electron-commands";
 import { resolveUpscaylMode } from "@common/resolve-upscayl-mode";
@@ -109,6 +112,12 @@ const Sidebar = ({
   resumeVideoSessionHandler,
   discardVideoSessionHandler,
   registerImageActions,
+  modernGui = false,
+  modelManagerOpen: controlledModelManagerOpen,
+  setModelManagerOpen: setControlledModelManagerOpen,
+  queueDrawerOpen: controlledQueueDrawerOpen,
+  setQueueDrawerOpen: setControlledQueueDrawerOpen,
+  onQueueActiveCountChange,
 }: {
   setUpscaledImagePath: React.Dispatch<React.SetStateAction<string>>;
   setMultiModelResults: React.Dispatch<React.SetStateAction<MultiModelResult[]>>;
@@ -141,11 +150,18 @@ const Sidebar = ({
     runFullUpscale: () => Promise<void>;
     runRoiUpscale: () => Promise<void>;
   }) => void;
+  modernGui?: boolean;
+  modelManagerOpen?: boolean;
+  setModelManagerOpen?: React.Dispatch<React.SetStateAction<boolean>>;
+  queueDrawerOpen?: boolean;
+  setQueueDrawerOpen?: React.Dispatch<React.SetStateAction<boolean>>;
+  onQueueActiveCountChange?: (count: number) => void;
 }) => {
   const t = useTranslation();
   const logit = useLogger();
   const { toast } = useToast();
   const version = useUpscaylVersion();
+  const setModernGui = useSetAtom(modernGuiAtom);
 
   // LOCAL STATES
   const [selectedModelId] = useAtom(selectedModelIdAtom);
@@ -575,8 +591,22 @@ const Sidebar = ({
     logit("🏁 BATCH_VIDEO_UPSCAYL", String(videoBatchPaths.length));
   };
 
-  const [modelManagerOpen, setModelManagerOpen] = useState(false);
-  const [queueDrawerOpen, setQueueDrawerOpen] = useState(false);
+  const [internalModelManagerOpen, setInternalModelManagerOpen] =
+    useState(false);
+  const [internalQueueDrawerOpen, setInternalQueueDrawerOpen] = useState(false);
+  const modelManagerOpen =
+    controlledModelManagerOpen !== undefined
+      ? controlledModelManagerOpen
+      : internalModelManagerOpen;
+  const setModelManagerOpen =
+    setControlledModelManagerOpen ?? setInternalModelManagerOpen;
+  const queueDrawerOpen =
+    controlledQueueDrawerOpen !== undefined
+      ? controlledQueueDrawerOpen
+      : internalQueueDrawerOpen;
+  const setQueueDrawerOpen =
+    setControlledQueueDrawerOpen ?? setInternalQueueDrawerOpen;
+
   const [queueSnapshot, setQueueSnapshot] = useState<QueueSnapshot>({
     jobs: [],
     isRunning: false,
@@ -602,6 +632,11 @@ const Sidebar = ({
   }, []);
 
   const queueSummary = summarizeQueue(queueSnapshot.jobs);
+  const queueActiveCount = queueSummary.pending + queueSummary.running;
+
+  useEffect(() => {
+    onQueueActiveCountChange?.(queueActiveCount);
+  }, [queueActiveCount, onQueueActiveCountChange]);
 
   const enqueueImageJobHandler = async () => {
     const mode = resolveUpscaylMode({
@@ -764,6 +799,84 @@ const Sidebar = ({
     });
   };
 
+  if (modernGui) {
+    return (
+      <>
+        <aside
+          className={`studio-surface relative flex h-full min-w-[330px] max-w-[330px] flex-col border-y-0 border-l-0 ${
+            showSidebar ? "" : "hidden"
+          }`}
+        >
+          <NewsModal />
+
+          {selectedTab === 0 && (
+            <StudioImagePanel
+              selectImageHandler={selectImageHandler}
+              selectFolderHandler={selectFolderHandler}
+              upscaylHandler={upscaylHandler}
+              roiUpscaleHandler={roiUpscaleHandler}
+              enqueueImageJobHandler={enqueueImageJobHandler}
+              batchMode={batchMode}
+              setBatchMode={setBatchMode}
+              imagePath={imagePath}
+              batchFolderPath={batchFolderPath}
+              doubleUpscayl={doubleUpscayl}
+              setDoubleUpscayl={setDoubleUpscayl}
+              dimensions={dimensions}
+            />
+          )}
+
+          {selectedTab === 1 && (
+            <VideoTab
+              videoPath={videoPath}
+              videoInfo={videoInfo}
+              ffmpegStatus={ffmpegStatus}
+              videoSessions={videoSessions}
+              selectVideoHandler={selectVideoHandler}
+              selectMultipleVideosHandler={selectMultipleVideosHandler}
+              upscaylVideoHandler={upscaylVideoHandler}
+              batchVideoHandler={batchVideoHandler}
+              enqueueVideoJobHandler={enqueueVideoJobHandler}
+              resumeVideoSessionHandler={resumeVideoSessionHandler}
+              discardVideoSessionHandler={discardVideoSessionHandler}
+            />
+          )}
+        </aside>
+
+        {selectedTab === 2 && (
+          <div className="fixed inset-0 z-[100] h-screen w-screen overflow-hidden bg-base-300">
+            <SettingsTab
+              batchMode={batchMode}
+              compression={compression}
+              setCompression={setCompression}
+              gpuId={gpuId}
+              setGpuId={setGpuId}
+              saveImageAs={saveImageAs}
+              setSaveImageAs={setSaveImageAs}
+              logData={logData}
+              show={showCloudModal}
+              setShow={setShowCloudModal}
+              setDontShowCloudModal={setDontShowCloudModal}
+              onClose={() => setSelectedTab(0)}
+            />
+          </div>
+        )}
+
+        <ModelManagerDialog
+          open={modelManagerOpen}
+          onClose={() => setModelManagerOpen(false)}
+        />
+
+        <JobQueueDrawer
+          open={queueDrawerOpen}
+          onClose={() => setQueueDrawerOpen(false)}
+          snapshot={queueSnapshot}
+          onRefresh={setQueueSnapshot}
+        />
+      </>
+    );
+  }
+
   return (
     <>
       {/* TOP LOGO WHEN SIDEBAR IS HIDDEN */}
@@ -797,8 +910,24 @@ const Sidebar = ({
           setSelectedTab={setSelectedTab}
           onOpenModelManager={() => setModelManagerOpen(true)}
           onOpenQueue={() => setQueueDrawerOpen(true)}
-          queueActiveCount={queueSummary.pending + queueSummary.running}
+          queueActiveCount={queueActiveCount}
         />
+
+        {FEATURE_FLAGS.EXPERIMENTAL_MODERN_GUI && selectedTab !== 2 && (
+          <button
+            type="button"
+            onClick={() => setModernGui(true)}
+            className="mx-3 mb-1 flex items-center justify-between gap-2 rounded-btn border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-medium text-base-content transition-colors hover:bg-primary/20"
+          >
+            <span className="flex items-center gap-1.5">
+              <FlaskIcon className="h-3.5 w-3.5 text-primary" />
+              <span>{t("MODERN_GUI.TRY_MODERN_BANNER")}</span>
+            </span>
+            <span className="badge badge-primary badge-xs">
+              {t("MODERN_GUI.EXPERIMENTAL_BADGE")}
+            </span>
+          </button>
+        )}
 
         {selectedTab === 0 && (
           <UpscaylSteps

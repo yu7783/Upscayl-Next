@@ -10,6 +10,7 @@ import {
   VideoProgressInfo,
 } from "@common/types/types";
 import { ModelId, MODELS } from "@common/models-list";
+import { StopSquareIcon } from "../icons/original-icons";
 
 const clampPercent = (value: number) => Math.min(Math.max(value, 0), 100);
 
@@ -32,6 +33,7 @@ function ProgressBar({
   batchProgress,
   multiModelProgress,
   videoProgress,
+  modernGui = false,
 }: {
   progress: string;
   batchMode: boolean;
@@ -44,6 +46,7 @@ function ProgressBar({
   };
   multiModelProgress?: MultiModelProgressInfo | null;
   videoProgress?: VideoProgressInfo | null;
+  modernGui?: boolean;
 }) {
   const t = useAtomValue(translationAtom);
   const logit = useLogger();
@@ -283,6 +286,115 @@ function ProgressBar({
           ? t("VIDEO_UPSCAYL.STAGE_INTERPOLATING")
           : t("VIDEO_UPSCAYL.STAGE_ENCODING")
     : "";
+
+  if (modernGui) {
+    const activeStageTag =
+      multiModelLabel || videoStageLabel || passLabel || "";
+
+    return (
+      <div className="absolute inset-0 z-50 flex items-center justify-center bg-base-300/65 p-4 backdrop-blur-md">
+        <div className="studio-hud animate-studio-in flex w-full max-w-md flex-col gap-4 rounded-2xl p-6">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15">
+                <UpscaylSVGLogo className="spinner h-6 w-6" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-base-content">
+                  {t("APP.PROGRESS_BAR.IN_PROGRESS_TITLE")}
+                </p>
+                {activeStageTag && (
+                  <p className="truncate text-xs font-medium text-primary">
+                    {activeStageTag}
+                  </p>
+                )}
+              </div>
+            </div>
+            <span className="text-xl font-bold tabular-nums text-base-content">
+              {overallPercent !== null ? `${overallPercent}%` : "…"}
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            {overallPercent !== null ? (
+              <div className="h-2 w-full overflow-hidden rounded-full bg-base-300">
+                <div
+                  className="h-full rounded-full bg-primary transition-all duration-300 ease-out"
+                  style={{ width: `${overallPercent}%` }}
+                />
+              </div>
+            ) : (
+              <progress className="progress progress-primary h-2 w-full" />
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-base-content/70">
+              <span className="max-w-[260px] truncate font-medium text-base-content/85">
+                {videoProgress?.message || progress}
+              </span>
+              {showBatchProgress && (
+                <span className="tabular-nums">
+                  {t("APP.PROGRESS_BAR.BATCH_COUNT_TITLE", {
+                    completed: String(
+                      Math.min(batchProgress.completed, batchProgress.total),
+                    ),
+                    total: String(batchProgress.total),
+                    percent: String(overallPercent ?? 0),
+                  })}
+                </span>
+              )}
+              {videoProgress && videoProgress.totalFrames > 0 && (
+                <span className="tabular-nums">
+                  {videoProgress.completedFrames}/{videoProgress.totalFrames}{" "}
+                  frames
+                  {videoProgress.totalChunks > 1 && videoProgress.chunk > 0
+                    ? ` (${videoProgress.chunk}/${videoProgress.totalChunks})`
+                    : ""}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
+            <div className="rounded-xl bg-base-300/60 px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wider text-base-content/50">
+                {t("MODERN_GUI.ELAPSED_LABEL")}
+              </p>
+              <p className="mt-0.5 font-semibold text-base-content">
+                {formatDuration(elapsedSeconds)}
+              </p>
+            </div>
+            <div className="rounded-xl bg-base-300/60 px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wider text-base-content/50">
+                {t("MODERN_GUI.ETA_LABEL")}
+              </p>
+              <p className="mt-0.5 font-semibold text-base-content">
+                {remainingSeconds !== null
+                  ? `≈ ${formatDuration(remainingSeconds)}`
+                  : t("APP.PROGRESS_BAR.ESTIMATING_TITLE")}
+              </p>
+            </div>
+          </div>
+
+          {remainingFiles !== null && (
+            <p className="text-center text-xs tabular-nums text-base-content/65">
+              {t("APP.PROGRESS_BAR.REMAINING_FILES_TITLE", {
+                count: String(remainingFiles),
+              })}
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={stopHandler}
+            className="btn btn-outline btn-error btn-sm w-full gap-1.5"
+          >
+            <StopSquareIcon className="h-3.5 w-3.5" />
+            <span>{t("APP.PROGRESS_BAR.STOP_BUTTON_TITLE")}</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="absolute z-50 flex h-full w-full flex-col items-center justify-center bg-base-300/50 backdrop-blur-lg">

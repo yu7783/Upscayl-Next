@@ -20,7 +20,8 @@
       "INTERFACE": "Interface",
       "MODELS": "Models",
       "SYSTEM": "System",
-      "SUPPORT": "Support"
+      "SUPPORT": "Support",
+      "EXPERIMENTAL": "Experimental"
     },
     "CHANGE_LANGUAGE": {
       "TITLE": "Сменить язык"
@@ -125,6 +126,10 @@
     "AUTO_OPTIMIZE": {
       "TITLE": "AUTO-OPTIMIZE SETTINGS",
       "DESCRIPTION": "When you pick a built-in model, automatically apply its recommended scale, tile size, TTA and thread settings. Custom models keep your own settings."
+    },
+    "EXPERIMENTAL_MODERN_GUI": {
+      "TITLE": "Modern Studio GUI",
+      "DESCRIPTION": "Enable the redesigned Studio workspace with a top command bar, quick scale presets, floating canvas controls, and Ctrl+K command palette. Disable anytime to return to the Classic GUI."
     }
   },
   "APP": {
@@ -345,5 +350,39 @@
     "MODEL_TITLE": "Model",
     "START_BUTTON": "Upscale Video",
     "SUCCESS_TITLE": "Video upscaled successfully"
+  },
+  "MODERN_GUI": {
+    "EXPERIMENTAL_BADGE": "Experimental",
+    "TOGGLE_INSPECTOR": "Toggle inspector panel",
+    "COMMAND_PALETTE_TITLE": "Open Command Palette (Ctrl+K)",
+    "COMMAND_PALETTE_PLACEHOLDER": "Search actions, modes, scale presets...",
+    "COMMAND_PALETTE_EMPTY": "No matching command found.",
+    "QUICK_ACTIONS": "Quick Actions",
+    "SWITCH_TO_CLASSIC": "Switch back to Classic GUI",
+    "SWITCH_TO_MODERN": "Switch to Experimental Modern GUI",
+    "CLASSIC_LABEL": "Classic",
+    "TRY_MODERN_BANNER": "Switch to Modern Studio GUI",
+    "MODE_LABEL": "Workflow Mode",
+    "MODE_SINGLE": "Single",
+    "MODE_BATCH": "Batch",
+    "MODE_COMPARE": "Compare",
+    "ROI_SHORT": "ROI Crop",
+    "INPUT_LABEL": "Source",
+    "OUTPUT_LABEL": "Output",
+    "CLICK_TO_CHANGE": "Click to replace source",
+    "DROP_OR_BROWSE_HINT": "Drop file on canvas or click to browse",
+    "CUSTOM_SCALE": "Custom",
+    "CHANGE_BUTTON": "Change",
+    "STATS_TITLE": "Session Stats",
+    "ZOOM_IN": "Zoom in",
+    "ZOOM_OUT": "Zoom out",
+    "ZOOM_RESET": "Reset zoom (100%)",
+    "DROP_ACTIVE_TITLE": "Drop file to load into workspace",
+    "PASTE_HINT": "to paste",
+    "ELAPSED_LABEL": "Elapsed",
+    "ETA_LABEL": "Estimated Left",
+    "CMD_GROUP_ACTIONS": "Actions",
+    "CMD_GROUP_NAVIGATION": "Navigation",
+    "CMD_GROUP_MODES": "Modes & Display"
   }
 }

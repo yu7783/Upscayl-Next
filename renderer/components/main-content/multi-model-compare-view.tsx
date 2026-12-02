@@ -253,7 +253,7 @@ const MultiModelCompareView = ({
 
   return (
     <div
-      className="flex h-screen w-full flex-col overflow-hidden bg-base-300"
+      className="flex h-full w-full flex-col overflow-hidden bg-base-300"
       onDoubleClick={(e) => e.stopPropagation()}
     >
       {/* ROI Preview Banner */}

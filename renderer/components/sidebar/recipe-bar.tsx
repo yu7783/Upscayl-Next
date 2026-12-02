@@ -38,8 +38,9 @@ import {
 } from "@common/recipe-helpers";
 import { useToast } from "@/components/ui/use-toast";
 import useTranslation from "../hooks/use-translation";
+import { FlaskIcon } from "../icons/original-icons";
 
-const RecipeBar = () => {
+const RecipeBar = ({ modernGui = false }: { modernGui?: boolean }) => {
   const t = useTranslation();
   const { toast } = useToast();
 
@@ -225,10 +226,27 @@ const RecipeBar = () => {
   };
 
   return (
-    <div className="flex flex-col gap-1.5 rounded-btn border border-base-content/10 bg-base-200/70 p-2.5 text-xs">
+    <div
+      className={
+        modernGui
+          ? "studio-card flex flex-col gap-2 p-2.5 text-xs"
+          : "flex flex-col gap-1.5 rounded-btn border border-base-content/10 bg-base-200/70 p-2.5 text-xs"
+      }
+    >
       <div className="flex items-center justify-between gap-1">
-        <span className="font-semibold text-base-content/80">
-          🧪 {t("RECIPES.TITLE")}
+        <span
+          className={
+            modernGui
+              ? "studio-label flex items-center gap-1.5"
+              : "font-semibold text-base-content/80"
+          }
+        >
+          {modernGui ? (
+            <FlaskIcon className="h-3.5 w-3.5 text-primary" />
+          ) : (
+            "🧪 "
+          )}
+          {t("RECIPES.TITLE")}
         </span>
         <div className="flex items-center gap-1">
           <button

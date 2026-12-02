@@ -81,7 +81,7 @@ const SliderView = ({
           />
         </>
       }
-      className={containerClassName ?? "group h-screen w-full"}
+      className={containerClassName ?? "group h-full w-full"}
     />
   );
 };

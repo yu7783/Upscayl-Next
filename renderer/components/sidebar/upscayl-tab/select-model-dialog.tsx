@@ -10,7 +10,12 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Maximize2, SwatchBookIcon, X } from "../../icons/original-icons";
+import {
+  ChevronRightIcon,
+  Maximize2,
+  SwatchBookIcon,
+  X,
+} from "../../icons/original-icons";
 import { ModelId, MODELS } from "@common/models-list";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
@@ -50,9 +55,13 @@ const engineBadgeClass = (engine: string) => {
 
 type SelectModelDialogProps = {
   multiSelect?: boolean;
+  studioTrigger?: boolean;
 };
 
-const SelectModelDialog = ({ multiSelect = false }: SelectModelDialogProps) => {
+const SelectModelDialog = ({
+  multiSelect = false,
+  studioTrigger = false,
+}: SelectModelDialogProps) => {
   const t = useTranslation();
   const [selectedModelId, setSelectedModelId] = useAtom(selectedModelIdAtom);
   const [selectedCompareModels, setSelectedCompareModels] = useAtom(
@@ -131,18 +140,39 @@ const SelectModelDialog = ({ multiSelect = false }: SelectModelDialogProps) => {
     <div className="flex flex-col gap-3">
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
-          <button className="btn btn-primary justify-start border-border">
-            <SwatchBookIcon className="mr-2 h-5 w-5 shrink-0" />
-            <span className="truncate">
-              {multiSelect
-                ? selectedCompareModels.length > 0
-                  ? t("MULTI_MODEL.SELECT_MODELS_BUTTON", {
-                      count: String(selectedCompareModels.length),
-                    })
-                  : t("MULTI_MODEL.SELECT_MODELS_EMPTY")
-                : getModelDisplayName(selectedModelId)}
-            </span>
-          </button>
+          {studioTrigger ? (
+            <button
+              type="button"
+              className="flex w-full items-center justify-between gap-2 rounded-lg border border-base-content/12 bg-base-300/55 px-3 py-2 text-left text-xs font-semibold text-base-content transition-colors hover:border-base-content/25 hover:bg-base-300/90"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <SwatchBookIcon className="h-4 w-4 shrink-0 text-primary" />
+                <span className="truncate">
+                  {multiSelect
+                    ? selectedCompareModels.length > 0
+                      ? t("MULTI_MODEL.SELECT_MODELS_BUTTON", {
+                          count: String(selectedCompareModels.length),
+                        })
+                      : t("MULTI_MODEL.SELECT_MODELS_EMPTY")
+                    : getModelDisplayName(selectedModelId)}
+                </span>
+              </span>
+              <ChevronRightIcon className="h-3.5 w-3.5 shrink-0 text-base-content/45" />
+            </button>
+          ) : (
+            <button className="btn btn-primary justify-start border-border">
+              <SwatchBookIcon className="mr-2 h-5 w-5 shrink-0" />
+              <span className="truncate">
+                {multiSelect
+                  ? selectedCompareModels.length > 0
+                    ? t("MULTI_MODEL.SELECT_MODELS_BUTTON", {
+                        count: String(selectedCompareModels.length),
+                      })
+                    : t("MULTI_MODEL.SELECT_MODELS_EMPTY")
+                  : getModelDisplayName(selectedModelId)}
+              </span>
+            </button>
+          )}
         </DialogTrigger>
         <DialogContent className="z-50 sm:max-w-lg">
           <DialogHeader>

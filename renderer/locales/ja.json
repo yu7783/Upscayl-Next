@@ -20,7 +20,8 @@
       "INTERFACE": "インターフェース",
       "MODELS": "モデル",
       "SYSTEM": "システム",
-      "SUPPORT": "サポート"
+      "SUPPORT": "サポート",
+      "EXPERIMENTAL": "実験的機能"
     },
     "CHANGE_LANGUAGE": {
       "TITLE": "言語を変更する"
@@ -129,6 +130,10 @@
     },
     "SYSTEM_INFO": {
       "TITLE": "システム情報"
+    },
+    "EXPERIMENTAL_MODERN_GUI": {
+      "TITLE": "モダンスタジオ GUI",
+      "DESCRIPTION": "トップコマンドバー、クイックスケール切替、フローティング操作バー、Ctrl+K コマンドパレットを備えた次世代スタジオUIを有効にします。いつでもクラシックGUIに戻せます。"
     }
   },
   "APP": {
@@ -544,5 +549,39 @@
     "STATUS_ERROR": "エラー",
     "STATUS_CANCELLED": "キャンセル",
     "SHOW_OUTPUT": "出力を開く"
+  },
+  "MODERN_GUI": {
+    "EXPERIMENTAL_BADGE": "実験機能",
+    "TOGGLE_INSPECTOR": "インスペクターパネルを切替",
+    "COMMAND_PALETTE_TITLE": "コマンドパレットを開く (Ctrl+K)",
+    "COMMAND_PALETTE_PLACEHOLDER": "アクション・モード・倍率を検索...",
+    "COMMAND_PALETTE_EMPTY": "一致するコマンドが見つかりません。",
+    "QUICK_ACTIONS": "クイック操作",
+    "SWITCH_TO_CLASSIC": "クラシック GUI に戻す",
+    "SWITCH_TO_MODERN": "モダンスタジオ GUI（実験機能）に切替",
+    "CLASSIC_LABEL": "クラシック",
+    "TRY_MODERN_BANNER": "モダンスタジオ GUI を試す",
+    "MODE_LABEL": "ワークフローモード",
+    "MODE_SINGLE": "単一",
+    "MODE_BATCH": "バッチ",
+    "MODE_COMPARE": "比較",
+    "ROI_SHORT": "範囲プレビュー",
+    "INPUT_LABEL": "入力ソース",
+    "OUTPUT_LABEL": "出力先",
+    "CLICK_TO_CHANGE": "クリックして変更",
+    "DROP_OR_BROWSE_HINT": "キャンバスへドロップまたは選択",
+    "CUSTOM_SCALE": "カスタム",
+    "CHANGE_BUTTON": "変更",
+    "STATS_TITLE": "統計情報",
+    "ZOOM_IN": "拡大",
+    "ZOOM_OUT": "縮小",
+    "ZOOM_RESET": "ズームをリセット (100%)",
+    "DROP_ACTIVE_TITLE": "ここにドロップして読み込み",
+    "PASTE_HINT": "で貼り付け",
+    "ELAPSED_LABEL": "経過時間",
+    "ETA_LABEL": "残り時間（目安）",
+    "CMD_GROUP_ACTIONS": "アクション",
+    "CMD_GROUP_NAVIGATION": "ナビゲーション",
+    "CMD_GROUP_MODES": "モード・表示"
   }
 }
