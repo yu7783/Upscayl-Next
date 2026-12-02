@@ -1,0 +1,36 @@
+name: Preview Build (Windows Artifact Only)
+
+on:
+  push:
+    branches:
+      - "feat/experimental-modern-gui"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-preview:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install, Test, and Build Windows Preview
+        shell: pwsh
+        run: |
+          npm ci
+          npm test
+          npm run dist:win -- --publish never
+
+      - name: Upload Windows Preview Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: upscayl-next-modern-gui-preview-windows
+          retention-days: 14
+          path: |
+            dist/*.zip
+            dist/*.exe
