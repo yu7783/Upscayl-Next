@@ -17,7 +17,7 @@
 
 ### [⬇️ Windows版をダウンロード](https://github.com/yu7783/Upscayl-Next/releases/latest)
 
-[▶ 音付きで見る（36秒）](https://yu7783.github.io/Upscayl-Next/ja/#video) · [紹介サイト](https://yu7783.github.io/Upscayl-Next/ja/) · [リリースノート](RELEASE_NOTES_v2.0.3.md) · [不具合を報告](https://github.com/yu7783/Upscayl-Next/issues)
+[▶ 本編を音付きで見る（95秒）](https://yu7783.github.io/Upscayl-Next/ja/#video) · [紹介サイト](https://yu7783.github.io/Upscayl-Next/ja/) · [リリースノート](RELEASE_NOTES_v2.0.3.md) · [不具合を報告](https://github.com/yu7783/Upscayl-Next/issues)
 
 </div>
 
@@ -169,4 +169,4 @@ Vulkan対応のGPUが必要です。
 本プロジェクトは、Nayam Amarshe氏とTGS963氏による [Upscayl](https://github.com/upscayl/upscayl) の派生版です。
 モデルや協力者のクレジットは[英語版README](README.md#license-and-credits)にあります。
 
-このREADMEの素材: 写真「Chelsea」はStefan van der Walt氏、「Coffee」はRachel Michetti氏、映像内のロケットの写真はSpaceX（いずれもCC0、scikit-imageより）。アニメ調の絵は本プロジェクト用に制作しました。
+このREADMEの素材: 写真「Chelsea」はStefan van der Walt氏、「Coffee」はRachel Michetti氏、映像内のロケットの写真はSpaceX（いずれもCC0、scikit-imageより）、銀河の画像はNASA（パブリックドメイン）。アニメ調の絵は本プロジェクト用に制作しました。

@@ -17,7 +17,7 @@
 
 ### [⬇️ Download for Windows](https://github.com/yu7783/Upscayl-Next/releases/latest)
 
-[▶ Watch with sound (36 s)](https://yu7783.github.io/Upscayl-Next/#video) · [Website](https://yu7783.github.io/Upscayl-Next/) · [Release notes](RELEASE_NOTES_v2.0.3.md) · [Report an issue](https://github.com/yu7783/Upscayl-Next/issues)
+[▶ Watch the full film with sound (95 s)](https://yu7783.github.io/Upscayl-Next/#video) · [Website](https://yu7783.github.io/Upscayl-Next/) · [Release notes](RELEASE_NOTES_v2.0.3.md) · [Report an issue](https://github.com/yu7783/Upscayl-Next/issues)
 
 </div>
 
@@ -196,7 +196,8 @@ Additional credits:
 - @NicKoehler for the logo
 
 Media in this README: photos "Chelsea" by Stefan van der Walt and "Coffee" by
-Rachel Michetti, and in the video a rocket photo by SpaceX (all CC0, from scikit-image). The anime-style artwork was made
+Rachel Michetti, and in the videos a rocket photo by SpaceX (all CC0, from
+scikit-image) and the Hubble eXtreme Deep Field (NASA, public domain). The anime-style artwork was made
 for this project.
 
 <div align="center">
