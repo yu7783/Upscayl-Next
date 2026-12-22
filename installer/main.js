@@ -9,7 +9,14 @@
  * AI backend. No third-party artwork or code is bundled here.
  */
 
-const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  dialog,
+  shell,
+  nativeTheme,
+} = require("electron");
 const path = require("path");
 // Electron patches `fs` so that paths ending in `.asar` are treated as
 // archives. The installer must handle resources/app.asar as a normal file,
@@ -45,13 +52,14 @@ let cachedRelease = null;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1060,
-    height: 720,
-    minWidth: 940,
-    minHeight: 640,
+    width: 900,
+    height: 560,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
     frame: false,
     show: false,
-    backgroundColor: "#0b0a14",
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#171b1f" : "#fbfaf8",
     icon: path.join(__dirname, "assets", "icon.png"),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),

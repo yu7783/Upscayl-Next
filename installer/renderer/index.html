@@ -7,354 +7,208 @@
       content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self';"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <title>Upscayl-Next Installer</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <div class="ambient" aria-hidden="true">
-      <span class="orb orb-a"></span>
-      <span class="orb orb-b"></span>
-      <span class="orb orb-c"></span>
-      <div class="grid"></div>
-      <div class="scanline"></div>
-    </div>
+    <!-- Starts as a mosaic and gets sharp while the app is installed. -->
+    <aside class="art" aria-hidden="true">
+      <canvas id="art" width="640" height="1120"></canvas>
+      <div id="art-line" class="art-line"></div>
+    </aside>
 
-    <header class="titlebar">
-      <div class="brand">
-        <img src="../assets/icon.png" alt="" class="brand-logo" />
-        <span class="brand-name">Upscayl-Next</span>
-        <span class="brand-sub">Installer</span>
-      </div>
-      <div class="window-controls">
-        <label class="titlebar-lang" aria-label="Language">
-          <span class="lang-globe" aria-hidden="true">🌐</span>
-          <select id="lang-select" aria-label="Language">
-            <option value="ja">日本語</option>
-            <option value="en">English</option>
-            <option value="zh">简体中文</option>
-            <option value="ko">한국어</option>
-          </select>
-        </label>
-        <button id="min-btn" class="window-btn" aria-label="最小化">
-          <svg viewBox="0 0 12 12"><path d="M3 6h6" /></svg>
+    <div class="content">
+      <header class="titlebar">
+        <select id="lang-select" aria-label="Language">
+          <option value="ja">日本語</option>
+          <option value="en">English</option>
+          <option value="zh">简体中文</option>
+          <option value="ko">한국어</option>
+        </select>
+        <button id="min-btn" class="window-btn" type="button">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8" /></svg>
         </button>
-        <button id="close-win-btn" class="window-btn close" aria-label="閉じる">
-          <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" /></svg>
+        <button id="close-win-btn" class="window-btn close" type="button">
+          <svg viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M2 2l8 8M10 2l-8 8" />
+          </svg>
         </button>
-      </div>
-    </header>
+      </header>
 
-    <div id="error-banner" class="banner error hidden" role="alert">
-      <span id="error-text"></span>
-      <button id="error-close" aria-label="閉じる">×</button>
-    </div>
-
-    <main class="shell">
-      <aside class="rail">
-        <div class="rail-head">
-          <span class="rail-pulse"></span>
-          <span data-i18n="railHead">SETUP</span>
-        </div>
-        <div class="rail-steps">
-          <div class="rail-step active" data-step="language">
-            <span class="num">1</span>
-            <div>
-              <strong data-i18n="stepLangTitle">言語</strong>
-              <small data-i18n="stepLangSub">表示言語を選択</small>
-            </div>
-          </div>
-          <div class="rail-step" data-step="welcome">
-            <span class="num">2</span>
-            <div>
-              <strong data-i18n="stepWelcomeTitle">ようこそ</strong>
-              <small data-i18n="stepWelcomeSub">はじめに</small>
-            </div>
-          </div>
-          <div class="rail-step" data-step="options">
-            <span class="num">3</span>
-            <div>
-              <strong data-i18n="stepOptionsTitle">設定</strong>
-              <small data-i18n="stepOptionsSub">インストール先</small>
-            </div>
-          </div>
-          <div class="rail-step" data-step="download">
-            <span class="num">4</span>
-            <div>
-              <strong data-i18n="stepDownloadTitle">ダウンロード</strong>
-              <small data-i18n="stepDownloadSub">最新版を取得</small>
-            </div>
-          </div>
-          <div class="rail-step" data-step="install">
-            <span class="num">5</span>
-            <div>
-              <strong data-i18n="stepInstallTitle">インストール</strong>
-              <small data-i18n="stepInstallSub">ファイル展開</small>
-            </div>
-          </div>
-          <div class="rail-step" data-step="finish">
-            <span class="num">6</span>
-            <div>
-              <strong data-i18n="stepFinishTitle">完了</strong>
-              <small data-i18n="stepFinishSub">すぐ使えます</small>
-            </div>
-          </div>
-        </div>
-        <div class="rail-foot">
-          <span class="shield"></span>
-          <span data-i18n="railFoot">SHA-256 検証つき</span>
-        </div>
-      </aside>
-
-      <section class="stage">
-        <div class="panel active" data-panel="language">
-          <div class="panel-head">
-            <p class="eyebrow" data-i18n="langEyebrow">STEP 01 · LANGUAGE</p>
-            <h2 data-i18n="langTitle">インストーラーの言語を選択</h2>
-            <p class="sub" data-i18n="langSub">
-              セットアップで使用する言語を選んでください。後から右上で変更することもできます。
-            </p>
-          </div>
-
-          <div class="lang-grid" id="lang-grid" role="radiogroup" aria-label="Language">
-            <button type="button" class="lang-card" data-lang="ja">
-              <span class="lang-badge">JP</span>
-              <span class="lang-names">
-                <strong>日本語</strong>
-                <small>Japanese</small>
-              </span>
-              <span class="lang-check" aria-hidden="true">✓</span>
-            </button>
-            <button type="button" class="lang-card" data-lang="en">
-              <span class="lang-badge">EN</span>
-              <span class="lang-names">
-                <strong>English</strong>
-                <small>English</small>
-              </span>
-              <span class="lang-check" aria-hidden="true">✓</span>
-            </button>
-            <button type="button" class="lang-card" data-lang="zh">
-              <span class="lang-badge">ZH</span>
-              <span class="lang-names">
-                <strong>简体中文</strong>
-                <small>Chinese (Simplified)</small>
-              </span>
-              <span class="lang-check" aria-hidden="true">✓</span>
-            </button>
-            <button type="button" class="lang-card" data-lang="ko">
-              <span class="lang-badge">KO</span>
-              <span class="lang-names">
-                <strong>한국어</strong>
-                <small>Korean</small>
-              </span>
-              <span class="lang-check" aria-hidden="true">✓</span>
-            </button>
-          </div>
-
-          <div class="actions">
-            <span></span>
-            <button id="lang-continue-btn" class="btn primary">
-              <span data-i18n="langContinue">次へ</span> <span class="arrow">→</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="panel" data-panel="welcome">
-          <div class="hero">
-            <div class="hero-glow"></div>
-            <div class="logo-stack">
-              <div class="logo-ring"></div>
-              <img src="../assets/icon.png" alt="Upscayl-Next" class="hero-logo" />
-            </div>
-            <p class="eyebrow" data-i18n="welcomeEyebrow">MODERN AI UPSCALER</p>
-            <h1>Upscayl-Next</h1>
-            <p class="lede" id="welcome-lede">
-              AI画像・動画アップスケーラーを、<br />
-              ワンクリックで最新版に。
-            </p>
-            <div class="version-chip" id="welcome-version">
-              最新リリースを確認しています…
-            </div>
-            <div class="hero-actions">
-              <button id="start-btn" class="btn primary" disabled>
-                <span data-i18n="welcomeStart">はじめる</span> <span class="arrow">→</span>
-              </button>
-              <button id="release-link" class="btn ghost" data-i18n="welcomeReleaseNotes">
-                リリースノート
-              </button>
-            </div>
-            <p class="fine" data-i18n="welcomeFine">
-              AGPL-3.0 · クレジットとライセンスはインストーラー内に表示されます。
-            </p>
-          </div>
-        </div>
-
-        <div class="panel" data-panel="options">
-          <div class="panel-head">
-            <p class="eyebrow" data-i18n="optionsEyebrow">STEP 03</p>
-            <h2 data-i18n="optionsTitle">インストール設定</h2>
-            <p class="sub" data-i18n="optionsSub">
-              インストール先と、必要なオプションを選んでください。
-            </p>
-          </div>
-
-          <div class="settings">
-            <label class="field">
-              <span class="field-label" data-i18n="optionsInstallDir">インストール先</span>
-              <div class="path-row">
-                <input id="install-dir" type="text" readonly />
-                <button id="browse-btn" class="btn ghost small" data-i18n="optionsBrowse">変更</button>
-              </div>
-            </label>
-
-            <div class="toggle-row">
-            <label class="toggle">
-              <input id="desktop-shortcut" type="checkbox" checked />
-              <span class="toggle-ui"></span>
-              <span class="toggle-copy">
-                <strong data-i18n="optionsDesktopTitle">デスクトップにショートカット</strong>
-                <small data-i18n="optionsDesktopDesc">デスクトップからすぐ起動できます。</small>
-              </span>
-            </label>
-
-            <label class="toggle">
-              <input id="start-menu-shortcut" type="checkbox" checked />
-              <span class="toggle-ui"></span>
-              <span class="toggle-copy">
-                <strong data-i18n="optionsStartMenuTitle">スタートメニューに登録</strong>
-                <small data-i18n="optionsStartMenuDesc">スタートメニューから検索して起動できます。</small>
-              </span>
-            </label>
-
-            </div>
-
-            <label class="toggle">
-              <input id="install-backend" type="checkbox" checked />
-              <span class="toggle-ui"></span>
-              <span class="toggle-copy">
-                <strong data-i18n="optionsBackendTitle">AIバックエンド & 顔修復 (GFPGAN) を同時にインストール</strong>
-                <small data-i18n="optionsBackendDesc">
-                  顔修復（GFPGAN）および HAT / DAT / SUPIR モデルを有効にします。Python 3.10/3.11 とインターネット接続、空き容量（NVIDIA GPUでは約8GB、それ以外は約3GB）が必要です。後からスタートメニューで実行することもできます。
-                </small>
-              </span>
-            </label>
-
-          </div>
-
-            <label class="license">
-              <input id="accept-license" type="checkbox" />
-              <span>
-                <strong data-i18n="optionsLicenseTitle">AGPL-3.0ライセンスとクレジットに同意します</strong>
-                <small>
-                  <span data-i18n="optionsLicenseDesc">
-                    Upscayl-Next は AGPL-3.0 で公開されています。同梱モデルには非商用のものがあります。
-                  </span>
-                  <button id="license-link" class="link-button" type="button" data-i18n="optionsLicenseLink">
-                    ライセンスとクレジットを見る
-                  </button>
-                </small>
-              </span>
-            </label>
-
-          <div class="actions">
-            <button id="back-btn" class="btn ghost" data-i18n="optionsBack">戻る</button>
-            <button id="install-btn" class="btn primary" disabled>
-              <span data-i18n="optionsInstall">インストール</span> <span class="arrow">→</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="panel" data-panel="download">
-          <div class="panel-head">
-            <p class="eyebrow" data-i18n="downloadEyebrow">STEP 04</p>
-            <h2 data-i18n="downloadTitle">最新版をダウンロード</h2>
-            <p class="sub" id="download-sub" data-i18n="downloadSub">
-              GitHub から最新のポータブル版を取得します。
-            </p>
-          </div>
-
-          <div class="progress-hero">
-            <div class="ring-wrap">
-              <svg class="ring" viewBox="0 0 180 180">
-                <circle class="ring-track" cx="90" cy="90" r="74"></circle>
-                <circle id="download-ring" class="ring-value" cx="90" cy="90" r="74"></circle>
-              </svg>
-              <div class="ring-label">
-                <strong id="download-percent">0%</strong>
-                <span>DOWNLOAD</span>
+      <main>
+        <section class="panel active" data-panel="setup">
+          <div class="body">
+            <div class="intro">
+              <img src="../assets/icon.png" alt="" />
+              <div>
+                <h1 data-i18n="setupTitle"></h1>
+                <p data-i18n="welcomeLede"></p>
               </div>
             </div>
-            <div class="stats">
-              <div><span data-i18n="downloadReceived">受信</span><strong id="download-received">0 MB</strong></div>
-              <div><span data-i18n="downloadSpeed">速度</span><strong id="download-speed">—</strong></div>
-              <div><span data-i18n="downloadEta">残り時間</span><strong id="download-eta">—</strong></div>
-              <div><span data-i18n="downloadVersion">バージョン</span><strong id="download-version">—</strong></div>
-            </div>
-          </div>
-
-          <div class="bar"><span id="download-bar"></span></div>
-          <details class="log-box" id="download-log-box">
-            <summary data-i18n="logSummary">詳細ログ</summary>
-            <pre id="download-log"></pre>
-          </details>
-        </div>
-
-        <div class="panel" data-panel="install">
-          <div class="panel-head">
-            <p class="eyebrow" data-i18n="installEyebrow">STEP 05</p>
-            <h2 data-i18n="installTitle">インストール中</h2>
-            <p class="sub" id="install-sub" data-i18n="installSub">ファイルを展開しています…</p>
-          </div>
-
-          <div class="install-visual">
-            <div class="spinner">
-              <span></span><span></span><span></span>
-            </div>
-            <div class="install-steps" id="install-steps">
-              <div class="install-line"><span></span><span class="line-label" data-i18n="installLineFiles">アプリケーションファイル</span></div>
-              <div class="install-line"><span></span><span class="line-label" data-i18n="installLineShortcuts">ショートカット</span></div>
-              <div class="install-line"><span></span><span class="line-label" data-i18n="installLineUninstaller">アンインストーラー</span></div>
-              <div class="install-line"><span></span><span class="line-label" data-i18n="installLineBackend">オプションのAIバックエンド</span></div>
-            </div>
-          </div>
-
-          <div class="bar indeterminate"><span></span></div>
-          <details class="log-box" open>
-            <summary data-i18n="logSummary">詳細ログ</summary>
-            <pre id="install-log"></pre>
-          </details>
-        </div>
-
-        <div class="panel" data-panel="finish">
-          <div class="finish-hero">
-            <svg class="check" viewBox="0 0 96 96" aria-hidden="true">
-              <circle class="check-ring" cx="48" cy="48" r="38"></circle>
-              <path class="check-mark" d="M30 49l12 12 24-28"></path>
-            </svg>
-            <p class="eyebrow" data-i18n="finishEyebrow">INSTALLATION COMPLETE</p>
-            <h2 data-i18n="finishTitle">インストール完了</h2>
-            <p class="sub" id="finish-message" data-i18n="finishDefaultSub">
-              Upscayl-Next を使い始められます。
+            <p class="release">
+              <span id="welcome-version"></span>
+              <button
+                id="release-link"
+                class="link"
+                type="button"
+                data-i18n="welcomeReleaseNotes"
+              ></button>
             </p>
-            <div class="finish-meta" id="finish-meta"></div>
-            <div class="actions center">
-              <button id="launch-btn" class="btn primary" data-i18n="finishLaunch">Upscayl-Next を起動</button>
-              <button id="open-folder-btn" class="btn ghost" data-i18n="finishOpenFolder">フォルダを開く</button>
-              <button id="close-win-btn-2" class="btn ghost" data-i18n="finishClose">閉じる</button>
-            </div>
-            <div class="confetti" id="confetti" aria-hidden="true"></div>
-          </div>
-        </div>
-      </section>
-    </main>
 
-    <footer class="statusbar">
-      <span class="status-dot"></span>
-      <span id="status-text">準備中…</span>
-      <span id="status-right">Upscayl-Next Installer</span>
-    </footer>
+            <label
+              class="field-label"
+              for="install-dir"
+              data-i18n="optionsInstallDir"
+            ></label>
+            <div class="path-row">
+              <input id="install-dir" type="text" readonly spellcheck="false" />
+              <button
+                id="browse-btn"
+                class="btn"
+                type="button"
+                data-i18n="optionsBrowse"
+              ></button>
+            </div>
+
+            <div class="checks">
+              <label class="check">
+                <input id="desktop-shortcut" type="checkbox" checked />
+                <span data-i18n="optionsDesktopTitle"></span>
+              </label>
+              <label class="check">
+                <input id="start-menu-shortcut" type="checkbox" checked />
+                <span data-i18n="optionsStartMenuTitle"></span>
+              </label>
+              <label class="check">
+                <input
+                  id="install-backend"
+                  type="checkbox"
+                  checked
+                  aria-describedby="backend-desc"
+                />
+                <span>
+                  <span data-i18n="optionsBackendTitle"></span>
+                  <small
+                    id="backend-desc"
+                    data-i18n="optionsBackendDesc"
+                  ></small>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <footer>
+            <div class="license">
+              <label class="check">
+                <input
+                  id="accept-license"
+                  type="checkbox"
+                  aria-describedby="license-desc"
+                />
+                <span data-i18n="optionsLicenseTitle"></span>
+              </label>
+              <small id="license-desc">
+                <span data-i18n="optionsLicenseDesc"></span>
+                <button
+                  id="license-link"
+                  class="link"
+                  type="button"
+                  data-i18n="optionsLicenseLink"
+                ></button>
+              </small>
+            </div>
+            <button
+              id="install-btn"
+              class="primary btn"
+              type="button"
+              data-i18n="optionsInstall"
+              disabled
+            ></button>
+          </footer>
+        </section>
+
+        <section class="panel" data-panel="progress">
+          <div class="body">
+            <h1 id="progress-title"></h1>
+            <p id="progress-sub" class="sub" aria-live="polite"></p>
+            <div class="meter">
+              <strong id="progress-percent">0%</strong>
+              <span id="progress-meta"></span>
+            </div>
+            <div
+              id="progress-bar"
+              class="bar"
+              role="progressbar"
+              aria-valuemin="0"
+              aria-valuemax="100"
+            >
+              <span></span>
+            </div>
+            <ol class="steps">
+              <li data-i18n="installLineDownload"></li>
+              <li data-i18n="installLineFiles"></li>
+              <li data-i18n="installLineShortcuts"></li>
+              <li data-i18n="installLineUninstaller"></li>
+              <li id="step-backend" data-i18n="installLineBackend"></li>
+            </ol>
+            <details>
+              <summary data-i18n="logSummary"></summary>
+              <pre id="install-log" tabindex="0"></pre>
+            </details>
+          </div>
+        </section>
+
+        <section class="panel" data-panel="finish">
+          <div class="body finish">
+            <img src="../assets/icon.png" alt="" />
+            <h1 data-i18n="finishTitle"></h1>
+            <p id="finish-message" class="sub"></p>
+            <p id="finish-dir" class="path"></p>
+            <p id="finish-backend" class="sub"></p>
+          </div>
+          <footer>
+            <button
+              id="open-folder-btn"
+              class="btn"
+              type="button"
+              data-i18n="finishOpenFolder"
+            ></button>
+            <span class="spacer"></span>
+            <button
+              id="close-win-btn-2"
+              class="btn"
+              type="button"
+              data-i18n="finishClose"
+            ></button>
+            <button
+              id="launch-btn"
+              class="primary btn"
+              type="button"
+              data-i18n="finishLaunch"
+            ></button>
+          </footer>
+        </section>
+      </main>
+
+      <div id="error-banner" class="error" role="alert" hidden>
+        <span id="error-text"></span>
+        <button
+          id="retry-btn"
+          class="link"
+          type="button"
+          data-i18n="retry"
+          hidden
+        ></button>
+        <button id="error-close" class="window-btn" type="button">
+          <svg viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M2 2l8 8M10 2l-8 8" />
+          </svg>
+        </button>
+      </div>
+    </div>
 
     <script src="i18n.js"></script>
     <script src="app.js"></script>
   </body>
 </html>
-

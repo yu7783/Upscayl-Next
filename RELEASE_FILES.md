@@ -90,6 +90,8 @@ generated into `installer/dist/`.
 - `installer/renderer/styles.css`
 - `installer/renderer/app.js`
 - `installer/assets/icon.png`
+- `installer/assets/hero.svg`
+- `installer/renderer/i18n.js`
 - `installer/README.md`
 
 ### Runtime binaries and models

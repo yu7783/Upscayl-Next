@@ -72,7 +72,7 @@ test("video pipeline", options, async (t) => {
     "-f",
     "lavfi",
     "-i",
-    "testsrc=s=96x64:r=15:d=12",
+    "testsrc=s=320x192:r=15:d=12",
     "-f",
     "lavfi",
     "-i",

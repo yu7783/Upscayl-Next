@@ -1,5 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 
 const {
   INSTALLER_LANGUAGES,
@@ -10,7 +12,18 @@ const {
 
 test("installer i18n defines complete identical key sets across all supported languages", () => {
   const baseKeys = Object.keys(INSTALLER_TRANSLATIONS.en).sort();
-  assert.ok(baseKeys.length >= 60);
+
+  // Every text on screen exists, and nothing unused is left to translate.
+  const read = (name) =>
+    fs.readFileSync(path.join(__dirname, "../installer/renderer", name), "utf8");
+  const page = read("index.html") + read("app.js");
+  assert.deepEqual(
+    baseKeys.filter((key) => !page.includes(`"${key}"`)),
+    [],
+  );
+  for (const [, key] of page.matchAll(/(?:data-i18n=|\btr\(\s*)"(\w+)"/g)) {
+    assert.ok(baseKeys.includes(key), `Missing text: ${key}`);
+  }
 
   for (const lang of INSTALLER_LANGUAGES) {
     const dict = INSTALLER_TRANSLATIONS[lang.code];
@@ -41,8 +54,5 @@ test("translateInstaller interpolates placeholders and falls back cleanly", () =
     translateInstaller("en", "welcomeLatest", { version: "2.0.0" }),
     "Latest v2.0.0",
   );
-  assert.equal(
-    translateInstaller("unknown", "langContinue"),
-    "Continue",
-  );
+  assert.equal(translateInstaller("unknown", "retry"), "Try again");
 });

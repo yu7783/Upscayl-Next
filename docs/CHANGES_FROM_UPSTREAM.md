@@ -23,7 +23,7 @@ AI backend setup and packaged license notices.
 | Native HAT / DAT / SUPIR | Run transformer and diffusion upscalers in a bundled Python backend (spandrel, ONNX Runtime, official SUPIR), routed automatically by model name/extension | `native/`, `common/model-runtime.ts`, `electron/utils/spawn-upscayl.ts` |
 | Structured progress | Pass number, total passes, completed and total counts for batch, multi-model, and video jobs | `electron-commands.ts`, `batch-upscayl.ts`, `video-upscayl.ts`, `progress-bar.tsx` |
 | Video tab & workspace | Dedicated video workflow with FFmpeg status check, metadata preview, encoding controls, drag-and-drop, and before/after video player | `sidebar/video-tab/index.tsx`, `main-content/video-workspace.tsx`, `tabs.tsx` |
-| Custom modern installer | Electron downloader with animated dark UI, step rail, download progress ring with speed/ETA, SHA-256 verification, per-user install, shortcuts, uninstaller and optional AI backend | `installer/`, `package.json` |
+| Custom modern installer | Electron downloader in Japanese, English, Chinese and Korean, download progress with speed/ETA, SHA-256 verification, per-user install, shortcuts, uninstaller and optional AI backend | `installer/`, `package.json` |
 | Legacy NSIS installer | Dark animated NSIS wizard (welcome, credits, options and finish pages) kept for auto-update and fallback | `build/installer.nsh`, `build/anim/`, `scripts/generate-installer-assets.ps1`, `native/setup-launcher.ps1` |
 | Release manifest | Asset list, SHA-256 checksums and v2.0.3 release notes | `RELEASE_FILES.md`, `RELEASE_NOTES_v2.0.3.md` |
 

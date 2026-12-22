@@ -1,42 +1,25 @@
-/* Upscayl-Next modern installer UI */
+/* Upscayl-Next installer UI */
 
 const $ = (id) => document.getElementById(id);
-const STEP_ORDER = [
-  "language",
-  "welcome",
-  "options",
-  "download",
-  "install",
-  "finish",
-];
 
 const state = {
-  lang:
-    typeof window.detectInstallerLanguage === "function"
-      ? window.detectInstallerLanguage(navigator.language)
-      : "ja",
-  defaults: null,
+  lang: window.detectInstallerLanguage(navigator.language),
   release: null,
+  releaseFailed: false,
   installDir: "",
-  currentStep: "language",
   installing: false,
   doneHandled: false,
   installed: null,
+  /** Translation keys on screen, so they can follow a language change. */
+  progressTitle: "downloadTitle",
+  progressSub: "downloadSub",
 };
 
-const tr = (key, vars) =>
-  typeof window.translateInstaller === "function"
-    ? window.translateInstaller(state.lang, key, vars)
-    : key;
+const tr = (key, vars) => window.translateInstaller(state.lang, key, vars);
 
 const els = {
   panels: Array.from(document.querySelectorAll(".panel")),
-  railSteps: Array.from(document.querySelectorAll(".rail-step")),
   langSelect: $("lang-select"),
-  langCards: Array.from(document.querySelectorAll(".lang-card")),
-  langContinue: $("lang-continue-btn"),
-  welcomeLede: $("welcome-lede"),
-  start: $("start-btn"),
   releaseLink: $("release-link"),
   welcomeVersion: $("welcome-version"),
   installDir: $("install-dir"),
@@ -46,120 +29,115 @@ const els = {
   installBackend: $("install-backend"),
   acceptLicense: $("accept-license"),
   install: $("install-btn"),
-  back: $("back-btn"),
   licenseLink: $("license-link"),
-  downloadPercent: $("download-percent"),
-  downloadRing: $("download-ring"),
-  downloadReceived: $("download-received"),
-  downloadSpeed: $("download-speed"),
-  downloadEta: $("download-eta"),
-  downloadVersion: $("download-version"),
-  downloadBar: $("download-bar"),
-  downloadSub: $("download-sub"),
-  downloadLog: $("download-log"),
-  downloadLogBox: $("download-log-box"),
-  installSub: $("install-sub"),
+  progressTitle: $("progress-title"),
+  progressSub: $("progress-sub"),
+  progressPercent: $("progress-percent"),
+  progressMeta: $("progress-meta"),
+  progressBar: $("progress-bar"),
+  steps: Array.from(document.querySelectorAll(".steps li")),
+  stepBackend: $("step-backend"),
   installLog: $("install-log"),
-  installLines: Array.from(document.querySelectorAll(".install-line")),
   finishMessage: $("finish-message"),
-  finishMeta: $("finish-meta"),
+  finishDir: $("finish-dir"),
+  finishBackend: $("finish-backend"),
   launch: $("launch-btn"),
   openFolder: $("open-folder-btn"),
   close2: $("close-win-btn-2"),
-  confetti: $("confetti"),
   errorBanner: $("error-banner"),
   errorText: $("error-text"),
   errorClose: $("error-close"),
-  statusText: $("status-text"),
-  statusRight: $("status-right"),
+  retry: $("retry-btn"),
   min: $("min-btn"),
   close: $("close-win-btn"),
 };
 
-function setStatus(text) {
-  if (els.statusText) els.statusText.textContent = text;
+/* The picture on the left: sharp below the line, a mosaic above it. */
+const art = {
+  canvas: $("art"),
+  line: $("art-line"),
+  image: new Image(),
+  mosaic: document.createElement("canvas"),
+  shown: 0.42,
+  target: 0.42,
+  frame: 0,
+};
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+function drawArt() {
+  const { width, height } = art.canvas;
+  const context = art.canvas.getContext("2d");
+  const edge = Math.round(height * (1 - art.shown));
+  context.drawImage(art.image, 0, 0, width, height);
+  if (edge > 0) {
+    context.save();
+    context.beginPath();
+    context.rect(0, 0, width, edge);
+    context.clip();
+    context.imageSmoothingEnabled = false;
+    context.drawImage(art.mosaic, 0, 0, width, height);
+    context.restore();
+  }
+  art.line.style.transform = `translateY(${(edge / height) * art.canvas.clientHeight}px)`;
+  art.line.hidden = edge <= 0 || edge >= height;
 }
 
-function stepStatusText(step) {
-  const map = {
-    language: tr("statusLanguage"),
-    welcome: tr("statusWelcome"),
-    options: tr("statusOptions"),
-    download: tr("statusDownload"),
-    install: tr("statusInstall"),
-    finish: tr("statusFinish"),
+function setArt(amount) {
+  art.target = Math.max(0, Math.min(1, amount));
+  if (art.frame || !art.image.complete) return;
+  const step = () => {
+    const distance = art.target - art.shown;
+    const arrived = reducedMotion.matches || Math.abs(distance) < 0.002;
+    art.shown = arrived ? art.target : art.shown + distance * 0.09;
+    drawArt();
+    art.frame = arrived ? 0 : requestAnimationFrame(step);
   };
-  return map[step] || tr("statusPreparing");
+  art.frame = requestAnimationFrame(step);
 }
+
+art.image.addEventListener("load", () => {
+  art.mosaic.width = 20;
+  art.mosaic.height = 35;
+  const context = art.mosaic.getContext("2d");
+  context.imageSmoothingQuality = "high";
+  context.drawImage(art.image, 0, 0, 20, 35);
+  drawArt();
+});
+art.image.src = "../assets/hero.svg";
 
 function applyLanguage(lang) {
-  state.lang =
-    window.INSTALLER_TRANSLATIONS && window.INSTALLER_TRANSLATIONS[lang]
-      ? lang
-      : "en";
-
+  state.lang = window.INSTALLER_TRANSLATIONS[lang] ? lang : "en";
   document.documentElement.lang = tr("langCode");
-
-  if (els.langSelect) {
-    els.langSelect.value = state.lang;
-  }
-
-  els.langCards.forEach((card) => {
-    const selected = card.dataset.lang === state.lang;
-    card.classList.toggle("selected", selected);
-    card.setAttribute("aria-checked", selected ? "true" : "false");
-  });
+  document.title = tr("setupTitle");
+  els.langSelect.value = state.lang;
+  els.langSelect.setAttribute("aria-label", tr("language"));
 
   document.querySelectorAll("[data-i18n]").forEach((node) => {
-    const key = node.getAttribute("data-i18n");
-    if (key) {
-      node.textContent = tr(key);
-    }
+    node.textContent = tr(node.dataset.i18n);
   });
+  els.min.setAttribute("aria-label", tr("winMin"));
+  els.close.setAttribute("aria-label", tr("winClose"));
+  els.errorClose.setAttribute("aria-label", tr("winClose"));
 
-  if (els.welcomeLede) {
-    els.welcomeLede.innerHTML = tr("welcomeLede");
-  }
-  if (els.min) els.min.setAttribute("aria-label", tr("winMin"));
-  if (els.close) els.close.setAttribute("aria-label", tr("winClose"));
-  if (els.errorClose) els.errorClose.setAttribute("aria-label", tr("winClose"));
-
-  // Refresh dynamic release / finish strings in the newly selected language
-  if (state.release) {
-    renderReleaseChip(state.release);
-  } else if (els.welcomeVersion) {
-    els.welcomeVersion.textContent = tr("welcomeChecking");
-  }
-  if (state.installed) {
-    renderFinishSummary(state.installed);
-  }
-  setStatus(stepStatusText(state.currentStep));
+  renderRelease();
+  renderProgressText();
+  if (state.installed) renderFinish(state.installed);
 }
 
-function showError(message) {
-  if (!els.errorBanner) return;
+function showError(message, canRetry = false) {
   els.errorText.textContent = message || tr("errGeneric");
-  els.errorBanner.classList.remove("hidden");
+  els.retry.hidden = !canRetry;
+  els.errorBanner.hidden = false;
 }
 
 function hideError() {
-  if (els.errorBanner) els.errorBanner.classList.add("hidden");
+  els.errorBanner.hidden = true;
 }
 
 function go(step) {
-  if (!STEP_ORDER.includes(step)) return;
-  state.currentStep = step;
-  const currentIndex = STEP_ORDER.indexOf(step);
-
   els.panels.forEach((panel) => {
     panel.classList.toggle("active", panel.dataset.panel === step);
   });
-  els.railSteps.forEach((rail) => {
-    const index = STEP_ORDER.indexOf(rail.dataset.step);
-    rail.classList.toggle("active", index === currentIndex);
-    rail.classList.toggle("done", index < currentIndex);
-  });
-  setStatus(stepStatusText(step));
 }
 
 function formatBytes(bytes) {
@@ -197,51 +175,55 @@ function appendLog(element, line) {
   element.scrollTop = element.scrollHeight;
 }
 
-function setInstallLine(index, status) {
-  els.installLines.forEach((line, lineIndex) => {
-    line.classList.toggle("active", lineIndex === index && status === "active");
-    line.classList.toggle(
-      "done",
-      lineIndex < index || (lineIndex === index && status === "done"),
-    );
+function renderProgressText() {
+  els.progressTitle.textContent = tr(state.progressTitle);
+  els.progressSub.textContent = tr(state.progressSub);
+}
+
+function setProgressText(title, sub) {
+  if (state.progressTitle === title && state.progressSub === sub) return;
+  state.progressTitle = title;
+  state.progressSub = sub;
+  renderProgressText();
+}
+
+function setStep(index) {
+  els.steps.forEach((line, lineIndex) => {
+    line.classList.toggle("active", lineIndex === index);
+    line.classList.toggle("done", lineIndex < index);
   });
 }
 
 function resetProgress() {
   state.doneHandled = false;
-  els.downloadPercent.textContent = "0%";
-  els.downloadRing.style.strokeDashoffset = "465";
-  els.downloadRing.parentElement.parentElement.classList.remove("is-done");
-  els.downloadReceived.textContent = "0 MB";
-  els.downloadSpeed.textContent = "—";
-  els.downloadEta.textContent = "—";
-  els.downloadVersion.textContent = state.release
-    ? `v${state.release.version}`
-    : "—";
-  els.downloadBar.style.width = "0%";
-  els.downloadSub.textContent = tr("downloadSub");
-  els.downloadLog.textContent = "";
+  setProgressText("downloadTitle", "downloadSub");
+  els.progressPercent.hidden = false;
+  els.progressPercent.textContent = "0%";
+  els.progressMeta.textContent = "";
+  els.progressBar.classList.remove("busy");
+  els.progressBar.setAttribute("aria-valuenow", "0");
+  els.progressBar.firstElementChild.style.width = "";
+  els.stepBackend.hidden = !els.installBackend.checked;
   els.installLog.textContent = "";
-  els.installLines.forEach((line) => line.classList.remove("active", "done"));
-  els.installSub.textContent = tr("installSub");
+  setStep(0);
+  setArt(0);
 }
 
-function renderReleaseChip(release) {
-  const published = release.publishedAt
+function renderRelease() {
+  const { release } = state;
+  if (!release) {
+    els.welcomeVersion.textContent = tr(
+      state.releaseFailed ? "welcomeLoadError" : "welcomeChecking",
+    );
+    return;
+  }
+  const date = release.publishedAt
     ? new Date(release.publishedAt).toLocaleDateString(tr("dateLocale"))
     : "";
-  els.welcomeVersion.textContent = published
-    ? tr("welcomeLatestDate", { version: release.version, date: published })
-    : tr("welcomeLatest", { version: release.version });
-}
-
-function setRelease(release) {
-  state.release = release;
-  renderReleaseChip(release);
-  els.downloadVersion.textContent = `v${release.version}`;
-  els.statusRight.textContent = `Upscayl-Next v${release.version}`;
-  els.start.disabled = false;
-  updateInstallEnabled();
+  els.welcomeVersion.textContent = tr(
+    date ? "welcomeLatestDate" : "welcomeLatest",
+    { version: release.version, date },
+  );
 }
 
 function updateInstallEnabled() {
@@ -253,22 +235,19 @@ function updateInstallEnabled() {
 }
 
 async function loadRelease() {
-  els.welcomeVersion.textContent = tr("welcomeChecking");
-  els.start.disabled = true;
+  hideError();
+  state.releaseFailed = false;
+  renderRelease();
   try {
     const result = await window.installer.getLatestRelease();
-    if (!result.success) {
-      throw new Error(result.error);
-    }
-    setRelease(result.release);
-    if (state.currentStep === "welcome") {
-      setStatus(tr("statusReleaseChecked"));
-    }
+    if (!result.success) throw new Error(result.error);
+    state.release = result.release;
   } catch (error) {
-    els.welcomeVersion.textContent = tr("welcomeLoadError");
-    showError(tr("errReleaseManual", { message: error.message }));
-    setStatus(tr("statusReleaseError"));
+    state.releaseFailed = true;
+    showError(tr("errReleaseManual", { message: error.message }), true);
   }
+  renderRelease();
+  updateInstallEnabled();
 }
 
 function failureText(result) {
@@ -276,233 +255,123 @@ function failureText(result) {
   return result.error || tr("errInstallFailed");
 }
 
-async function startInstall() {
-  if (state.installing) return;
-  if (!state.release) {
-    showError(tr("errReleaseWait"));
-    return;
-  }
-  if (!els.acceptLicense.checked) {
-    showError(tr("errAcceptLicense"));
-    return;
-  }
-
-  hideError();
-  state.installing = true;
-  state.doneHandled = false;
-  updateInstallEnabled();
-  resetProgress();
-  go("download");
-  setStatus(tr("statusDownloadStarting"));
-
-  const options = {
-    installDir: state.installDir,
-    desktopShortcut: els.desktopShortcut.checked,
-    startMenuShortcut: els.startMenuShortcut.checked,
-    installBackend: els.installBackend.checked,
-    acceptLicense: els.acceptLicense.checked,
-    language: state.lang,
-  };
-
-  try {
-    const result = await window.installer.startInstall(options);
-    if (!result.success && !state.doneHandled) {
-      state.doneHandled = true;
-      state.installing = false;
-      updateInstallEnabled();
-      showError(failureText(result));
-      go("options");
-    }
-  } catch (error) {
-    if (!state.doneHandled) {
-      state.doneHandled = true;
-      state.installing = false;
-      updateInstallEnabled();
-      showError(error.message || tr("errInstallFailed"));
-      go("options");
-    }
-  }
-}
-
-const RING_LENGTH = 465;
-
-function onProgress(progress) {
-  if (!progress) return;
-
-  switch (progress.phase) {
-    case "metadata":
-      break;
-    case "download": {
-      if (state.currentStep !== "download") go("download");
-      const percent =
-        typeof progress.percent === "number"
-          ? Math.max(0, Math.min(100, progress.percent))
-          : 0;
-      els.downloadPercent.textContent = `${Math.round(percent)}%`;
-      els.downloadRing.style.strokeDashoffset = `${
-        RING_LENGTH * (1 - percent / 100)
-      }`;
-      els.downloadBar.style.width = `${percent}%`;
-      if (typeof progress.received === "number") {
-        els.downloadReceived.textContent = formatBytes(progress.received);
-      }
-      if (typeof progress.total === "number" && progress.total > 0) {
-        els.downloadSub.textContent = `${formatBytes(
-          progress.received,
-        )} / ${formatBytes(progress.total)}`;
-      }
-      els.downloadSpeed.textContent = formatSpeed(progress.speed);
-      els.downloadEta.textContent = formatEta(progress.eta);
-      if (percent >= 100) {
-        els.downloadRing.parentElement.parentElement.classList.add("is-done");
-      }
-      break;
-    }
-    case "verify":
-      go("install");
-      setInstallLine(0, "active");
-      els.installSub.textContent = tr("phaseVerify");
-      break;
-    case "extract":
-      go("install");
-      setInstallLine(0, "active");
-      els.installSub.textContent = tr("phaseExtract");
-      break;
-    case "copy":
-      go("install");
-      setInstallLine(0, "active");
-      els.installSub.textContent = tr("phaseCopy");
-      break;
-    case "shortcuts":
-      go("install");
-      setInstallLine(1, "active");
-      els.installSub.textContent = tr("phaseShortcuts");
-      break;
-    case "uninstaller":
-      go("install");
-      setInstallLine(2, "active");
-      els.installSub.textContent = tr("phaseUninstaller");
-      break;
-    case "backend":
-      go("install");
-      setInstallLine(3, "active");
-      els.installSub.textContent = tr("phaseBackend");
-      break;
-    case "done":
-      els.installLines.forEach((line) => line.classList.add("done"));
-      break;
-    default:
-      break;
-  }
-}
-
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (character) => {
-    switch (character) {
-      case "&":
-        return "&amp;";
-      case "<":
-        return "&lt;";
-      case ">":
-        return "&gt;";
-      case '"':
-        return "&quot;";
-      default:
-        return "&#39;";
-    }
-  });
-}
-
-function launchConfetti() {
-  if (!els.confetti) return;
-  els.confetti.innerHTML = "";
-  const colors = ["#8b5cf6", "#ec4899", "#6ee7b7", "#fbbf24", "#c4b5fd"];
-  for (let index = 0; index < 36; index += 1) {
-    const piece = document.createElement("span");
-    piece.style.background = colors[index % colors.length];
-    piece.style.left = `${44 + Math.random() * 12}%`;
-    piece.style.setProperty("--dx", `${(Math.random() - 0.5) * 280}px`);
-    piece.style.setProperty("--rot", `${(Math.random() - 0.5) * 720}deg`);
-    piece.style.animationDelay = `${Math.random() * 0.35}s`;
-    piece.style.width = `${5 + Math.random() * 5}px`;
-    piece.style.height = `${8 + Math.random() * 8}px`;
-    els.confetti.appendChild(piece);
-  }
-  window.setTimeout(() => {
-    if (els.confetti) els.confetti.innerHTML = "";
-  }, 2400);
-}
-
-function renderFinishSummary(result) {
-  els.finishMessage.textContent = tr("finishReady", { version: result.version });
-  const backend =
-    result.backend && result.backend.ok
-      ? tr("finishBackendOk")
-      : result.backend
-        ? tr("finishBackendWarn", { message: result.backend.message })
-        : tr("finishBackendSkip");
-  els.finishMeta.innerHTML =
-    `<span>${escapeHtml(tr("finishMetaVersion"))}: <strong>v${escapeHtml(result.version)}</strong></span>` +
-    `<span>${escapeHtml(tr("finishMetaDir"))}: <strong>${escapeHtml(result.installDir)}</strong></span>` +
-    `<span>${escapeHtml(backend)}</span>`;
-}
-
-function onDone(result) {
+function fail(message) {
   if (state.doneHandled) return;
   state.doneHandled = true;
   state.installing = false;
   updateInstallEnabled();
+  go("setup");
+  setArt(0.42);
+  showError(message);
+}
 
-  if (!result || !result.success) {
-    showError(result ? failureText(result) : tr("errInstallRetry"));
-    setStatus(tr("statusInstallFailed"));
-    go("options");
+async function startInstall() {
+  if (state.installing || !state.release || !els.acceptLicense.checked) return;
+
+  hideError();
+  state.installing = true;
+  updateInstallEnabled();
+  resetProgress();
+  go("progress");
+
+  try {
+    const result = await window.installer.startInstall({
+      installDir: state.installDir,
+      desktopShortcut: els.desktopShortcut.checked,
+      startMenuShortcut: els.startMenuShortcut.checked,
+      installBackend: els.installBackend.checked,
+      acceptLicense: els.acceptLicense.checked,
+      language: state.lang,
+    });
+    if (!result.success) fail(failureText(result));
+  } catch (error) {
+    fail(error.message || tr("errInstallFailed"));
+  }
+}
+
+/** Step in the list, text and sharp part of the picture for each phase. */
+const INSTALL_PHASES = {
+  verify: [1, "phaseVerify", 0.86],
+  extract: [1, "phaseExtract", 0.88],
+  copy: [1, "phaseCopy", 0.91],
+  shortcuts: [2, "phaseShortcuts", 0.94],
+  uninstaller: [3, "phaseUninstaller", 0.96],
+  backend: [4, "phaseBackend", 0.97],
+};
+
+function onProgress(progress) {
+  if (!progress) return;
+
+  if (progress.phase === "download") {
+    const percent = Math.max(0, Math.min(100, progress.percent || 0));
+    els.progressPercent.textContent = `${Math.round(percent)}%`;
+    els.progressBar.firstElementChild.style.width = `${percent}%`;
+    els.progressBar.setAttribute("aria-valuenow", String(Math.round(percent)));
+    if (progress.total > 0) {
+      const eta =
+        progress.eta > 0
+          ? tr("etaLeft", { eta: formatEta(progress.eta) })
+          : tr("etaSoon");
+      els.progressMeta.textContent = [
+        `${formatBytes(progress.received)} / ${formatBytes(progress.total)}`,
+        formatSpeed(progress.speed),
+        eta,
+      ].join("  ·  ");
+    }
+    setArt((percent / 100) * 0.85);
     return;
   }
 
+  const phase = INSTALL_PHASES[progress.phase];
+  if (!phase) return;
+  const [step, text, sharp] = phase;
+  setStep(step);
+  setProgressText("installTitle", text);
+  els.progressPercent.hidden = true;
+  els.progressMeta.textContent = "";
+  els.progressBar.firstElementChild.style.width = "";
+  els.progressBar.removeAttribute("aria-valuenow");
+  els.progressBar.classList.add("busy");
+  setArt(sharp);
+}
+
+function renderFinish(result) {
+  els.finishMessage.textContent = tr("finishReady", {
+    version: result.version,
+  });
+  els.finishDir.textContent = result.installDir;
+  els.finishBackend.hidden = !result.backend;
+  if (result.backend) {
+    els.finishBackend.textContent = result.backend.ok
+      ? tr("finishBackendOk")
+      : tr("finishBackendWarn", { message: result.backend.message });
+  }
+}
+
+function onDone(result) {
+  if (state.doneHandled) return;
+  if (!result || !result.success) {
+    fail(result ? failureText(result) : tr("errInstallRetry"));
+    return;
+  }
+  state.doneHandled = true;
+  state.installing = false;
   state.installed = result;
-  renderFinishSummary(result);
-  els.launch.disabled = false;
-  els.openFolder.disabled = false;
+  renderFinish(result);
   go("finish");
-  setStatus(tr("statusInstallDone"));
-  launchConfetti();
+  setArt(1);
+  els.launch.focus();
 }
 
-els.langCards.forEach((card) => {
-  card.addEventListener("click", () => {
-    applyLanguage(card.dataset.lang);
-  });
-  card.addEventListener("dblclick", () => {
-    applyLanguage(card.dataset.lang);
-    hideError();
-    go("welcome");
-  });
-});
-
-if (els.langSelect) {
-  els.langSelect.addEventListener("change", (event) => {
-    applyLanguage(event.target.value);
-  });
-}
-
-if (els.langContinue) {
-  els.langContinue.addEventListener("click", () => {
-    hideError();
-    go("welcome");
-  });
-}
-
-els.start.addEventListener("click", () => {
-  hideError();
-  go("options");
+els.langSelect.addEventListener("change", (event) => {
+  applyLanguage(event.target.value);
 });
 
 els.releaseLink.addEventListener("click", () => {
-  const url =
+  window.installer.openUrl(
     (state.release && state.release.htmlUrl) ||
-    "https://github.com/yu7783/Upscayl-Next/releases/latest";
-  window.installer.openUrl(url);
+      "https://github.com/yu7783/Upscayl-Next/releases/latest",
+  );
 });
 
 els.licenseLink.addEventListener("click", () => {
@@ -522,28 +391,16 @@ els.browse.addEventListener("click", async () => {
 
 els.acceptLicense.addEventListener("change", updateInstallEnabled);
 els.install.addEventListener("click", startInstall);
-els.back.addEventListener("click", () => go("welcome"));
+els.retry.addEventListener("click", loadRelease);
 
 els.launch.addEventListener("click", async () => {
-  const installDir =
-    (state.installed && state.installed.installDir) || state.installDir;
-  if (!installDir) return;
-  const result = await window.installer.launchApp(installDir);
-  if (!result.success) {
-    showError(result.error || tr("errLaunch"));
-  } else {
-    setStatus(tr("statusLaunched"));
-  }
+  const result = await window.installer.launchApp(state.installed.installDir);
+  if (!result.success) showError(result.error || tr("errLaunch"));
 });
 
 els.openFolder.addEventListener("click", async () => {
-  const installDir =
-    (state.installed && state.installed.installDir) || state.installDir;
-  if (!installDir) return;
-  const result = await window.installer.openFolder(installDir);
-  if (!result.success) {
-    showError(result.error || tr("errOpenFolder"));
-  }
+  const result = await window.installer.openFolder(state.installed.installDir);
+  if (!result.success) showError(result.error || tr("errOpenFolder"));
 });
 
 els.close.addEventListener("click", () => window.installer.close());
@@ -552,26 +409,21 @@ els.min.addEventListener("click", () => window.installer.minimize());
 els.errorClose.addEventListener("click", hideError);
 
 window.installer.onProgress(onProgress);
-window.installer.onLog((line) => {
-  appendLog(els.downloadLog, line);
-  appendLog(els.installLog, line);
-});
+window.installer.onLog((line) => appendLog(els.installLog, line));
 window.installer.onDone(onDone);
 
 async function init() {
   applyLanguage(state.lang);
-  go("language");
+  const loading = loadRelease();
   try {
     const defaults = await window.installer.getDefaults();
-    state.defaults = defaults;
     state.installDir = defaults.defaultInstallDir;
     els.installDir.value = defaults.defaultInstallDir;
-    els.statusRight.textContent = `Installer v${defaults.installerVersion}`;
-  } catch (error) {
+  } catch {
     showError(tr("errInit"));
   }
   updateInstallEnabled();
-  await loadRelease();
+  await loading;
 }
 
 init();

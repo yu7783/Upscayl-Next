@@ -28,6 +28,7 @@ A review of the whole app: a new auto update and many bug fixes. アプリ全体
 - 同じ名前で拡張子の違う画像が、フォルダー処理で上書きされて消える問題と、透過 PNG の一部で透過が失われる問題を修正しました。
 
 **その他**
+- インストーラー: 画面を作り直しました。設定は1画面にまとまり、Windows のライト/ダーク設定に合わせて表示します。
 - インストーラー: アプリの起動中は上書きせずに知らせます。ダウンロードが途切れたときに固まりません。
 - 設定した GPU ID が再起動後に効かない問題、通知オフがすぐ反映されない問題、入力欄に貼り付けできない問題を修正しました。
 - コマンドライン: PyTorch / ONNX モデルに対応し、誤った指定を無視せずエラーにします。
@@ -58,6 +59,7 @@ A review of the whole app: a new auto update and many bug fixes. アプリ全体
 - Images with the same name but different extensions no longer overwrite each other in a folder job, and palette PNGs keep their transparency.
 
 **Other**
+- Installer: a new design. All options are on one page, and it follows the Windows light or dark theme.
 - Installer: it asks you to close a running app instead of mixing two versions, and an interrupted download no longer hangs.
 - The GPU ID is kept after a restart, turning notifications off applies at once, and text fields accept pasted text.
 - Command line: PyTorch and ONNX models are supported, and invalid options are reported.
