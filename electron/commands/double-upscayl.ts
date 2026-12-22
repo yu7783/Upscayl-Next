@@ -1,5 +1,5 @@
 import fs from "fs";
-import { parse } from "path";
+import path, { parse } from "path";
 import { getMainWindow } from "../main-window";
 import {
   savedCustomModelsPath,
@@ -19,7 +19,7 @@ import { ImageFormat } from "../types/types";
 import showNotification from "../utils/show-notification";
 import getFilenameFromPath from "../../common/get-file-name";
 import decodePath from "../../common/decode-path";
-import getDirectoryFromPath from "../../common/get-directory-from-path";
+import { prepareJobImage } from "../utils/prepare-job-image";
 import { MODELS } from "../../common/models-list";
 import { transferMetadata } from "../utils/copy-metadata";
 import {
@@ -58,7 +58,6 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
     );
     return;
   }
-  let inputDir = getDirectoryFromPath(imagePath);
   let outputDir = decodePath(payload.outputPath);
   try {
     if (
@@ -114,6 +113,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
   // UPSCALE
   const job = startJob("interactive");
   const discardPartialOutput = trackPartialOutput(outFile);
+  const preparedImage = await prepareJobImage(job, imagePath, saveImageAs);
   let memoryRetries = 0;
   const MAX_MEMORY_RETRIES = 6;
 
@@ -134,10 +134,10 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
 
     const upscayl = spawnUpscayl(
       getDoubleUpscaleArguments({
-        inputDir,
+        inputDir: path.dirname(preparedImage),
         // decodePath already decoded imagePath above. Decoding the filename a
         // second time throws on literal "%" characters in Windows file names.
-        fullfileName,
+        fullfileName: path.basename(preparedImage),
         outFile,
         modelsPath: isDefaultModel
           ? modelsPath

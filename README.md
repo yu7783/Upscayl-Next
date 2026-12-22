@@ -17,7 +17,7 @@
 
 ### [⬇️ Download for Windows](https://github.com/yu7783/Upscayl-Next/releases/latest)
 
-[▶ Watch the full film with sound (95 s)](https://yu7783.github.io/Upscayl-Next/#video) · [Website](https://yu7783.github.io/Upscayl-Next/) · [Release notes](RELEASE_NOTES_v2.0.3.md) · [Report an issue](https://github.com/yu7783/Upscayl-Next/issues)
+[▶ Watch the full film with sound (95 s)](https://yu7783.github.io/Upscayl-Next/#video) · [Website](https://yu7783.github.io/Upscayl-Next/) · [Release notes](RELEASE_NOTES_v2.1.0.md) · [Report an issue](https://github.com/yu7783/Upscayl-Next/issues)
 
 </div>
 
@@ -45,8 +45,10 @@ These are real, unedited results of the models in this app: Upscayl-Next Standar
 
 | | |
 | --- | --- |
-| 🖼 **Images** | Upscale one image or a whole folder, up to 16x |
-| 🎬 **Videos** | Keep the audio, trim, interpolate frames, resume interrupted jobs |
+| 🖼 **Images** | Upscale one image or a whole folder tree, up to 16x, with transparency |
+| 🎬 **Videos** | Keep the sound and subtitles, trim, interpolate frames, resume interrupted jobs |
+| 🎞 **GIFs and comics** | Animated GIFs stay GIFs, CBZ comics stay CBZ |
+| 🖱 **Right-click** | Open files and folders straight from Explorer |
 | 🔍 **Model comparison** | Run several models on one image and compare them side by side |
 | 📋 **Queue** | Line up images, folders and videos and let them run |
 | 📦 **Model catalog** | Download more models inside the app, verified with SHA-256 |
@@ -68,7 +70,7 @@ upstream [Upscayl releases](https://github.com/upscayl/upscayl/releases).
 
 - Windows 10 or 11 (x64)
 - A **Vulkan-compatible GPU** (most integrated GPUs are not supported)
-- **FFmpeg and FFprobe** in `PATH` for video upscaling
+- **FFmpeg** for videos and GIFs (one button in the app installs it)
 - At least 2 GB of free disk space for the app and bundled models
 - **Python 3.10 or 3.11** (optional) only when you want native HAT/DAT/SUPIR
   models; the bundled NCNN models do not need Python

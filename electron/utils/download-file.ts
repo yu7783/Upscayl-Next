@@ -11,6 +11,7 @@ const MAX_REDIRECTS = 5;
 const openDownload = (
   url: string,
   redirectsLeft: number,
+  signal?: AbortSignal,
 ): Promise<IncomingMessage> =>
   new Promise((resolve, reject) => {
     if (!url.startsWith("https://")) {
@@ -19,7 +20,7 @@ const openDownload = (
     }
     const request = https.get(
       url,
-      { headers: { "User-Agent": "Upscayl-Next" } },
+      { headers: { "User-Agent": "Upscayl-Next" }, signal },
       (response) => {
         const status = response.statusCode ?? 0;
         if (status === 200) {
@@ -34,7 +35,7 @@ const openDownload = (
           redirectsLeft > 0
         ) {
           const next = new URL(response.headers.location, url).toString();
-          openDownload(next, redirectsLeft - 1).then(resolve, reject);
+          openDownload(next, redirectsLeft - 1, signal).then(resolve, reject);
           return;
         }
         reject(new Error(`HTTP ${status} while downloading ${url}`));
@@ -55,10 +56,11 @@ export async function downloadFileWithRedirects(
   destPath: string,
   sha256: string,
   onProgress: (downloaded: number, total: number) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
   const tmpPath = `${destPath}.download.tmp`;
   try {
-    const response = await openDownload(url, MAX_REDIRECTS);
+    const response = await openDownload(url, MAX_REDIRECTS, signal);
     const total = parseInt(response.headers["content-length"] || "0", 10) || 0;
     const hash = crypto.createHash("sha256");
     let downloaded = 0;
@@ -74,6 +76,7 @@ export async function downloadFileWithRedirects(
         },
       }),
       fs.createWriteStream(tmpPath),
+      { signal },
     );
     if (hash.digest("hex") !== sha256) {
       throw new Error(

@@ -9,14 +9,14 @@ import { finishJob, startJob } from "../utils/job-context";
 import logit from "../utils/logit";
 import slash from "../utils/slash";
 import { spawnUpscayl } from "../utils/spawn-upscayl";
-import { parse } from "path";
+import path, { parse } from "path";
 import { getMainWindow } from "../main-window";
 import { ImageUpscaylPayload } from "../../common/types/types";
 import { ImageFormat } from "../types/types";
 import showNotification from "../utils/show-notification";
 import getFilenameFromPath from "../../common/get-file-name";
 import decodePath from "../../common/decode-path";
-import getDirectoryFromPath from "../../common/get-directory-from-path";
+import { prepareJobImage } from "../utils/prepare-job-image";
 import { MODELS } from "../../common/models-list";
 import { getPlatform } from "../utils/get-device-specs";
 import { transferMetadata } from "../utils/copy-metadata";
@@ -62,7 +62,6 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
     );
     return;
   }
-  let inputDir = getDirectoryFromPath(imagePath);
   let outputDir = decodePath(payload.outputPath);
   try {
     if (
@@ -123,8 +122,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
         model,
         gpuId,
         saveImageAs,
-        inputDir,
-        fileNameWithExt,
+        imagePath,
         outputDir,
         outFile,
         fileName,
@@ -137,6 +135,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
     );
     const job = startJob("interactive");
     const discardPartialOutput = trackPartialOutput(outFile);
+    const preparedImage = await prepareJobImage(job, imagePath, saveImageAs);
     let failed = false;
     let memoryRetries = 0;
     const MAX_MEMORY_RETRIES = 6;
@@ -159,8 +158,8 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
         getSingleImageArguments({
           // decodePath already decoded imagePath above. Decoding these values a
           // second time throws on literal "%" characters in Windows paths.
-          inputDir,
-          fileNameWithExt,
+          inputDir: path.dirname(preparedImage),
+          fileNameWithExt: path.basename(preparedImage),
           outFile,
           modelsPath: isDefaultModel
             ? modelsPath

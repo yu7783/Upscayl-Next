@@ -9,13 +9,10 @@ import {
   savedOutputPathAtom,
   progressAtom,
   viewTypeAtom,
-  rememberOutputFolderAtom,
   upscaylPassAtom,
   batchProgressAtom,
   multiModelProgressAtom,
   videoProgressAtom,
-  videoBatchModeAtom,
-  videoBatchPathsAtom,
   roiModeAtom,
   roiRectAtom,
 } from "../../atoms/user-settings-atom";
@@ -23,8 +20,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { sanitizePath } from "@common/sanitize-path";
 import getDirectoryFromPath from "@common/get-directory-from-path";
 import getFilenameFromPath from "@common/get-file-name";
-import { FEATURE_FLAGS } from "@common/feature-flags";
-import { isVideoPath } from "@common/video-formats";
+import { OpenedPath } from "@common/open-paths";
 import {
   BatchVideoItemResult,
   FfmpegStatus,
@@ -66,6 +62,9 @@ type MainContentProps = {
   onRunRoiUpscale: () => void;
   onUpscaleFullFromRoi: () => void;
   batchFolderPath: string;
+  batchFileCount: number;
+  openPaths: (items: OpenedPath[]) => void;
+  setFfmpegStatus: (status: FfmpegStatus) => void;
   setDimensions: React.Dispatch<
     React.SetStateAction<{
       width: number;
@@ -99,6 +98,9 @@ const MainContent = ({
   onRunRoiUpscale,
   onUpscaleFullFromRoi,
   batchFolderPath,
+  batchFileCount,
+  openPaths,
+  setFfmpegStatus,
   setDimensions,
   videoPath,
   videoInfo,
@@ -114,7 +116,7 @@ const MainContent = ({
   const { toast } = useToast();
   const version = useUpscaylVersion();
 
-  const [activeTab, setActiveTab] = useAtom(activeTabAtom);
+  const activeTab = useAtomValue(activeTabAtom);
   const [outputPath, setOutputPath] = useAtom(savedOutputPathAtom);
   const progress = useAtomValue(progressAtom);
   const batchMode = useAtomValue(batchModeAtom);
@@ -122,8 +124,6 @@ const MainContent = ({
   const batchProgress = useAtomValue(batchProgressAtom);
   const multiModelProgress = useAtomValue(multiModelProgressAtom);
   const videoProgress = useAtomValue(videoProgressAtom);
-  const setVideoBatchMode = useSetAtom(videoBatchModeAtom);
-  const setVideoBatchPaths = useSetAtom(videoBatchPathsAtom);
   const roiMode = useAtomValue(roiModeAtom);
   const [roiRect, setRoiRect] = useAtom(roiRectAtom);
   const [singleBlendOpen, setSingleBlendOpen] = useState(false);
@@ -133,7 +133,6 @@ const MainContent = ({
   }, [imagePath, upscaledImagePath]);
 
   const viewType = useAtomValue(viewTypeAtom);
-  const rememberOutputFolder = useAtomValue(rememberOutputFolderAtom);
   const [zoomAmount, setZoomAmount] = useState("100");
 
   const isVideoTab = activeTab === 1;
@@ -212,74 +211,18 @@ const MainContent = ({
       return;
     }
 
-    const type = e.dataTransfer.items[0].type ?? "";
-    const filePath = window.electron.getPathForFile(e.dataTransfer.files[0]);
-    const extension = e.dataTransfer.files[0].name.split(".").at(-1) ?? "";
-    logit("⤵️ Dropped file: ", JSON.stringify({ type, filePath, extension }));
-
-    const droppedVideoPaths = Array.from(e.dataTransfer.files)
-      .map((f: File) => ({
-        path: window.electron.getPathForFile(f),
-        type: f.type,
-      }))
-      .filter((f) => f.type?.includes("video") || isVideoPath(f.path))
-      .map((f) => f.path);
-
-    if (droppedVideoPaths.length > 1) {
-      logit("🎬 Dropped multiple videos: ", String(droppedVideoPaths.length));
-      setActiveTab(1);
-      setVideoBatchMode(true);
-      setVideoBatchPaths((prev) => {
-        const merged = [...prev];
-        for (const p of droppedVideoPaths) {
-          if (!merged.includes(p)) merged.push(p);
-        }
-        return merged;
-      });
-      if (!FEATURE_FLAGS.APP_STORE_BUILD && !rememberOutputFolder) {
-        setOutputPath(getDirectoryFromPath(droppedVideoPaths[0]));
-      }
-      return;
-    }
-
-    if (type.includes("video") || isVideoPath(filePath)) {
-      logit("🎬 Dropped video file: ", filePath);
-      setActiveTab(1);
-      setVideoBatchMode(false);
-      loadVideoPath(filePath);
-      return;
-    }
-
-    if (isVideoTab) {
-      toast({
-        title: t("VIDEO_UPSCAYL.DROP_TITLE"),
-        description: t("VIDEO_UPSCAYL.DROP_DESCRIPTION"),
-      });
-      return;
-    }
-
-    resetImagePaths();
-    if (
-      !type.includes("image") ||
-      !VALID_IMAGE_FORMATS.includes(extension.toLowerCase() as ImageFormat)
-    ) {
-      logit("🚫 Invalid file dropped");
-      toast({
-        title: t("ERRORS.INVALID_IMAGE_ERROR.TITLE"),
-        description: t("ERRORS.INVALID_IMAGE_ERROR.ADDITIONAL_DESCRIPTION"),
-      });
-    } else {
-      logit("🖼 Setting image path: ", filePath);
-      setImagePath(filePath);
-      const dirname = getDirectoryFromPath(filePath);
-      logit("🗂 Setting output path: ", dirname);
-      if (!FEATURE_FLAGS.APP_STORE_BUILD) {
-        if (!rememberOutputFolder) {
-          setOutputPath(dirname);
-        }
-      }
-      validateImagePath(filePath);
-    }
+    // Read now: the browser empties the list once this handler returns.
+    const entries = Array.from(e.dataTransfer.items as DataTransferItemList)
+      .filter((item) => item.kind === "file")
+      .map((item) => item.webkitGetAsEntry?.());
+    const dropped: OpenedPath[] = Array.from(
+      e.dataTransfer.files as FileList,
+    ).map((file, index) => ({
+      path: window.electron.getPathForFile(file),
+      isFolder: entries[index]?.isDirectory ?? false,
+    }));
+    logit("⤵️ Dropped files: ", JSON.stringify(dropped));
+    openPaths(dropped);
   };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
@@ -437,6 +380,7 @@ const MainContent = ({
           videoDoneInfo={videoDoneInfo}
           batchVideoResults={batchVideoResults}
           ffmpegStatus={ffmpegStatus}
+          setFfmpegStatus={setFfmpegStatus}
           selectVideoHandler={selectVideoHandler}
           resetVideoHandler={resetVideoHandler}
         />
@@ -496,6 +440,13 @@ const MainContent = ({
               {t("APP.PROGRESS.BATCH.SELECTED_FOLDER_TITLE")}
             </span>{" "}
             {batchFolderPath}
+            {batchFileCount > 0 && (
+              <span className="ml-2 badge badge-primary">
+                {t("APP.BATCH_MODE.SELECTED_IMAGES", {
+                  count: String(batchFileCount),
+                })}
+              </span>
+            )}
           </p>
         )}
 

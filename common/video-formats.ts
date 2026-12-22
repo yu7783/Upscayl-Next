@@ -9,6 +9,7 @@ export const videoFormats = [
   "mpg",
   "wmv",
   "flv",
+  "gif",
 ] as const;
 
 export type VideoFormat = (typeof videoFormats)[number];

@@ -14,6 +14,8 @@ const APP_EXE_NAME = "Upscayl-Next.exe";
 const UNINSTALL_KEY = "Upscayl-Next";
 const FILE_LIST_NAME = "uninstall-files.txt";
 const UNINSTALLER_NAME = "uninstall.ps1";
+// Same name as in common/explorer-menu.ts.
+const EXPLORER_MENU_KEY = "UpscaylNext";
 const INSTALL_INFO_NAME = "install.json";
 const BACKEND_SHORTCUT_NAME = "Upscayl-Next - Set up AI backend.lnk";
 
@@ -125,6 +127,14 @@ function buildUninstallerScript(installDir) {
     "Remove-Item -LiteralPath (Join-Path (Join-Path $startMenu 'Programs') 'Upscayl-Next.lnk') -Force",
     `Remove-Item -LiteralPath (Join-Path (Join-Path $startMenu 'Programs') '${BACKEND_SHORTCUT_NAME}') -Force`,
     `Remove-Item -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${UNINSTALL_KEY}' -Recurse -Force`,
+    "# Entries in the Explorer menu.",
+    "$classes = 'HKCU:\\Software\\Classes'",
+    "Get-ChildItem -LiteralPath \"$classes\\SystemFileAssociations\" | ForEach-Object {",
+    `  Remove-Item -LiteralPath (Join-Path $_.PSPath 'shell\\${EXPLORER_MENU_KEY}') -Recurse -Force`,
+    "}",
+    `Remove-Item -LiteralPath "$classes\\Directory\\shell\\${EXPLORER_MENU_KEY}" -Recurse -Force`,
+    "# FFmpeg that was downloaded by the app.",
+    "Remove-Item -LiteralPath (Join-Path $env:APPDATA 'Upscayl-Next\\ffmpeg') -Recurse -Force",
     "# This script lies inside the folder, so the removal runs from a copy.",
     "$removal = @'",
     "Start-Sleep -Seconds 2",

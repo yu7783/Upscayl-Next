@@ -16,6 +16,7 @@ import {
   STOPPED_ERROR,
   TrackedChildProcess,
 } from "../utils/job-context";
+import { getUniqueOutputPath } from "../utils/unique-output-path";
 import { writeBufferToStream } from "../utils/stream-write";
 import logit from "../utils/logit";
 import { spawnUpscayl } from "../utils/spawn-upscayl";
@@ -36,6 +37,12 @@ import showNotification from "../utils/show-notification";
 import { MODELS } from "../../common/models-list";
 import decodePath from "../../common/decode-path";
 import countOccurrences from "../../common/count-occurrences";
+import { isGifPath } from "../../common/gif-helpers";
+import {
+  buildSourceStreamArgs,
+  losesSubtitles,
+  SourceStreams,
+} from "../../common/media-streams";
 import {
   getFallbackTileSize,
   isVulkanMemoryError,
@@ -62,6 +69,7 @@ import {
   scaleRationalFps,
 } from "../../common/video-upscayl-helpers";
 import { isUpscalerError } from "../../common/upscaler-output";
+import { runGifUpscaylJob } from "./gif-upscayl";
 import { checkFfmpegStatus, probeVideoMediaInfo } from "./video-info";
 import {
   discardVideoSession,
@@ -79,17 +87,6 @@ const timeToSeconds = (timeText: string): number => {
   const [hours, minutes, seconds] = timeText.split(":").map(Number);
   if (![hours, minutes, seconds].every(Number.isFinite)) return 0;
   return hours * 3600 + minutes * 60 + seconds;
-};
-
-const getUniqueOutputPath = (folder: string, fileName: string) => {
-  const parsed = path.parse(fileName);
-  let candidate = path.join(folder, fileName);
-  let index = 1;
-  while (fs.existsSync(candidate)) {
-    candidate = path.join(folder, `${parsed.name}_${index}${parsed.ext}`);
-    index += 1;
-  }
-  return candidate;
 };
 
 const extractLastErrorLine = (stderrTail: string): string => {
@@ -145,6 +142,13 @@ export async function runVideoUpscaylJob(
   payload: VideoUpscaylPayload,
   callbacks: VideoJobCallbacks = {},
 ): Promise<VideoDoneInfo | null> {
+  if (
+    !payload.resumeSessionId &&
+    payload.keepGif !== false &&
+    isGifPath(payload.videoPath ?? "")
+  ) {
+    return runGifUpscaylJob(job, payload, callbacks);
+  }
   const releases: Array<() => void> = [];
   const holdSession = async (sessionId: string) => {
     releases.push(await holdVideoSession(sessionId));
@@ -236,6 +240,7 @@ async function processVideo(
         hasAudio: manifest.hasAudio,
         videoCodec: null,
         audioCodec: null,
+        sourceStreams: null,
         fileSize: 0,
       }
     : probeVideoMediaInfo(inputVideo);
@@ -836,6 +841,56 @@ async function processVideo(
       });
     });
 
+  /**
+   * Work out which tracks of the original go into the result. A short trial
+   * run finds files FFmpeg cannot copy from, so that this never costs the user
+   * a finished upscale. Null means: only sound, always converted.
+   */
+  const resolveSourceStreams = async (): Promise<SourceStreams | null> => {
+    const found =
+      mediaInfo.sourceStreams ?? probeVideoMediaInfo(inputVideo)?.sourceStreams;
+    if (!found) return null;
+    const container = encodingProfile.container;
+    if (losesSubtitles(found, container)) {
+      callbacks.onWarning?.(
+        `Some subtitles cannot be stored in ${container.toUpperCase()} files. Choose MKV to keep all of them.`,
+      );
+    }
+    const candidates: SourceStreams[] = [
+      found,
+      { ...found, attachments: 0 },
+      { ...found, attachments: 0, subtitles: [] },
+    ];
+    const trialFile = path.join(workRoot, `streams.${container}`);
+    try {
+      for (const source of candidates) {
+        const args = buildSourceStreamArgs({
+          source,
+          container,
+          keepAudio,
+          startsLater: (trimRange?.start ?? 0) > 0,
+          audioEncoder: encodingProfile.audioEncoder,
+          audioBitrate: encodingProfile.audioBitrate,
+          inputIndex: 0,
+        });
+        if (!args.includes("-map")) return source;
+        try {
+          await runFfmpegCommand(
+            ["-y", "-t", "5", "-i", inputVideo, ...args, trialFile],
+            "Trial run failed",
+          );
+          return source;
+        } catch (error: any) {
+          if (job.stopped) throw error;
+          logit("⚠️ Cannot keep all tracks: ", error?.message ?? error);
+        }
+      }
+      return null;
+    } finally {
+      fs.rmSync(trialFile, { force: true });
+    }
+  };
+
   let pendingSegmentPromise: Promise<void> = Promise.resolve();
 
   /**
@@ -856,6 +911,8 @@ async function processVideo(
   };
 
   try {
+    const sourceStreams = await resolveSourceStreams();
+
     // Stage 1: Extract CFR frames (skipped if resuming an existing session)
     let totalFrames: number;
     let chunkSize: number;
@@ -1279,6 +1336,7 @@ async function processVideo(
         container: encodingProfile.container,
         keepAudio,
         hasAudio: mediaInfo.hasAudio,
+        sourceStreams,
         trimStartSeconds: trimRange?.start ?? null,
         trimDurationSeconds: trimRange?.duration ?? null,
       });
@@ -1303,6 +1361,7 @@ async function processVideo(
         quality: encodingProfile.quality,
         keepAudio,
         hasAudio: mediaInfo.hasAudio,
+        sourceStreams,
         usePipe: true,
         intermediateFormat,
         hardwareEncoder: selectedHwEncoder,

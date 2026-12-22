@@ -29,6 +29,8 @@ const run = async () => {
   if (fs.statSync(input).isDirectory()) {
     let previous = null;
     for (const name of fs.readdirSync(input).sort()) {
+      // Like the real binary: other files and subfolders are ignored.
+      if (!/\.(png|jpe?g|webp)$/i.test(name)) continue;
       const stem = path.parse(name).name;
       const target = stem === previous ? name : stem;
       previous = stem;

@@ -4,6 +4,8 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
   activeTabAtom,
   batchModeAtom,
+  includeSubfoldersAtom,
+  keepGifAtom,
   batchProgressAtom,
   compressionAtom,
   dontShowCloudModalAtom,
@@ -93,6 +95,8 @@ const Sidebar = ({
   setMultiModelStopped,
   setRoiPreview,
   batchFolderPath,
+  batchFiles,
+  selectComicHandler,
   setUpscaledBatchFolderPath,
   dimensions,
   imagePath,
@@ -101,6 +105,7 @@ const Sidebar = ({
   videoPath,
   videoInfo,
   ffmpegStatus,
+  setFfmpegStatus,
   videoSessions,
   setVideoDoneInfo,
   setBatchVideoResults,
@@ -117,6 +122,8 @@ const Sidebar = ({
     React.SetStateAction<RoiUpscaylDonePayload | null>
   >;
   batchFolderPath: string;
+  batchFiles: string[];
+  selectComicHandler: () => Promise<void>;
   setUpscaledBatchFolderPath: React.Dispatch<React.SetStateAction<string>>;
   dimensions: {
     width: number | null;
@@ -128,6 +135,7 @@ const Sidebar = ({
   videoPath: string;
   videoInfo: VideoMediaInfo | null;
   ffmpegStatus: FfmpegStatus | null;
+  setFfmpegStatus: (status: FfmpegStatus) => void;
   videoSessions: VideoSessionManifest[];
   setVideoDoneInfo: React.Dispatch<React.SetStateAction<VideoDoneInfo | null>>;
   setBatchVideoResults: React.Dispatch<
@@ -162,6 +170,8 @@ const Sidebar = ({
   const [compression, setCompression] = useAtom(compressionAtom);
   const setProgress = useSetAtom(progressAtom);
   const [batchMode, setBatchMode] = useAtom(batchModeAtom);
+  const includeSubfolders = useAtomValue(includeSubfoldersAtom);
+  const keepGif = useAtomValue(keepGifAtom);
   const multiModelMode = useAtomValue(multiModelModeAtom);
   const selectedCompareModels = useAtomValue(selectedCompareModelsAtom);
   const setMultiModelProgress = useSetAtom(multiModelProgressAtom);
@@ -240,6 +250,8 @@ const Sidebar = ({
         ELECTRON_COMMANDS.FOLDER_UPSCAYL,
         {
           batchFolderPath,
+          files: batchFiles.length > 0 ? batchFiles : undefined,
+          includeSubfolders,
           outputPath,
           model: selectedModelId,
           gpuId: gpuId.length === 0 ? null : gpuId,
@@ -496,6 +508,7 @@ const Sidebar = ({
       videoContainer,
       videoQuality,
       keepAudio: videoKeepAudio,
+      keepGif,
       intermediateFormat: videoIntermediateFormat,
       useHardwareEncoding: videoUseHwEncode,
       deduplicateFrames: videoDeduplicateFrames,
@@ -569,6 +582,7 @@ const Sidebar = ({
         videoContainer,
         videoQuality,
         keepAudio: videoKeepAudio,
+        keepGif,
         intermediateFormat: videoIntermediateFormat,
         useHardwareEncoding: videoUseHwEncode,
         deduplicateFrames: videoDeduplicateFrames,
@@ -642,6 +656,8 @@ const Sidebar = ({
       detail = `${selectedModelId} · ${scale}x · ${saveImageAs.toUpperCase()}`;
       payload = {
         batchFolderPath,
+        files: batchFiles.length > 0 ? batchFiles : undefined,
+        includeSubfolders,
         outputPath,
         model: selectedModelId,
         gpuId: gpuId.length === 0 ? null : gpuId,
@@ -752,6 +768,7 @@ const Sidebar = ({
       videoContainer,
       videoQuality,
       keepAudio: videoKeepAudio,
+      keepGif,
       intermediateFormat: videoIntermediateFormat,
       useHardwareEncoding: videoUseHwEncode,
       deduplicateFrames: videoDeduplicateFrames,
@@ -816,6 +833,7 @@ const Sidebar = ({
           <UpscaylSteps
             selectImageHandler={selectImageHandler}
             selectFolderHandler={selectFolderHandler}
+            selectComicHandler={selectComicHandler}
             upscaylHandler={upscaylHandler}
             roiUpscaleHandler={roiUpscaleHandler}
             enqueueImageJobHandler={enqueueImageJobHandler}
@@ -835,6 +853,7 @@ const Sidebar = ({
             videoPath={videoPath}
             videoInfo={videoInfo}
             ffmpegStatus={ffmpegStatus}
+            setFfmpegStatus={setFfmpegStatus}
             videoSessions={videoSessions}
             selectVideoHandler={selectVideoHandler}
             selectMultipleVideosHandler={selectMultipleVideosHandler}

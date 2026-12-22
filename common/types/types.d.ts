@@ -1,5 +1,6 @@
 import { ImageFormat } from "@electron/types/types";
 export type { ImageFormat };
+import { SourceStreams } from "../media-streams";
 
 export type ImageUpscaylPayload = {
   imagePath: string;
@@ -85,6 +86,8 @@ export type VideoUpscaylPayload = {
   videoContainer?: VideoContainerFormat;
   videoQuality?: VideoQualityPreset;
   keepAudio?: boolean;
+  /** Write animated GIFs as GIF again instead of as a video. */
+  keepGif?: boolean;
   intermediateFormat?: VideoIntermediateFormat;
   useHardwareEncoding?: boolean;
   deduplicateFrames?: boolean;
@@ -96,8 +99,21 @@ export type VideoUpscaylPayload = {
   interpolationEngine?: VideoInterpolationEngine;
 };
 
+export type ExplorerMenuStatus = {
+  /** False outside of Windows and in development. */
+  supported: boolean;
+  enabled: boolean;
+};
+
+export type FfmpegInstallProgress = {
+  stage: "downloading" | "installing";
+  percent: number;
+};
+
 export type FfmpegStatus = {
   available: boolean;
+  /** The app can download FFmpeg itself (64-bit Windows). */
+  canInstall: boolean;
   hasFfmpeg: boolean;
   hasFfprobe: boolean;
   ffmpegPath: string | null;
@@ -119,6 +135,8 @@ export type VideoMediaInfo = {
   hasAudio: boolean;
   videoCodec: string | null;
   audioCodec: string | null;
+  /** Null only for sessions saved by older versions. */
+  sourceStreams: SourceStreams | null;
   fileSize: number;
 };
 
@@ -150,8 +168,8 @@ export type VideoDoneInfo = {
   totalFrames: number;
   model: string;
   scaleLabel: string;
-  codec: VideoCodec;
-  container: VideoContainerFormat;
+  codec: VideoCodec | "gif";
+  container: VideoContainerFormat | "gif";
   usedEncoder: string;
   skippedDuplicateFrames: number;
   interpolationFactor?: VideoInterpolationFactor;
@@ -341,7 +359,12 @@ export type FaceRestoreStatus = {
 };
 
 export type BatchUpscaylPayload = {
+  /** A folder, or a single .cbz comic archive. */
   batchFolderPath: string;
+  /** Also upscale the images in subfolders and keep the folder structure. */
+  includeSubfolders?: boolean;
+  /** Only these images directly inside the folder. Everything if missing. */
+  files?: string[];
   outputPath: string;
   model: string;
   gpuId: string;

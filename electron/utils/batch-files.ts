@@ -25,17 +25,17 @@ export function snapshotFolder(dir: string): Map<string, number> {
 }
 
 /**
- * Input/output pairs written since `before`. Results of earlier runs in the
+ * Input/output pairs of `inputNames` written since `before`. Results of earlier runs in the
  * same folder are left out so post-processing is never applied to them twice.
  */
 export function listNewBatchOutputs(
-  inputDir: string,
+  inputNames: readonly string[],
   outputDir: string,
   format: string,
   before: Map<string, number>,
 ): BatchOutput[] {
   const after = snapshotFolder(outputDir);
-  return mapBatchOutputs(listFiles(inputDir), format).filter(
+  return mapBatchOutputs(inputNames, format).filter(
     ({ output }) =>
       after.has(output) && after.get(output) !== before.get(output),
   );

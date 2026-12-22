@@ -1,3 +1,4 @@
+import { buildSourceStreamArgs, SourceStreams } from "./media-streams";
 import {
   HardwareVideoEncoder,
   VideoCodec,
@@ -602,6 +603,7 @@ export function buildVideoEncodeArgs({
   ffmpegInterpolateFps = null,
   interpolatedFrameCount = null,
   segmentOnly = false,
+  sourceStreams = null,
 }: {
   fpsRational: string;
   inputVideo: string;
@@ -621,6 +623,8 @@ export function buildVideoEncodeArgs({
   /** Exact number of frames the interpolated output must have. */
   interpolatedFrameCount?: number | null;
   segmentOnly?: boolean;
+  /** Keep every track of the original instead of one converted sound track. */
+  sourceStreams?: SourceStreams | null;
 }): string[] {
   const profile = resolveVideoEncodingProfile({ codec, container, quality });
   const pipeCodec = intermediateFormat === "jpg" ? "mjpeg" : "png";
@@ -648,7 +652,18 @@ export function buildVideoEncodeArgs({
   }
 
   const shouldIncludeAudio = !segmentOnly && keepAudio && hasAudio;
-  if (shouldIncludeAudio) {
+  const sourceArgs =
+    sourceStreams && !segmentOnly
+      ? buildSourceStreamArgs({
+          source: sourceStreams,
+          container: profile.container,
+          keepAudio,
+          startsLater: (trimStartSeconds ?? 0) > 0,
+          audioEncoder: profile.audioEncoder,
+          audioBitrate: profile.audioBitrate,
+        })
+      : null;
+  if (shouldIncludeAudio || sourceArgs) {
     if (
       typeof trimStartSeconds === "number" &&
       Number.isFinite(trimStartSeconds) &&
@@ -663,7 +678,8 @@ export function buildVideoEncodeArgs({
     ) {
       args.push("-t", trimDurationSeconds.toFixed(3));
     }
-    args.push("-i", inputVideo, "-map", "0:v:0", "-map", "1:a?");
+    args.push("-i", inputVideo, "-map", "0:v:0");
+    args.push(...(sourceArgs ?? ["-map", "1:a?"]));
   } else {
     args.push("-map", "0:v:0", "-an");
   }
@@ -720,7 +736,7 @@ export function buildVideoEncodeArgs({
     args.push("-movflags", "+faststart");
   }
 
-  if (shouldIncludeAudio) {
+  if (shouldIncludeAudio && !sourceArgs) {
     args.push("-c:a", profile.audioEncoder, "-b:a", profile.audioBitrate);
   }
 
@@ -742,6 +758,7 @@ export function buildVideoConcatArgs({
   hasAudio = true,
   trimStartSeconds = null,
   trimDurationSeconds = null,
+  sourceStreams = null,
 }: {
   concatListPath: string;
   inputVideo: string;
@@ -752,6 +769,8 @@ export function buildVideoConcatArgs({
   hasAudio?: boolean;
   trimStartSeconds?: number | null;
   trimDurationSeconds?: number | null;
+  /** Keep every track of the original instead of one converted sound track. */
+  sourceStreams?: SourceStreams | null;
 }): string[] {
   const profile = resolveVideoEncodingProfile({ codec, container });
   const args: string[] = [
@@ -765,7 +784,17 @@ export function buildVideoConcatArgs({
   ];
 
   const shouldIncludeAudio = keepAudio && hasAudio;
-  if (shouldIncludeAudio) {
+  const sourceArgs = sourceStreams
+    ? buildSourceStreamArgs({
+        source: sourceStreams,
+        container: profile.container,
+        keepAudio,
+        startsLater: (trimStartSeconds ?? 0) > 0,
+        audioEncoder: profile.audioEncoder,
+        audioBitrate: profile.audioBitrate,
+      })
+    : null;
+  if (shouldIncludeAudio || sourceArgs) {
     if (
       typeof trimStartSeconds === "number" &&
       Number.isFinite(trimStartSeconds) &&
@@ -780,7 +809,8 @@ export function buildVideoConcatArgs({
     ) {
       args.push("-t", trimDurationSeconds.toFixed(3));
     }
-    args.push("-i", inputVideo, "-map", "0:v:0", "-map", "1:a?");
+    args.push("-i", inputVideo, "-map", "0:v:0");
+    args.push(...(sourceArgs ?? ["-map", "1:a?"]));
   } else {
     args.push("-map", "0:v:0", "-an");
   }
@@ -791,7 +821,7 @@ export function buildVideoConcatArgs({
     args.push("-movflags", "+faststart");
   }
 
-  if (shouldIncludeAudio) {
+  if (shouldIncludeAudio && !sourceArgs) {
     args.push("-c:a", profile.audioEncoder, "-b:a", profile.audioBitrate);
   }
 

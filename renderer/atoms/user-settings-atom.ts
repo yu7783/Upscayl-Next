@@ -3,6 +3,7 @@ import { ModelId } from "@common/models-list";
 import {
   MultiModelProgressInfo,
   VideoCodec,
+  FfmpegInstallProgress,
   VideoContainerFormat,
   VideoIntermediateFormat,
   VideoInterpolationFactor,
@@ -39,6 +40,18 @@ export const saveImageAsAtom = atomWithStorage<ImageFormat>(
 export const scaleAtom = atomWithStorage<string>("scale", "4");
 
 export const batchModeAtom = atom<boolean>(false);
+
+/** Also upscale images in subfolders of the selected folder. */
+export const includeSubfoldersAtom = atomWithStorage<boolean>(
+  "includeSubfolders",
+  false,
+);
+
+/** Write animated GIFs as GIF again instead of as a video. */
+export const keepGifAtom = atomWithStorage<boolean>("keepGif", true);
+
+export type FfmpegInstallState = FfmpegInstallProgress | null;
+export const ffmpegInstallAtom = atom<FfmpegInstallState>(null as FfmpegInstallState);
 
 /**
  * Multi-Model Compare mode: run an image through multiple models in succession

@@ -36,6 +36,9 @@ const ELECTRON_COMMANDS = {
   DISCARD_VIDEO_SESSION: "Discard Video Upscale Session",
   GET_VIDEO_INFO: "Get Video Metadata",
   CHECK_FFMPEG: "Check FFmpeg Availability",
+  INSTALL_FFMPEG: "Install FFmpeg",
+  INSTALL_FFMPEG_PROGRESS: "Send FFmpeg Install Progress",
+  CANCEL_INSTALL_FFMPEG: "Cancel FFmpeg Install",
   FFMPEG_VIDEO_DONE: "Ran FFMpeg successfully",
   FFMPEG_VIDEO_PROGRESS: "Running FFMpeg for frame extraction",
   SELECT_CUSTOM_MODEL_FOLDER: "Select a Custom Model Folder",
@@ -70,6 +73,10 @@ const ELECTRON_COMMANDS = {
   QUEUE_CANCEL: "Job Queue Cancel Running Job",
   QUEUE_REORDER: "Job Queue Reorder Job",
   QUEUE_UPDATE: "Job Queue State Update",
+  SELECT_COMIC: "Select a Comic Archive",
+  GET_OPENED_PATHS: "Get Files Opened With The App",
+  OPEN_PATHS: "Open Files Sent By Explorer",
+  SYNC_EXPLORER_MENU: "Update the Explorer Context Menu",
   SET_TURN_OFF_NOTIFICATIONS: "Set Turn Off Notifications",
 } as const;
 

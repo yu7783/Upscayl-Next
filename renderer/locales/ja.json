@@ -129,13 +129,22 @@
     },
     "SYSTEM_INFO": {
       "TITLE": "システム情報"
+    },
+    "EXPLORER_MENU": {
+      "TITLE": "右クリックメニュー",
+      "DESCRIPTION": "画像・動画・フォルダーを右クリックしたときに「Upscayl-Nextで高画質化」を表示します。Windows 11では「その他のオプションを確認」の中に表示されます。",
+      "MENU_LABEL": "Upscayl-Nextで高画質化"
     }
   },
   "APP": {
     "TITLE": "Upscayl-Next",
     "BATCH_MODE": {
       "TITLE": "フォルダ一括処理",
-      "DESCRIPTION": "フォルダ内のすべての画像をまとめて高画質化します"
+      "DESCRIPTION": "フォルダ内のすべての画像をまとめて高画質化します",
+      "SUBFOLDERS_TITLE": "サブフォルダーも含める",
+      "SUBFOLDERS_DESCRIPTION": "中にあるすべてのサブフォルダーの画像も高画質化します。フォルダー構成はそのまま保たれます。",
+      "SELECT_COMIC": "漫画ファイル（CBZ）を選ぶ",
+      "SELECTED_IMAGES": "{count}枚の画像を選択中"
     },
     "FILE_SELECTION": {
       "TITLE": "ステップ 1",
@@ -369,7 +378,7 @@
     "FFMPEG_MISSING_TITLE": "FFmpeg / FFprobe が見つかりません",
     "FFMPEG_MISSING_DESCRIPTION": "動画アップスケールを使うには、FFmpeg（ffprobe を含む）をインストールして PATH に追加してください。",
     "DROP_TITLE": "動画を選択またはドラッグ＆ドロップ",
-    "DROP_DESCRIPTION": "MP4、MOV、MKV、AVI、WEBM、M4V、MPEG、WMV、FLV に対応しています。",
+    "DROP_DESCRIPTION": "MP4、MOV、MKV、AVI、WEBM、M4V、MPEG、WMV、FLV、GIFアニメに対応しています。",
     "ENCODING_TITLE": "エンコード設定",
     "FORMAT_LABEL": "形式・コーデック",
     "QUALITY_LABEL": "画質プリセット",
@@ -428,7 +437,14 @@
     "BATCH_VIDEO_START": "{count}本の動画を連続処理",
     "BATCH_VIDEO_DONE_TITLE": "動画バッチ処理が完了しました",
     "BATCH_VIDEO_SUMMARY": "{total}本中 {succeeded}本のアップスケールが完了",
-    "TRIM_INVALID": "開始または終了の時刻が正しくありません。秒 または mm:ss で入力してください。"
+    "TRIM_INVALID": "開始または終了の時刻が正しくありません。秒 または mm:ss で入力してください。",
+    "FFMPEG_INSTALL_DESCRIPTION": "動画とGIFの処理には、無料ソフトのFFmpegが必要です。ボタンを押すとUpscayl-Nextが自動でダウンロードします（約115MB、配布元: github.com/GyanD、改ざんがないか確認してから使用）。PCのほかの設定は変わりません。",
+    "FFMPEG_INSTALL_BUTTON": "FFmpegを導入する",
+    "FFMPEG_DOWNLOADING": "FFmpegをダウンロード中... {percent}%",
+    "FFMPEG_INSTALLING": "FFmpegを準備中...",
+    "FFMPEG_CANCEL": "キャンセル",
+    "KEEP_GIF": "GIFはGIFのまま保存",
+    "KEEP_GIF_NOTE": "透明部分・表示時間・ループ回数をそのまま残します。下の設定は動画だけに使われます。"
   },
   "MULTI_MODEL": {
     "TOGGLE_TITLE": "複数モデル比較",

@@ -15,6 +15,7 @@ import { UpscaylCloudModal } from "@/components/upscayl-cloud-modal";
 import { ResetSettingsButton } from "./reset-settings-button";
 import { FEATURE_FLAGS } from "@common/feature-flags";
 import TurnOffNotificationsToggle from "./turn-off-notifications-toggle";
+import ExplorerMenuToggle from "./explorer-menu-toggle";
 import { InputCustomResolution } from "./input-custom-resolution";
 import { InputTileSize } from "./input-tile-size";
 import { InputThreads } from "./input-threads";
@@ -148,6 +149,7 @@ function SettingsTab({
             <SelectTheme />
             <LanguageSwitcher />
             <TurnOffNotificationsToggle />
+            <ExplorerMenuToggle />
             <AutoUpdateToggle />
           </SettingsSection>
 

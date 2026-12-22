@@ -14,6 +14,7 @@ import {
   videoBatchModeAtom,
   videoBatchPathsAtom,
   videoCodecAtom,
+  keepGifAtom,
   videoContainerAtom,
   videoDeduplicateFramesAtom,
   videoIntermediateFormatAtom,
@@ -46,12 +47,15 @@ import {
 import useLogger from "../../hooks/use-logger";
 import SelectModelDialog from "../upscayl-tab/select-model-dialog";
 import { SelectImageScale } from "../settings-tab/select-image-scale";
+import FfmpegNotice from "@/components/video/ffmpeg-notice";
+import { isGifPath } from "@common/gif-helpers";
 import RecipeBar from "../recipe-bar";
 
 type VideoTabProps = {
   videoPath: string;
   videoInfo: VideoMediaInfo | null;
   ffmpegStatus: FfmpegStatus | null;
+  setFfmpegStatus: (status: FfmpegStatus) => void;
   videoSessions: VideoSessionManifest[];
   selectVideoHandler: () => Promise<void>;
   selectMultipleVideosHandler: () => Promise<void>;
@@ -93,6 +97,7 @@ const VideoTab = ({
   videoPath,
   videoInfo,
   ffmpegStatus,
+  setFfmpegStatus,
   videoSessions,
   selectVideoHandler,
   selectMultipleVideosHandler,
@@ -115,6 +120,12 @@ const VideoTab = ({
   const [videoCodec, setVideoCodec] = useAtom(videoCodecAtom);
   const [videoContainer, setVideoContainer] = useAtom(videoContainerAtom);
   const [videoQuality, setVideoQuality] = useAtom(videoQualityAtom);
+  const [videoBatchMode, setVideoBatchMode] = useAtom(videoBatchModeAtom);
+  const [videoBatchPaths, setVideoBatchPaths] = useAtom(videoBatchPathsAtom);
+  const [keepGif, setKeepGif] = useAtom(keepGifAtom);
+  const hasGif = videoBatchMode
+    ? videoBatchPaths.some(isGifPath)
+    : isGifPath(videoPath);
   const [keepAudio, setKeepAudio] = useAtom(videoKeepAudioAtom);
   const [intermediateFormat, setIntermediateFormat] = useAtom(
     videoIntermediateFormatAtom,
@@ -125,8 +136,6 @@ const VideoTab = ({
   );
   const [interpolation, setInterpolation] = useAtom(videoInterpolationAtom);
   const [resumable, setResumable] = useAtom(videoResumableAtom);
-  const [videoBatchMode, setVideoBatchMode] = useAtom(videoBatchModeAtom);
-  const [videoBatchPaths, setVideoBatchPaths] = useAtom(videoBatchPathsAtom);
   const [trimStart, setTrimStart] = useAtom(videoTrimStartAtom);
   const [trimEnd, setTrimEnd] = useAtom(videoTrimEndAtom);
 
@@ -255,14 +264,7 @@ const VideoTab = ({
               </p>
             </div>
           ) : (
-            <div>
-              <p className="font-semibold">
-                {t("VIDEO_UPSCAYL.FFMPEG_MISSING_TITLE")}
-              </p>
-              <p className="mt-1 text-base-content/80">
-                {t("VIDEO_UPSCAYL.FFMPEG_MISSING_DESCRIPTION")}
-              </p>
-            </div>
+            <FfmpegNotice status={ffmpegStatus} onInstalled={setFfmpegStatus} />
           )}
         </div>
       )}
@@ -501,6 +503,27 @@ const VideoTab = ({
           </p>
 
           <div className="flex flex-col gap-2.5">
+            {hasGif && (
+              <div className="text-xs">
+                <label className="flex cursor-pointer items-center justify-between">
+                  <span className="text-base-content/80">
+                    {t("VIDEO_UPSCAYL.KEEP_GIF")}
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="toggle toggle-primary toggle-xs"
+                    checked={keepGif}
+                    onChange={(e) => setKeepGif(e.target.checked)}
+                    disabled={isRunning}
+                  />
+                </label>
+                {keepGif && (
+                  <p className="mt-1 text-base-content/60">
+                    {t("VIDEO_UPSCAYL.KEEP_GIF_NOTE")}
+                  </p>
+                )}
+              </div>
+            )}
             <label className="flex flex-col gap-1 text-xs">
               <span className="text-base-content/80">
                 {t("VIDEO_UPSCAYL.FORMAT_LABEL")}
@@ -658,7 +681,7 @@ const VideoTab = ({
             <span className="font-bold">
               {estimatedOutput.width}×{estimatedOutput.height}
             </span>
-            {interpolation > 1 && (
+            {interpolation > 1 && !(hasGif && keepGif) && (
               <span className="ml-1 font-bold text-primary">
                 ({(videoInfo.fps * interpolation).toFixed(0)} fps)
               </span>

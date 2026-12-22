@@ -1,7 +1,7 @@
 {
   "name": "upscayl-next",
   "private": true,
-  "version": "2.0.3",
+  "version": "2.1.0",
   "productName": "Upscayl-Next",
   "author": {
     "name": "Nayam Amarshe",
@@ -258,6 +258,8 @@
     "@types/node": "^18.15.12",
     "@types/react": "^18.0.37",
     "@types/react-dom": "^18.0.11",
+    "@types/yauzl": "^3.4.0",
+    "@types/yazl": "^3.3.1",
     "ajv": "^6.12.6",
     "autoprefixer": "^10.4.20",
     "cross-env": "^7.0.3",
@@ -302,7 +304,9 @@
     "tailwind-merge": "^2.6.0",
     "tailwind-scrollbar": "^3.1.0",
     "tailwindcss-animate": "^1.0.7",
-    "theme-change": "^2.5.0"
+    "theme-change": "^2.5.0",
+    "yauzl": "^3.4.0",
+    "yazl": "^3.3.1"
   },
   "volta": {
     "node": "22.12.0"

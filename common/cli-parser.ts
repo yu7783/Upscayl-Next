@@ -32,13 +32,15 @@ export type ParsedCliArgs = {
   threads?: string;
   tta: boolean;
   doubleUpscale: boolean;
+  recursive: boolean;
   overwrite: boolean;
   customWidth?: number;
   faceRestore: boolean;
   faceStrength: number;
   // Video flags
   codec: VideoCodec;
-  container: VideoContainerFormat;
+  /** Undefined unless given: GIFs stay GIFs, everything else becomes MP4. */
+  container?: VideoContainerFormat;
   quality: VideoQualityPreset;
   keepAudio: boolean;
   fpsMult: VideoInterpolationFactor;
@@ -92,11 +94,11 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
     gpuId: "",
     tta: false,
     doubleUpscale: false,
+    recursive: false,
     overwrite: false,
     faceRestore: false,
     faceStrength: 70,
     codec: "h264",
-    container: "mp4",
     quality: "balanced",
     keepAudio: true,
     fpsMult: 1,
@@ -264,6 +266,10 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
       case "--double":
         result.doubleUpscale = true;
         break;
+      case "-r":
+      case "--recursive":
+        result.recursive = true;
+        break;
       case "--overwrite":
         result.overwrite = true;
         break;
@@ -362,7 +368,7 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
   return result;
 }
 
-export function formatCliHelp(version = "2.0.3"): string {
+export function formatCliHelp(version = "2.1.0"): string {
   return `Upscayl-Next CLI v${version} (Sirius)
 
 Usage:
@@ -370,7 +376,7 @@ Usage:
 
 Commands:
   image     Upscale a single image
-  batch     Upscale all images in a folder
+  batch     Upscale all images in a folder, or the pages of a CBZ file
   compare   Upscale a single image with multiple models in succession
   video     Upscale a video (with optional trim & AI FPS interpolation)
   blend     Blend two images together at a given ratio (0-100%)
@@ -390,6 +396,7 @@ Common Options:
   -g, --gpu <id>            GPU ID (e.g. 0, 1, or 0,1)
   -j, --threads <l:p:s>     Thread split (e.g. 2:2:4)
   --double                  Run two passes (double upscale)
+  -r, --recursive           Include subfolders, keeping their structure (batch)
   --tta                     Enable TTA mode
   --overwrite               Overwrite existing outputs
   --face-restore            Apply GFPGAN face restoration after upscaling
@@ -397,7 +404,7 @@ Common Options:
 
 Video Options:
   --codec <h264|h265|vp9>   Video codec (default: h264)
-  --container <mp4|mkv|webm> Output container (default: mp4)
+  --container <mp4|mkv|webm> Output container (default: mp4, animated GIFs stay GIF)
   --quality <high|balanced|compact> Quality preset (default: balanced)
   --fps-mult <1|2|4>        AI frame interpolation multiplier (default: 1)
   --start <time>            Trim start (seconds or mm:ss)
@@ -410,6 +417,7 @@ Blend Options:
   --alpha <0-100>           Weight of Image B (default: 50)
 
 Examples:
+  upscayl-next batch -i ./photos -o ./out --recursive
   upscayl-next image -i photo.jpg -o ./out -m high-fidelity-4x -s 4 -f webp
   upscayl-next compare -i art.png -o ./out --models upscayl-standard-4x,digital-art-4x
   upscayl-next blend --a photo.jpg --b upscaled.png -o ./out --alpha 75

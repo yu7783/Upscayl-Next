@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { ELECTRON_COMMANDS } from "@common/electron-commands";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { customModelIdsAtom } from "../atoms/models-list-atom";
 import {
   activeTabAtom,
@@ -17,6 +17,8 @@ import {
   videoBatchModeAtom,
   videoBatchPathsAtom,
   roiRectAtom,
+  roiModeAtom,
+  multiModelModeAtom,
 } from "../atoms/user-settings-atom";
 import useLogger from "../components/hooks/use-logger";
 import { useToast } from "@/components/ui/use-toast";
@@ -25,6 +27,7 @@ import UpscaylSVGLogo from "@/components/icons/upscayl-logo-svg";
 import { translationAtom } from "@/atoms/translations-atom";
 import Sidebar from "@/components/sidebar";
 import MainContent from "@/components/main-content";
+import { isComicArchive } from "@common/batch-folder-helpers";
 import getDirectoryFromPath from "@common/get-directory-from-path";
 import { FEATURE_FLAGS } from "@common/feature-flags";
 import {
@@ -42,6 +45,7 @@ import {
   VideoSessionManifest,
 } from "@common/types/types";
 import { ImageFormat, VALID_IMAGE_FORMATS } from "@/lib/valid-formats";
+import { OpenedPath, resolveOpenedPaths } from "@common/open-paths";
 import { initCustomModels } from "@/components/hooks/use-custom-models";
 import { OnboardingDialog } from "@/components/main-content/onboarding-dialog";
 import useSystemInfo from "@/components/hooks/use-system-info";
@@ -88,11 +92,15 @@ const Home = () => {
     width: null,
     height: null,
   });
-  const activeTab = useAtomValue(activeTabAtom);
+  const [activeTab, setActiveTab] = useAtom(activeTabAtom);
   const setOutputPath = useSetAtom(savedOutputPathAtom);
   const rememberOutputFolder = useAtomValue(rememberOutputFolderAtom);
-  const batchMode = useAtomValue(batchModeAtom);
+  const [batchMode, setBatchMode] = useAtom(batchModeAtom);
+  const setMultiModelMode = useSetAtom(multiModelModeAtom);
+  const setRoiMode = useSetAtom(roiModeAtom);
+  const progress = useAtomValue(progressAtom);
   const [batchFolderPath, setBatchFolderPath] = useState("");
+  const [batchFiles, setBatchFiles] = useState<string[]>([]);
   const [upscaledBatchFolderPath, setUpscaledBatchFolderPath] = useState("");
   const setProgress = useSetAtom(progressAtom);
   const setUpscaylPass = useSetAtom(upscaylPassAtom);
@@ -164,18 +172,7 @@ const Home = () => {
 
   const selectImageHandler = async () => {
     const path = await window.electron.invoke(ELECTRON_COMMANDS.SELECT_FILE);
-    if (path === null) return;
-    resetImagePaths();
-    logit("🖼 Selected Image Path: ", path);
-    setImagePath(path);
-    const dirname = getDirectoryFromPath(path);
-    logit("📁 Selected Image Directory: ", dirname);
-    if (!FEATURE_FLAGS.APP_STORE_BUILD) {
-      if (!rememberOutputFolder) {
-        setOutputPath(dirname);
-      }
-    }
-    validateImagePath(path);
+    if (path !== null) loadImagePath(path);
   };
 
   const selectVideoHandler = async () => {
@@ -189,6 +186,10 @@ const Home = () => {
       ELECTRON_COMMANDS.SELECT_VIDEOS,
     );
     if (!paths || paths.length === 0) return;
+    addBatchVideos(paths);
+  };
+
+  const addBatchVideos = (paths: string[]) => {
     setVideoBatchMode(true);
     setBatchVideoResults([]);
     setVideoDoneInfo(null);
@@ -241,18 +242,80 @@ const Home = () => {
     setProgress("");
   };
 
+  const loadBatch = (path: string, files: string[] = []) => {
+    resetImagePaths();
+    logit("🖼 Selected Batch Path: ", path);
+    setBatchFolderPath(path);
+    setBatchFiles(files);
+    if (!rememberOutputFolder) {
+      setOutputPath(isComicArchive(path) ? getDirectoryFromPath(path) : path);
+    }
+  };
+
   const selectFolderHandler = async () => {
     const path = await window.electron.invoke(ELECTRON_COMMANDS.SELECT_FOLDER);
-    if (path !== null) {
-      resetImagePaths();
-      logit("🖼 Selected Folder Path: ", path);
-      setBatchFolderPath(path);
-      if (!rememberOutputFolder) {
-        setOutputPath(path);
-      }
-    } else {
-      logit("🚫 Folder selection cancelled");
+    if (path !== null) loadBatch(path);
+    else logit("🚫 Folder selection cancelled");
+  };
+
+  const selectComicHandler = async () => {
+    const path = await window.electron.invoke(ELECTRON_COMMANDS.SELECT_COMIC);
+    if (path) loadBatch(path);
+  };
+
+  const loadImagePath = (path: string) => {
+    resetImagePaths();
+    logit("🖼 Selected Image Path: ", path);
+    setImagePath(path);
+    if (!FEATURE_FLAGS.APP_STORE_BUILD && !rememberOutputFolder) {
+      setOutputPath(getDirectoryFromPath(path));
     }
+    validateImagePath(path);
+  };
+
+  /** Show files that were dropped or opened from Explorer. */
+  const openPaths = (items: OpenedPath[], keepVideoTab = false) => {
+    if (items.length === 0) return;
+    // Replacing the input would hide the job that is still running.
+    if (progress.length > 0) {
+      toast({
+        description: t("APP.SCALE_SELECTION.IN_PROGRESS_BUTTON_TITLE"),
+      });
+      return;
+    }
+    const selection = resolveOpenedPaths(items);
+    if (selection.kind === "videos") {
+      setActiveTab(1);
+      setVideoBatchMode(selection.paths.length > 1);
+      if (selection.paths.length === 1) loadVideoPath(selection.paths[0]);
+      else addBatchVideos(selection.paths);
+      return;
+    }
+    if (keepVideoTab && activeTab === 1) {
+      toast({
+        title: t("VIDEO_UPSCAYL.DROP_TITLE"),
+        description: t("VIDEO_UPSCAYL.DROP_DESCRIPTION"),
+      });
+      return;
+    }
+    if (selection.kind === "invalid") {
+      resetImagePaths();
+      toast({
+        title: t("ERRORS.INVALID_IMAGE_ERROR.TITLE"),
+        description: t("ERRORS.INVALID_IMAGE_ERROR.ADDITIONAL_DESCRIPTION"),
+      });
+      return;
+    }
+    setActiveTab(0);
+    if (selection.kind === "image") {
+      setBatchMode(false);
+      loadImagePath(selection.path);
+      return;
+    }
+    setBatchMode(true);
+    setMultiModelMode(false);
+    setRoiMode(false);
+    loadBatch(selection.folder, selection.files);
   };
 
   const validateImagePath = (path: string) => {
@@ -274,6 +337,8 @@ const Home = () => {
 
   const tRef = useRef(t);
   tRef.current = t;
+  const openPathsRef = useRef(openPaths);
+  openPathsRef.current = openPaths;
   const batchModeRef = useRef(batchMode);
   batchModeRef.current = batchMode;
 
@@ -683,6 +748,31 @@ const Home = () => {
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, []);
 
+  // FILES OPENED FROM EXPLORER
+  useEffect(() => {
+    window.electron
+      .invoke(ELECTRON_COMMANDS.GET_OPENED_PATHS)
+      .then((items: OpenedPath[]) => openPathsRef.current(items ?? []))
+      .catch(() => {});
+    const unsubscribe = window.electron.on(
+      ELECTRON_COMMANDS.OPEN_PATHS,
+      (_, items: OpenedPath[]) => openPathsRef.current(items),
+    );
+    return () => {
+      if (typeof unsubscribe === "function") unsubscribe();
+    };
+  }, []);
+
+  // The menu text in Explorer follows the language of the app.
+  const explorerMenuLabel = t("SETTINGS.EXPLORER_MENU.MENU_LABEL");
+  useEffect(() => {
+    window.electron
+      .invoke(ELECTRON_COMMANDS.SYNC_EXPLORER_MENU, {
+        label: explorerMenuLabel,
+      })
+      .catch(() => {});
+  }, [explorerMenuLabel]);
+
   // LOADING STATE
   useEffect(() => {
     setIsLoading(false);
@@ -709,6 +799,7 @@ const Home = () => {
     setImagePath("");
     setUpscaledImagePath("");
     setBatchFolderPath("");
+    setBatchFiles([]);
     setUpscaledBatchFolderPath("");
   };
 
@@ -733,6 +824,9 @@ const Home = () => {
         setUpscaledBatchFolderPath={setUpscaledBatchFolderPath}
         selectImageHandler={selectImageHandler}
         selectFolderHandler={selectFolderHandler}
+        selectComicHandler={selectComicHandler}
+        batchFiles={batchFiles}
+        setFfmpegStatus={setFfmpegStatus}
         videoPath={videoPath}
         videoInfo={videoInfo}
         ffmpegStatus={ffmpegStatus}
@@ -756,6 +850,9 @@ const Home = () => {
         selectFolderHandler={selectFolderHandler}
         selectImageHandler={selectImageHandler}
         batchFolderPath={batchFolderPath}
+        batchFileCount={batchFiles.length}
+        openPaths={(items) => openPaths(items, true)}
+        setFfmpegStatus={setFfmpegStatus}
         upscaledImagePath={upscaledImagePath}
         multiModelResults={multiModelResults}
         setMultiModelResults={setMultiModelResults}

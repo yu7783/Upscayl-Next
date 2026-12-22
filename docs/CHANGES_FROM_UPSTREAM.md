@@ -1,7 +1,7 @@
 # ✨ What's changed from upstream?
 
 Upscayl-Next is based on upstream **Upscayl 2.15.0**. The fork uses its own
-versioning and starts at **1.0.0** (current release: **2.0.3**).
+versioning and starts at **1.0.0** (current release: **2.1.0**).
 
 Compared with the upstream tree, this release contains **more than 200 changed
 files**, including Multi-Model Sequential Comparison, production Video
@@ -25,7 +25,13 @@ AI backend setup and packaged license notices.
 | Video tab & workspace | Dedicated video workflow with FFmpeg status check, metadata preview, encoding controls, drag-and-drop, and before/after video player | `sidebar/video-tab/index.tsx`, `main-content/video-workspace.tsx`, `tabs.tsx` |
 | Custom modern installer | Electron downloader in Japanese, English, Chinese and Korean, download progress with speed/ETA, SHA-256 verification, per-user install, shortcuts, uninstaller and optional AI backend | `installer/`, `package.json` |
 | Legacy NSIS installer | Dark animated NSIS wizard (welcome, credits, options and finish pages) kept for auto-update and fallback | `build/installer.nsh`, `build/anim/`, `scripts/generate-installer-assets.ps1`, `native/setup-launcher.ps1` |
-| Release manifest | Asset list, SHA-256 checksums and v2.0.3 release notes | `RELEASE_FILES.md`, `RELEASE_NOTES_v2.0.3.md` |
+| Folder trees and comics | Batch jobs with subfolders, selected files or CBZ archives, shared by the main button and the queue | `electron/utils/run-batch.ts`, `batch-folders.ts`, `comic-archive.ts` |
+| Animated GIF | GIF to GIF with per-frame timing, transparency and loops | `electron/commands/gif-upscayl.ts`, `electron/utils/gif-upscale.ts` |
+| FFmpeg installer | Optional, pinned and SHA-256 verified download from the Video tab | `electron/commands/ffmpeg-install.ts`, `video/ffmpeg-notice.tsx` |
+| Original sound and subtitles | Copies tracks the container supports, keeps subtitles, chapters and tags | `common/media-streams.ts` |
+| Explorer integration | Opens files in the running window, optional right-click entry | `electron/utils/opened-paths.ts`, `electron/commands/explorer-menu.ts` |
+| Clean transparent edges | Hidden colours no longer stain the edges of cut-out images | `common/alpha-bleed.ts`, `electron/utils/transparent-input.ts` |
+| Release manifest | Asset list, SHA-256 checksums and v2.1.0 release notes | `RELEASE_FILES.md`, `RELEASE_NOTES_v2.1.0.md` |
 
 ## Improved and fixed
 
@@ -60,7 +66,7 @@ AI backend setup and packaged license notices.
 - `appId`: `org.upscayl.Upscayl` → `org.upscaylnext.UpscaylNext`
 - `publisherName`: `Upscayl Team` → `Upscayl-Next Team`
 - Versioning starts at `1.0.0` instead of upstream `2.15.0`.
-- Artifacts are named `Upscayl-Next-Setup-<version>.exe` / `.zip` (currently `2.0.3`).
+- Artifacts are named `Upscayl-Next-Setup-<version>.exe` / `.zip` (currently `2.1.0`).
 - GitHub publish target is `yu7783/Upscayl-Next`.
 - Installer shortcuts, run-after-finish, custom sidebar/header and animated welcome page.
 - macOS config uses PNG icons instead of `.icns`.

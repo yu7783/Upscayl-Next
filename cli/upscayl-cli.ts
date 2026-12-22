@@ -14,14 +14,29 @@ import {
   filterModelCatalog,
   MODEL_CATALOG,
 } from "../common/model-catalog";
-import { mapBatchOutputs } from "../common/batch-output-helpers";
+import { isComicArchive } from "../common/batch-folder-helpers";
+import { BatchOutput, mapBatchOutputs } from "../common/batch-output-helpers";
 import { resolveModelRuntime } from "../common/model-runtime";
 import { MODELS } from "../common/models-list";
 import { buildMultiModelOutputPath } from "../common/multi-model-helpers";
+import { isGifPath } from "../common/gif-helpers";
+import { parseSourceStreams } from "../common/media-streams";
+import { collectBatchFolders } from "../electron/utils/batch-folders";
+import {
+  extractComicPages,
+  writeUpscaledComic,
+} from "../electron/utils/comic-archive";
 import {
   closeMetadataTool,
   transferMetadata,
 } from "../electron/utils/copy-metadata";
+import { findManagedBinary } from "../electron/utils/ffmpeg-location";
+import { upscaleGif } from "../electron/utils/gif-upscale";
+import {
+  keepsTransparency,
+  prepareFolderEdges,
+  writeCleanEdges,
+} from "../electron/utils/transparent-input";
 import {
   buildVideoEncodeArgs,
   buildVideoExtractArgs,
@@ -38,9 +53,9 @@ const readPackageVersion = (): string => {
   try {
     const pkgPath = path.resolve(__dirname, "..", "..", "package.json");
     const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
-    return pkg.version || "2.0.3";
+    return pkg.version || "2.1.0";
   } catch {
-    return "2.0.3";
+    return "2.1.0";
   }
 };
 
@@ -101,6 +116,14 @@ const runCommand = (
       else reject(new Error(`${path.basename(bin)} exited with code ${code}`));
     });
   });
+
+/** PATH first, then the copy that was installed from inside the app. */
+const findFfmpegTool = (tool: "ffmpeg" | "ffprobe"): string => {
+  const check = spawnSync(tool, ["-version"], { timeout: 10000 });
+  const appData = process.env.APPDATA;
+  if (check.status === 0 || !appData) return tool;
+  return findManagedBinary(path.join(appData, "Upscayl-Next"), tool) ?? tool;
+};
 
 /** Same lookup order as the app: explicit path, bundled venv, then PATH. */
 const resolvePython = (): string | null => {
@@ -447,6 +470,92 @@ async function runCommandLine(argv: string[]): Promise<number> {
     await runPass(intermediatePath, outputPath);
   };
 
+  const upscaleImages = async (
+    inDir: string,
+    outDir: string,
+    images: BatchOutput[],
+    wholeFolder: boolean,
+  ) => {
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "upscayl-cli-batch-"));
+    const makeDir = (name: string) => {
+      const dir = path.join(workDir, name);
+      fs.mkdirSync(dir);
+      return dir;
+    };
+    try {
+      // The binary always processes a whole folder. Give it one that holds only
+      // the pending images, named after their outputs.
+      let source = inDir;
+      let names = images.map(({ input }) => input);
+      if (!wholeFolder) {
+        source = makeDir("in");
+        names = images.map(({ input, output }) => {
+          const name = path.parse(output).name + path.extname(input);
+          fs.copyFileSync(path.join(inDir, input), path.join(source, name));
+          return name;
+        });
+      }
+      source = await prepareFolderEdges(
+        source,
+        names,
+        parsed.format,
+        makeDir("edges"),
+      );
+      await upscale(source, outDir, parsed.model, makeDir("pass1"));
+    } finally {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    }
+    for (const { input, output } of images) {
+      await finishImage(path.join(inDir, input), path.join(outDir, output));
+    }
+  };
+
+  const upscaleComic = async (file: string, target: string) => {
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "upscayl-cli-cbz-"));
+    try {
+      const pagesDir = path.join(workDir, "pages");
+      const upscaledDir = path.join(workDir, "upscaled");
+      fs.mkdirSync(pagesDir);
+      fs.mkdirSync(upscaledDir);
+      const pages = await extractComicPages(file, pagesDir);
+      if (pages.size === 0) {
+        throw new Error(`No PNG, JPG or WebP pages were found in: ${file}`);
+      }
+      const outputs = mapBatchOutputs(
+        Array.from(pages.values()),
+        parsed.format,
+      );
+      await upscaleImages(pagesDir, upscaledDir, outputs, true);
+      const outputOf = new Map(outputs.map((o) => [o.input, o.output]));
+      const upscaled = new Map<string, string>();
+      pages.forEach((page, name) =>
+        upscaled.set(name, path.join(upscaledDir, outputOf.get(page)!)),
+      );
+      await writeUpscaledComic({
+        source: file,
+        target,
+        upscaled,
+        format: parsed.format,
+      });
+    } finally {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    }
+  };
+
+  /** Single images: hidden colours of cut-out pictures must not stain edges. */
+  const upscaleImage = async (inFile: string, outFile: string, model: string) => {
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "upscayl-cli-img-"));
+    try {
+      const copy = path.join(workDir, "input.png");
+      const useCopy =
+        keepsTransparency(parsed.format) && (await writeCleanEdges(inFile, copy));
+      await upscale(useCopy ? copy : inFile, outFile, model, outFile);
+    } finally {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    }
+    await finishImage(inFile, outFile);
+  };
+
   if (parsed.command === "image") {
     if (!parsed.input || !parsed.output) {
       console.error("Usage: upscayl-next image -i <file> -o <outputDir> [options]");
@@ -468,55 +577,58 @@ async function runCommandLine(argv: string[]): Promise<number> {
       doubleUpscale: parsed.doubleUpscale,
     });
     if (skipExisting(outFile)) return 0;
-    await upscale(inFile, outFile, parsed.model, outFile);
-    await finishImage(inFile, outFile);
+    await upscaleImage(inFile, outFile, parsed.model);
     console.log(`Saved: ${outFile}`);
     return 0;
   }
 
   if (parsed.command === "batch") {
     if (!parsed.input || !parsed.output) {
-      console.error("Usage: upscayl-next batch -i <inputDir> -o <outputDir> [options]");
+      console.error("Usage: upscayl-next batch -i <inputDir|comic.cbz> -o <outputDir> [options]");
       return 2;
     }
-    const inDir = path.resolve(parsed.input);
+    const input = path.resolve(parsed.input);
     const outDir = path.resolve(parsed.output);
     fs.mkdirSync(outDir, { recursive: true });
-    const images = mapBatchOutputs(
-      fs
-        .readdirSync(inDir, { withFileTypes: true })
-        .filter((entry) => entry.isFile())
-        .map((entry) => entry.name),
-      parsed.format,
-    );
-    const pending = images.filter(
-      ({ output }) => !skipExisting(path.join(outDir, output)),
-    );
-    if (images.length > 0 && pending.length === 0) return 0;
-
-    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "upscayl-cli-batch-"));
-    try {
-      // The binary always processes a whole folder. Give it one that holds only
-      // the pending images, named after their outputs.
-      let source = inDir;
-      if (pending.length < images.length) {
-        source = path.join(workDir, "in");
-        fs.mkdirSync(source);
-        for (const { input, output } of pending) {
-          fs.copyFileSync(
-            path.join(inDir, input),
-            path.join(source, path.parse(output).name + path.extname(input)),
+    const singleComic = isComicArchive(input) && fs.statSync(input).isFile();
+    const inDir = singleComic ? path.dirname(input) : input;
+    const folders = singleComic
+      ? [{ relative: "", images: [], comics: [path.basename(input)] }]
+      : collectBatchFolders(inDir, {
+          recursive: parsed.recursive,
+          excludedDirs: [outDir],
+        });
+    if (folders.length === 0) {
+      throw new Error(`No PNG, JPG, WebP or CBZ files were found in: ${input}`);
+    }
+    for (const { relative, images, comics } of folders) {
+      const sourceDir = path.join(inDir, relative);
+      const targetDir = path.join(outDir, relative);
+      fs.mkdirSync(targetDir, { recursive: true });
+      const outputs = mapBatchOutputs(images, parsed.format);
+      const pending = outputs.filter(
+        ({ output }) => !skipExisting(path.join(targetDir, output)),
+      );
+      if (pending.length > 0) {
+        await upscaleImages(
+          sourceDir,
+          targetDir,
+          pending,
+          pending.length === outputs.length,
+        );
+      }
+      for (const comic of comics) {
+        const target = path.join(targetDir, comic);
+        const source = path.join(sourceDir, comic);
+        if (path.resolve(source) === target) {
+          throw new Error(
+            `The output folder must not be the folder of ${comic}.`,
           );
         }
+        if (skipExisting(target)) continue;
+        await upscaleComic(source, target);
+        console.log(`Saved: ${target}`);
       }
-      const intermediate = path.join(workDir, "pass1");
-      fs.mkdirSync(intermediate);
-      await upscale(source, outDir, parsed.model, intermediate);
-    } finally {
-      fs.rmSync(workDir, { recursive: true, force: true });
-    }
-    for (const { input, output } of pending) {
-      await finishImage(path.join(inDir, input), path.join(outDir, output));
     }
     console.log(`Batch upscaled into: ${outDir}`);
     return 0;
@@ -547,8 +659,7 @@ async function runCommandLine(argv: string[]): Promise<number> {
       });
       console.log(`Running model: ${modelId}...`);
       if (skipExisting(outFile)) continue;
-      await upscale(inFile, outFile, modelId, outFile);
-      await finishImage(inFile, outFile);
+      await upscaleImage(inFile, outFile, modelId);
       console.log(`  -> ${outFile}`);
     }
     return 0;
@@ -562,15 +673,15 @@ async function runCommandLine(argv: string[]): Promise<number> {
     const inVideo = path.resolve(parsed.input);
     const outDir = path.resolve(parsed.output);
     fs.mkdirSync(outDir, { recursive: true });
-    const ffmpeg = process.env.FFMPEG_PATH || "ffmpeg";
-    const ffprobe = process.env.FFPROBE_PATH || "ffprobe";
+    const ffmpeg = process.env.FFMPEG_PATH || findFfmpegTool("ffmpeg");
+    const ffprobe = process.env.FFPROBE_PATH || findFfmpegTool("ffprobe");
     const probe = spawnSync(
       ffprobe,
       ["-v", "error", "-print_format", "json", "-show_streams", "-show_format", inVideo],
       { encoding: "utf8" },
     );
     if (probe.status !== 0) {
-      console.error("Error: ffprobe failed or is not installed on PATH.");
+      console.error("Error: ffprobe failed or is not installed.");
       return 1;
     }
     const probeJson = JSON.parse(probe.stdout);
@@ -603,6 +714,51 @@ async function runCommandLine(argv: string[]): Promise<number> {
       endSeconds: parseTimeInput(parsed.end),
       duration,
     });
+    if (isGifPath(inVideo) && !parsed.container) {
+      const size = parsed.customWidth
+        ? `${parsed.customWidth}px`
+        : `${parsed.scale}x`;
+      const gifFile = path.join(
+        outDir,
+        `${path.parse(inVideo).name}_upscayl_${parsed.model}_${size}.gif`,
+      );
+      if (skipExisting(gifFile)) return 0;
+      const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "upscayl-cli-gif-"));
+      try {
+        await upscaleGif({
+          input: inVideo,
+          outputFile: gifFile,
+          workDir,
+          ffprobe,
+          trim: trimRange,
+          runFfmpeg: (args) => runCommand(ffmpeg, args),
+          upscaleFolder: (inputPath, outputPath) =>
+            runUpscaler(
+              bin,
+              resolveModelsDir(parsed.model),
+              parsed.model,
+              buildBinArgs({
+                inputPath,
+                outputPath,
+                modelsDir: resolveModelsDir(parsed.model),
+                model: parsed.model,
+                scale: parsed.scale,
+                format: "png",
+                compression: 0,
+                tileSize: parsed.tileSize,
+                gpuId: parsed.gpuId,
+                threads: parsed.threads,
+                tta: parsed.tta,
+                customWidth: parsed.customWidth,
+              }),
+            ),
+        });
+      } finally {
+        fs.rmSync(workDir, { recursive: true, force: true });
+      }
+      console.log(`GIF saved: ${gifFile}`);
+      return 0;
+    }
     const outFile = path.join(
       outDir,
       buildVideoOutputFilename({
@@ -668,6 +824,7 @@ async function runCommandLine(argv: string[]): Promise<number> {
           quality: parsed.quality,
           keepAudio: parsed.keepAudio,
           hasAudio,
+          sourceStreams: parseSourceStreams(probeJson.streams || []),
           usePipe: false,
           framesPattern: path.join(upDir, "frame_%08d.jpg"),
           intermediateFormat: "jpg",

@@ -28,7 +28,12 @@ upscayl-next image -i photo.jpg -o ./out -m high-fidelity-4x -s 4 -f webp -c 10
 ### 2. Batch Folder (`batch`)
 ```bash
 upscayl-next batch -i ./photos -o ./upscaled -m upscayl-standard-4x -s 2 -j 2:2:4
+# Include subfolders and keep their structure
+upscayl-next batch -i ./photos -o ./upscaled --recursive
+# Upscale the pages of a comic
+upscayl-next batch -i "volume 1.cbz" -o ./upscaled -f jpg
 ```
+CBZ files inside the folder are upscaled too.
 
 ### 3. Multi-Model Comparison (`compare`)
 ```bash
@@ -39,6 +44,12 @@ upscayl-next compare -i art.png -o ./compare --models upscayl-standard-4x,digita
 Supports trim ranges (`--start`, `--end`) and FPS interpolation (`--fps-mult 2|4`):
 ```bash
 upscayl-next video -i clip.mp4 -o ./out -m digital-art-4x -s 2 --codec h265 --fps-mult 2 --start 0:05 --end 0:15
+```
+
+Sound, subtitles and chapters are kept. Animated GIFs stay GIFs unless you pass
+`--container`. FFmpeg is taken from `PATH` or from the copy installed in the app.
+```bash
+upscayl-next video -i animation.gif -o ./out
 ```
 
 ### 5. Image Blending (`blend`)

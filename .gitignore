@@ -81,4 +81,4 @@ build-*.log
 /installer/*.log
 /installer/test-*
 /installer/*.png
-/installer/*.jpg
+/installer/*.jpg/renderer/tsconfig.tsbuildinfo

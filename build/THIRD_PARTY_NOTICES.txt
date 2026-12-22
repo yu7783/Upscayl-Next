@@ -23,6 +23,17 @@ Real-ESRGAN is Copyright (c) 2021, Xintao Wang.
 It is licensed under the BSD 3-Clause License. The full text is installed as
 resources/Real-ESRGAN_LICENSE.txt.
 
+FFmpeg
+------
+FFmpeg is not part of this package. When the user asks for it, the app
+downloads the "essentials" build by Gyan Doshi (GPL-3.0) from
+https://github.com/GyanD/codexffmpeg. Source code: https://ffmpeg.org
+
+yauzl and yazl
+--------------
+ZIP support by Josh Wolfe, MIT License.
+https://github.com/thejoshwolfe
+
 Model weights
 -------------
 Bundled model weights keep their upstream licenses. Credits include:

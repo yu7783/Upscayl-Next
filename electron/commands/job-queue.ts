@@ -1,11 +1,7 @@
 import fs from "fs";
-import os from "os";
 import path, { parse } from "path";
-import { isBatchImage } from "../../common/batch-output-helpers";
-import countOccurrences from "../../common/count-occurrences";
 import decodePath from "../../common/decode-path";
 import { ELECTRON_COMMANDS } from "../../common/electron-commands";
-import getDirectoryFromPath from "../../common/get-directory-from-path";
 import getFilenameFromPath from "../../common/get-file-name";
 import {
   clearFinishedJobs,
@@ -25,7 +21,6 @@ import {
   buildMultiModelOutputPath,
   normalizeModelSelection,
 } from "../../common/multi-model-helpers";
-import getThreadCount from "../../common/thread-count";
 import {
   BatchUpscaylPayload,
   DoubleUpscaylPayload,
@@ -34,16 +29,9 @@ import {
   VideoUpscaylPayload,
 } from "../../common/types/types";
 import { getMainWindow } from "../main-window";
-import {
-  createIntermediateDir,
-  listNewBatchOutputs,
-  removeIntermediateDir,
-  snapshotFolder,
-} from "../utils/batch-files";
 import { savedCustomModelsPath } from "../utils/config-variables";
 import { transferMetadata } from "../utils/copy-metadata";
 import {
-  getBatchArguments,
   getDoubleUpscaleArguments,
   getDoubleUpscaleSecondPassArguments,
   getSingleImageArguments,
@@ -57,10 +45,12 @@ import {
   stopJobs,
 } from "../utils/job-context";
 import logit from "../utils/logit";
+import { runBatchUpscale } from "../utils/run-batch";
 import { runUpscayl, runWithTileRetry } from "../utils/run-upscayl";
 import showNotification from "../utils/show-notification";
 import slash from "../utils/slash";
 import { trackPartialOutput } from "../utils/partial-output";
+import { prepareJobImage } from "../utils/prepare-job-image";
 import { runFaceRestore } from "./face-restore";
 import { runVideoUpscaylJob } from "./video-upscayl";
 
@@ -146,7 +136,6 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
   if (job.type === "image" || job.type === "double") {
     const payload = job.payload as ImageUpscaylPayload | DoubleUpscaylPayload;
     const imagePath = decodePath(payload.imagePath);
-    const inputDir = getDirectoryFromPath(imagePath);
     const outputDir = decodePath(payload.outputPath);
     const fileNameWithExt = getFilenameFromPath(imagePath);
     const fileName = parse(fileNameWithExt).name;
@@ -179,13 +168,18 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
         ? modelsPath
         : (savedCustomModelsPath ?? modelsPath);
 
+    const preparedImage = await prepareJobImage(
+      context,
+      imagePath,
+      payload.saveImageAs,
+    );
     await keepOnSuccess(outFile, async () => {
       await runWithTileRetry(context, payload.tileSize, async (tileSize) => {
         if (job.type === "double") {
           await run(
             getDoubleUpscaleArguments({
-              inputDir,
-              fullfileName: fileNameWithExt,
+              inputDir: path.dirname(preparedImage),
+              fullfileName: path.basename(preparedImage),
               outFile,
               modelsPath: resolvedModels,
               model: payload.model,
@@ -217,8 +211,8 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
         } else {
           await run(
             getSingleImageArguments({
-              inputDir,
-              fileNameWithExt,
+              inputDir: path.dirname(preparedImage),
+              fileNameWithExt: path.basename(preparedImage),
               outFile,
               modelsPath: resolvedModels,
               model: payload.model,
@@ -244,12 +238,17 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
     const payload = job.payload as MultiModelUpscaylPayload;
     const models = normalizeModelSelection(payload.models ?? []);
     const imagePath = decodePath(payload.imagePath);
-    const inputDir = getDirectoryFromPath(imagePath);
     const outputDir = decodePath(payload.outputPath);
     const fileNameWithExt = getFilenameFromPath(imagePath);
     const fileName = parse(fileNameWithExt).name;
     const useCustomWidth = payload.useCustomWidth;
     const customWidth = useCustomWidth ? payload.customWidth : "";
+
+    const preparedImage = await prepareJobImage(
+      context,
+      imagePath,
+      payload.saveImageAs,
+    );
 
     for (let i = 0; i < models.length; i += 1) {
       context.throwIfStopped();
@@ -278,8 +277,8 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
           if (payload.doubleUpscale) {
             await run(
               getDoubleUpscaleArguments({
-                inputDir,
-                fullfileName: fileNameWithExt,
+                inputDir: path.dirname(preparedImage),
+                fullfileName: path.basename(preparedImage),
                 outFile,
                 modelsPath: resolvedModels,
                 model: modelId,
@@ -315,8 +314,8 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
           } else {
             await run(
               getSingleImageArguments({
-                inputDir,
-                fileNameWithExt,
+                inputDir: path.dirname(preparedImage),
+                fileNameWithExt: path.basename(preparedImage),
                 outFile,
                 modelsPath: resolvedModels,
                 model: modelId,
@@ -339,98 +338,9 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
     return outputDir;
   }
 
-  // Batch folder upscale
-  const payload = job.payload as BatchUpscaylPayload;
-  const inputDir = decodePath(payload.batchFolderPath);
-  const outputBase = decodePath(payload.outputPath);
-  const useCustomWidth = payload.useCustomWidth;
-  const customWidth = useCustomWidth ? payload.customWidth : "";
-  const outputFolderPath = path.join(
-    outputBase,
-    `upscayl_${payload.saveImageAs}_${payload.model}_${
-      useCustomWidth ? `${customWidth}px` : `${payload.scale}x`
-    }`,
-  );
-  fs.mkdirSync(outputFolderPath, { recursive: true });
-  const resolvedModels =
-    payload.model in MODELS
-      ? modelsPath
-      : (savedCustomModelsPath ?? modelsPath);
-  const outputsBefore = snapshotFolder(outputFolderPath);
-  const totalImages = fs
-    .readdirSync(inputDir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && isBatchImage(entry.name)).length;
-  const threads =
-    payload.threads?.trim() ||
-    getThreadCount({ totalImages, cpuCount: os.cpus().length });
-  const totalPasses = payload.doubleUpscale ? 2 : 1;
-  const intermediateDir = payload.doubleUpscale
-    ? createIntermediateDir(outputBase)
-    : "";
-
-  try {
-    for (let pass = 1; pass <= totalPasses; pass += 1) {
-      await runWithTileRetry(context, payload.tileSize, async (tileSize) => {
-        let completed = 0;
-        await runUpscayl({
-          job: context,
-          label: job.label,
-          args: getBatchArguments({
-            inputDir: pass === 1 ? inputDir : intermediateDir,
-            outputDir:
-              pass === totalPasses ? outputFolderPath : intermediateDir,
-            modelsPath: resolvedModels,
-            model: payload.model,
-            gpuId: payload.gpuId,
-            saveImageAs: payload.saveImageAs,
-            scale: payload.scale,
-            customWidth,
-            compression: payload.compression,
-            tileSize,
-            ttaMode: payload.ttaMode,
-            threads,
-          }),
-          onText: (text) => {
-            const finished = countOccurrences(text, "Successful");
-            if (finished === 0 || totalImages === 0) return;
-            completed = Math.min(totalImages, completed + finished);
-            updateProgress(
-              ((pass - 1 + completed / totalImages) / totalPasses) * 100,
-            );
-          },
-        });
-      });
-    }
-  } finally {
-    removeIntermediateDir(intermediateDir);
-  }
-
-  const newOutputs = listNewBatchOutputs(
-    inputDir,
-    outputFolderPath,
-    payload.saveImageAs,
-    outputsBefore,
-  );
-  for (const { input, output } of newOutputs) {
-    context.throwIfStopped();
-    const outFile = path.join(outputFolderPath, output);
-    if (payload.faceRestore) {
-      await runFaceRestore(context, outFile, payload.faceRestoreStrength);
-    }
-    if (!context.stopped) {
-      try {
-        await transferMetadata(
-          path.join(inputDir, input),
-          outFile,
-          payload.copyMetadata,
-        );
-      } catch (error) {
-        logit("⚠️ Could not copy metadata in queued batch job: ", error);
-      }
-    }
-  }
-
-  return outputFolderPath;
+  return runBatchUpscale(context, job.payload as BatchUpscaylPayload, {
+    onProgress: ({ fraction }) => updateProgress(fraction * 100),
+  });
 }
 
 async function processQueueLoop(): Promise<void> {

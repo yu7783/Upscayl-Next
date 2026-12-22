@@ -29,6 +29,7 @@ import {
 import { modelsPath } from "../utils/get-resource-paths";
 import { finishJob, startJob } from "../utils/job-context";
 import { runUpscayl, runWithTileRetry } from "../utils/run-upscayl";
+import { keepsTransparency, writeCleanEdges } from "../utils/transparent-input";
 import { runFaceRestore } from "./face-restore";
 
 const roiUpscayl = async (_event: unknown, payload: RoiUpscaylPayload) => {
@@ -83,6 +84,12 @@ const roiUpscayl = async (_event: unknown, payload: RoiUpscaylPayload) => {
       })
       .png()
       .toFile(cropInputPath);
+    if (keepsTransparency(payload.saveImageAs)) {
+      const cleaned = path.join(tempDir, "roi_clean.png");
+      if (await writeCleanEdges(cropInputPath, cleaned)) {
+        fs.renameSync(cleaned, cropInputPath);
+      }
+    }
   } catch (err: any) {
     finishJob(job);
     sendError(`Failed to crop ROI region: ${err?.message ?? err}`);

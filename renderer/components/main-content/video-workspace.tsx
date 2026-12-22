@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import FfmpegNotice from "@/components/video/ffmpeg-notice";
+import { isGifPath } from "@common/gif-helpers";
+import React, { forwardRef, useMemo, useRef, useState } from "react";
 import { useAtomValue } from "jotai";
 import {
   customWidthAtom,
@@ -29,6 +31,7 @@ type VideoWorkspaceProps = {
   videoDoneInfo: VideoDoneInfo | null;
   batchVideoResults: BatchVideoItemResult[];
   ffmpegStatus: FfmpegStatus | null;
+  setFfmpegStatus: (status: FfmpegStatus) => void;
   selectVideoHandler: () => Promise<void>;
   resetVideoHandler: () => void;
 };
@@ -47,6 +50,19 @@ const formatBytes = (bytes: number): string => {
   return `${value.toFixed(value >= 100 ? 0 : 1)} ${units[unitIndex]}`;
 };
 
+/** Browsers only play GIFs as images. */
+const MediaPlayer = forwardRef<
+  HTMLVideoElement,
+  React.VideoHTMLAttributes<HTMLVideoElement>
+>((props, ref) =>
+  isGifPath(props.src ?? "") ? (
+    <img src={props.src} className={props.className} alt="" />
+  ) : (
+    <video ref={ref} {...props} />
+  ),
+);
+MediaPlayer.displayName = "MediaPlayer";
+
 const VideoWorkspace = ({
   version,
   videoPath,
@@ -54,6 +70,7 @@ const VideoWorkspace = ({
   videoDoneInfo,
   batchVideoResults,
   ffmpegStatus,
+  setFfmpegStatus,
   selectVideoHandler,
   resetVideoHandler,
 }: VideoWorkspaceProps) => {
@@ -224,12 +241,7 @@ const VideoWorkspace = ({
 
         {ffmpegStatus && !ffmpegStatus.available && (
           <div className="max-w-md rounded-btn border border-warning/40 bg-warning/10 p-3 text-xs text-warning">
-            <p className="font-semibold">
-              {t("VIDEO_UPSCAYL.FFMPEG_MISSING_TITLE")}
-            </p>
-            <p className="mt-1 text-base-content/80">
-              {t("VIDEO_UPSCAYL.FFMPEG_MISSING_DESCRIPTION")}
-            </p>
+            <FfmpegNotice status={ffmpegStatus} onInstalled={setFfmpegStatus} />
           </div>
         )}
 
@@ -242,7 +254,7 @@ const VideoWorkspace = ({
         </button>
 
         <p className="badge badge-primary text-sm">
-          Upscayl-Next {version ? (version.startsWith("v") ? version : `v${version}`) : "v2.0.3"} · Sirius
+          Upscayl-Next {version ? (version.startsWith("v") ? version : `v${version}`) : ""} · Sirius
         </p>
       </div>
     );
@@ -252,6 +264,8 @@ const VideoWorkspace = ({
   if (videoDoneInfo) {
     const originalSrc = "file:///" + sanitizePath(videoDoneInfo.inputPath);
     const upscaledSrc = "file:///" + sanitizePath(videoDoneInfo.outputPath);
+    // An <img> cannot be paused, so there is nothing to synchronise.
+    const showsGif = isGifPath(videoDoneInfo.inputPath);
 
     return (
       <div
@@ -291,7 +305,7 @@ const VideoWorkspace = ({
               </button>
             </div>
 
-            {compareView === "side-by-side" && (
+            {compareView === "side-by-side" && !showsGif && (
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -344,7 +358,7 @@ const VideoWorkspace = ({
                 <div className="bg-base-100/90 px-3 py-1 text-xs font-semibold">
                   {t("VIDEO_UPSCAYL.COMPARE_ORIGINAL")}
                 </div>
-                <video
+                <MediaPlayer
                   ref={originalVideoRef}
                   src={originalSrc}
                   muted
@@ -364,7 +378,7 @@ const VideoWorkspace = ({
                     {videoDoneInfo.model} · {videoDoneInfo.scaleLabel}
                   </span>
                 </div>
-                <video
+                <MediaPlayer
                   ref={upscaledVideoRef}
                   src={upscaledSrc}
                   controls
@@ -383,7 +397,7 @@ const VideoWorkspace = ({
             </div>
           ) : (
             <div className="flex h-full w-full flex-col overflow-hidden rounded-box border border-base-content/10 bg-black">
-              <video
+              <MediaPlayer
                 src={compareView === "upscaled" ? upscaledSrc : originalSrc}
                 controls
                 className="h-full w-full object-contain"
@@ -471,7 +485,7 @@ const VideoWorkspace = ({
       </div>
 
       <div className="flex min-h-0 flex-1 items-center justify-center p-4">
-        <video
+        <MediaPlayer
           src={"file:///" + sanitizePath(videoPath)}
           controls
           className="max-h-full max-w-full rounded-box bg-black shadow-lg"

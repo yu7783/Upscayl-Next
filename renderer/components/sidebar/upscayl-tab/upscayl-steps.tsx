@@ -7,6 +7,7 @@ import {
   savedOutputPathAtom,
   progressAtom,
   rememberOutputFolderAtom,
+  includeSubfoldersAtom,
   scaleAtom,
   customWidthAtom,
   useCustomWidthAtom,
@@ -30,6 +31,7 @@ import { ImageFormat } from "@/lib/valid-formats";
 interface IProps {
   selectImageHandler: () => Promise<void>;
   selectFolderHandler: () => Promise<void>;
+  selectComicHandler: () => Promise<void>;
   upscaylHandler: () => Promise<void>;
   roiUpscaleHandler?: () => Promise<void>;
   enqueueImageJobHandler?: () => Promise<void>;
@@ -49,6 +51,7 @@ interface IProps {
 function UpscaylSteps({
   selectImageHandler,
   selectFolderHandler,
+  selectComicHandler,
   upscaylHandler,
   roiUpscaleHandler,
   enqueueImageJobHandler,
@@ -62,6 +65,9 @@ function UpscaylSteps({
   const [scale, setScale] = useAtom(scaleAtom);
   const [outputPath, setOutputPath] = useAtom(savedOutputPathAtom);
   const [progress, setProgress] = useAtom(progressAtom);
+  const [includeSubfolders, setIncludeSubfolders] = useAtom(
+    includeSubfoldersAtom,
+  );
   const [multiModelMode, setMultiModelMode] = useAtom(multiModelModeAtom);
   const selectedCompareModels = useAtomValue(selectedCompareModelsAtom);
   const rememberOutputFolder = useAtomValue(rememberOutputFolderAtom);
@@ -264,6 +270,30 @@ function UpscaylSteps({
             ? t("APP.FILE_SELECTION.BATCH_MODE_TYPE")
             : t("APP.FILE_SELECTION.SINGLE_MODE_TYPE")}
         </button>
+        {batchMode && (
+          <div className="mt-2 flex flex-col items-start gap-2">
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs"
+              onClick={selectComicHandler}
+            >
+              {t("APP.BATCH_MODE.SELECT_COMIC")}
+            </button>
+            <label
+              className="flex cursor-pointer items-center gap-2 text-sm"
+              data-tooltip-id="tooltip"
+              data-tooltip-content={t("APP.BATCH_MODE.SUBFOLDERS_DESCRIPTION")}
+            >
+              <input
+                type="checkbox"
+                className="toggle toggle-primary toggle-sm"
+                checked={includeSubfolders}
+                onChange={(e) => setIncludeSubfolders(e.target.checked)}
+              />
+              {t("APP.BATCH_MODE.SUBFOLDERS_TITLE")}
+            </label>
+          </div>
+        )}
       </div>
 
       {/* STEP 2 */}

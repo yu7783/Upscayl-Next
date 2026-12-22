@@ -26,6 +26,7 @@ export const STOPPED_ERROR = "__STOPPED__";
 export class JobContext {
   private isStopped = false;
   private children = new Set<TrackedChildProcess>();
+  private finishCallbacks: Array<() => void> = [];
 
   constructor(readonly kind: JobKind) {}
 
@@ -45,6 +46,15 @@ export class JobContext {
     }
     this.children.add(child);
     child.process.once("close", () => this.children.delete(child));
+  }
+
+  /** Run `callback` once the job is done, failed or was stopped. */
+  onFinish(callback: () => void): void {
+    this.finishCallbacks.push(callback);
+  }
+
+  finish(): void {
+    for (const callback of this.finishCallbacks.splice(0)) callback();
   }
 
   untrack(child: TrackedChildProcess): void {
@@ -86,6 +96,7 @@ export function startJob(kind: JobKind): JobContext {
 
 export function finishJob(job: JobContext): void {
   activeJobs.delete(job);
+  job.finish();
 }
 
 export function stopJobs(kind: JobKind): void {
@@ -93,6 +104,7 @@ export function stopJobs(kind: JobKind): void {
     if (job.kind !== kind) continue;
     activeJobs.delete(job);
     job.stop();
+    job.finish();
   }
 }
 

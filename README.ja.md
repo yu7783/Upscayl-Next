@@ -17,7 +17,7 @@
 
 ### [⬇️ Windows版をダウンロード](https://github.com/yu7783/Upscayl-Next/releases/latest)
 
-[▶ 本編を音付きで見る（95秒）](https://yu7783.github.io/Upscayl-Next/ja/#video) · [紹介サイト](https://yu7783.github.io/Upscayl-Next/ja/) · [リリースノート](RELEASE_NOTES_v2.0.3.md) · [不具合を報告](https://github.com/yu7783/Upscayl-Next/issues)
+[▶ 本編を音付きで見る（95秒）](https://yu7783.github.io/Upscayl-Next/ja/#video) · [紹介サイト](https://yu7783.github.io/Upscayl-Next/ja/) · [リリースノート](RELEASE_NOTES_v2.1.0.md) · [不具合を報告](https://github.com/yu7783/Upscayl-Next/issues)
 
 </div>
 
@@ -45,8 +45,10 @@
 
 | | |
 | --- | --- |
-| 🖼 **画像** | 1枚でもフォルダーごとでも、最大16倍に拡大 |
-| 🎬 **動画** | 音声の保持、切り出し、フレーム補間、中断した処理の再開 |
+| 🖼 **画像** | 1枚でもサブフォルダーごとでも、最大16倍に拡大。透過もそのまま |
+| 🎬 **動画** | 音声と字幕の保持、切り出し、フレーム補間、中断した処理の再開 |
+| 🎞 **GIF・漫画** | GIFアニメはGIFのまま、CBZはCBZのまま高画質化 |
+| 🖱 **右クリック** | エクスプローラーから直接開いて処理 |
 | 🔍 **モデル比較** | 1枚の画像を複数のモデルで処理し、並べて比較 |
 | 📋 **キュー** | 画像・フォルダー・動画をためて順番に処理 |
 | 📦 **モデルカタログ** | アプリ内でモデルを追加。SHA-256で検証 |
@@ -69,7 +71,7 @@ LinuxとmacOSの方は、本家の[Upscayl](https://github.com/upscayl/upscayl/r
 - Windows 10 / 11（64ビット）
 - **Vulkan対応のGPU**（CPU内蔵GPUの多くは対象外です）
 - 空き容量2 GB以上
-- 動画を扱う場合: `PATH` の通った **FFmpeg と FFprobe**
+- 動画とGIFを扱う場合: **FFmpeg**（アプリ内のボタンで導入できます）
 - HAT / DAT / SUPIRを使う場合のみ: **Python 3.10 または 3.11**
 
 ### インストーラー（おすすめ）

@@ -7,6 +7,9 @@ import openFolder, { openFileLocation } from "./commands/open-folder";
 import stop from "./commands/stop";
 import selectFolder from "./commands/select-folder";
 import selectFile from "./commands/select-file";
+import selectComic from "./commands/select-comic";
+import { handleSyncExplorerMenu } from "./commands/explorer-menu";
+import { claimSingleInstance, handleGetOpenedPaths } from "./utils/opened-paths";
 import selectVideo, { selectMultipleVideos } from "./commands/select-video";
 import videoUpscayl, { resumeVideoSession } from "./commands/video-upscayl";
 import batchVideoUpscayl from "./commands/batch-video-upscayl";
@@ -15,6 +18,7 @@ import {
   handleListVideoSessions,
   removeOrphanedVideoSessions,
 } from "./commands/video-sessions";
+import { cancelFfmpegInstall, handleInstallFfmpeg } from "./commands/ffmpeg-install";
 import { handleCheckFfmpeg, handleGetVideoInfo } from "./commands/video-info";
 import multiModelUpscayl from "./commands/multi-model-upscayl";
 import { handleTrashMultiModelFiles } from "./commands/multi-model-manage";
@@ -58,6 +62,9 @@ log.initialize({ preload: true });
 
 const cliFlagIndex = process.argv.indexOf("--cli");
 const isHeadlessCliMode = cliFlagIndex !== -1;
+
+// Files opened from Explorer go to the window that is already there.
+if (!isHeadlessCliMode && !claimSingleInstance()) app.exit(0);
 
 app.on("ready", async () => {
   if (isHeadlessCliMode) {
@@ -119,6 +126,7 @@ app.on("window-all-closed", () => {
 
 app.on("before-quit", () => {
   stopAllJobs();
+  cancelFfmpegInstall();
   closeMetadataTool();
   cleanupAllTempDirs();
 });
@@ -139,11 +147,21 @@ ipcMain.handle(ELECTRON_COMMANDS.SELECT_FOLDER, selectFolder);
 
 ipcMain.handle(ELECTRON_COMMANDS.SELECT_FILE, selectFile);
 
+ipcMain.handle(ELECTRON_COMMANDS.SELECT_COMIC, selectComic);
+
+ipcMain.handle(ELECTRON_COMMANDS.GET_OPENED_PATHS, handleGetOpenedPaths);
+
+ipcMain.handle(ELECTRON_COMMANDS.SYNC_EXPLORER_MENU, handleSyncExplorerMenu);
+
 ipcMain.handle(ELECTRON_COMMANDS.SELECT_VIDEO, selectVideo);
 
 ipcMain.handle(ELECTRON_COMMANDS.SELECT_VIDEOS, selectMultipleVideos);
 
 ipcMain.handle(ELECTRON_COMMANDS.CHECK_FFMPEG, handleCheckFfmpeg);
+
+ipcMain.handle(ELECTRON_COMMANDS.INSTALL_FFMPEG, handleInstallFfmpeg);
+
+ipcMain.on(ELECTRON_COMMANDS.CANCEL_INSTALL_FFMPEG, cancelFfmpegInstall);
 
 ipcMain.handle(ELECTRON_COMMANDS.GET_VIDEO_INFO, handleGetVideoInfo);
 

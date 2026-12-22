@@ -40,7 +40,7 @@ const selectVideo = async () => {
       type: "error",
       title: "Invalid Video",
       message:
-        "The selected file is not a supported video. Choose an MP4, MOV, MKV, AVI, WEBM, M4V, MPEG, MPG, WMV or FLV file.",
+        "The selected file is not a supported video. Choose an MP4, MOV, MKV, AVI, WEBM, M4V, MPEG, MPG, WMV, FLV or GIF file.",
     };
     if (!mainWindow) return null;
     dialog.showMessageBoxSync(mainWindow, options);

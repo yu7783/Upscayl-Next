@@ -1,8 +1,8 @@
 import fs from "fs";
-import { parse } from "path";
+import path, { parse } from "path";
 import { ELECTRON_COMMANDS } from "../../common/electron-commands";
 import decodePath from "../../common/decode-path";
-import getDirectoryFromPath from "../../common/get-directory-from-path";
+import { prepareJobImage } from "../utils/prepare-job-image";
 import getFilenameFromPath from "../../common/get-file-name";
 import { MODELS } from "../../common/models-list";
 import {
@@ -76,7 +76,6 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
     return;
   }
 
-  const inputDir = getDirectoryFromPath(imagePath);
   const fileNameWithExt = getFilenameFromPath(imagePath);
   const fileName = parse(fileNameWithExt).name;
 
@@ -94,6 +93,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
   const threads = payload.threads?.trim() || undefined;
 
   const job = startJob("interactive");
+  const preparedImage = await prepareJobImage(job, imagePath, saveImageAs);
 
   const results: MultiModelResult[] = [];
 
@@ -176,8 +176,8 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
           await runPass(
             getSingleImageArguments({
               ...common,
-              inputDir,
-              fileNameWithExt,
+              inputDir: path.dirname(preparedImage),
+              fileNameWithExt: path.basename(preparedImage),
               compression,
               ttaMode,
             }),
@@ -189,8 +189,8 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
         await runPass(
           getDoubleUpscaleArguments({
             ...common,
-            inputDir,
-            fullfileName: fileNameWithExt,
+            inputDir: path.dirname(preparedImage),
+            fullfileName: path.basename(preparedImage),
           }),
           1,
         );

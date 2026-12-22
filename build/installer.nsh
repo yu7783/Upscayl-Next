@@ -460,5 +460,15 @@
 ; ---------------------------------------------------------------------------
 !macro customUnInstall
   Delete "$SMPROGRAMS\Upscayl-Next - Set up AI backend.lnk"
+  ; Entries in the Explorer menu (see common/explorer-menu.ts).
+  DeleteRegKey HKCU "Software\Classes\Directory\shell\UpscaylNext"
+  StrCpy $0 0
+  upn_menu_loop:
+    EnumRegKey $1 HKCU "Software\Classes\SystemFileAssociations" $0
+    StrCmp $1 "" upn_menu_done
+    DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\$1\shell\UpscaylNext"
+    IntOp $0 $0 + 1
+    Goto upn_menu_loop
+  upn_menu_done:
 !macroend
 

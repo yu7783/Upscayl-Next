@@ -1,13 +1,17 @@
 import { spawnSync } from "child_process";
+import { app } from "electron";
 import fs from "fs";
 import path from "path";
 import decodePath from "../../common/decode-path";
+import { parseSourceStreams } from "../../common/media-streams";
 import {
   FfmpegStatus,
   HardwareVideoEncoder,
   VideoMediaInfo,
 } from "../../common/types/types";
+import { FEATURE_FLAGS } from "../../common/feature-flags";
 import { findVideoStream, parseFrameRate } from "../../common/video-upscayl-helpers";
+import { findManagedBinary } from "../utils/ffmpeg-location";
 import { getPlatform } from "../utils/get-device-specs";
 import { execPath } from "../utils/get-resource-paths";
 
@@ -32,7 +36,8 @@ const hwEncoderCache = new Map<string, HardwareVideoEncoder[]>();
  * Resolution order:
  * 1. Explicit environment override (`UPSCAYL_FFMPEG_PATH` / `UPSCAYL_FFPROBE_PATH`)
  * 2. Bundled next to `upscayl-bin` inside `resources/bin`
- * 3. System `PATH`
+ * 3. The copy installed from inside the app
+ * 4. System `PATH`
  */
 export function resolveMediaBinary(tool: "ffmpeg" | "ffprobe"): string {
   const envKey =
@@ -48,7 +53,7 @@ export function resolveMediaBinary(tool: "ffmpeg" | "ffprobe"): string {
     return bundled;
   }
 
-  return tool;
+  return findManagedBinary(app.getPath("userData"), tool) ?? tool;
 }
 
 const probeBinaryVersion = (binaryPath: string): string | null => {
@@ -199,6 +204,10 @@ export function checkFfmpegStatus(): FfmpegStatus {
 
   return {
     available: hasFfmpeg && hasFfprobe,
+    canInstall:
+      getPlatform() === "win" &&
+      process.arch === "x64" &&
+      !FEATURE_FLAGS.APP_STORE_BUILD,
     hasFfmpeg,
     hasFfprobe,
     ffmpegPath: hasFfmpeg ? ffmpegBin : null,
@@ -309,6 +318,7 @@ export function probeVideoMediaInfo(rawVideoPath: string): VideoMediaInfo | null
       hasAudio: Boolean(audioStream),
       videoCodec: videoStream.codec_name ?? null,
       audioCodec: audioStream?.codec_name ?? null,
+      sourceStreams: parseSourceStreams(streams),
       fileSize,
     };
   } catch {
