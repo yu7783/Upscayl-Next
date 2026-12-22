@@ -1,183 +1,72 @@
 <div align="center">
 
+<img src="resources/128x128.png" width="96" alt="">
+
 # Upscayl-Next
 
-**AI image and video upscaling for Windows**
+**Make images and videos sharper and larger with AI, right on your Windows PC**
 
 [![Latest release](https://img.shields.io/github/v/release/yu7783/Upscayl-Next?style=for-the-badge)](https://github.com/yu7783/Upscayl-Next/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/yu7783/Upscayl-Next/total.svg?style=for-the-badge)](https://github.com/yu7783/Upscayl-Next/releases)
+![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=for-the-badge)
+[![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-6f42c1?style=for-the-badge)](LICENSE)
 
-[Download the latest release](https://github.com/yu7783/Upscayl-Next/releases/latest) ·
-[Release notes](RELEASE_NOTES_v2.0.1.md) ·
-[Report an issue](https://github.com/yu7783/Upscayl-Next/issues)
+**English** · [日本語](README.ja.md)
+
+<img src="docs/media/demo-en.gif" width="800" alt="Dragging the before/after slider in the app: a small photo of a cat becomes sharp">
+
+### [⬇️ Download for Windows](https://github.com/yu7783/Upscayl-Next/releases/latest)
+
+[Watch the 28-second intro](docs/media/intro.mp4) · [Release notes](RELEASE_NOTES_v2.0.1.md) · [Report an issue](https://github.com/yu7783/Upscayl-Next/issues)
 
 </div>
 
-Upscayl-Next is a Windows-focused fork of [Upscayl](https://github.com/upscayl/upscayl).
-It uses Real-ESRGAN and the NCNN Vulkan backend to enlarge images and videos
-without losing quality.
+## See the difference
 
-> [!IMPORTANT]
-> This fork currently publishes **Windows x64 builds only**. For Linux and macOS,
-> use the upstream [Upscayl releases](https://github.com/upscayl/upscayl/releases).
+### Photos
 
-# ✨ What's changed from upstream?
+![Cat photo before and after 4x upscaling](docs/media/photo-cat.jpg)
 
-Upscayl-Next is based on upstream **Upscayl 2.15.0**. The fork uses its own
-versioning and starts at **1.0.0** (current release: **2.0.1**).
+![Coffee cup before and after 4x upscaling](docs/media/photo-coffee.jpg)
 
-Compared with the upstream tree, this release contains **more than 200 changed
-files**, including Multi-Model Sequential Comparison, production Video
-Upscaling, a complete Windows installer overhaul with animated pages, optional
-AI backend setup and packaged license notices.
+### Anime and illustrations
 
-## Added
+![Anime-style illustration before and after 4x upscaling](docs/media/anime.jpg)
 
-| Area | Change | Main files |
-| --- | --- | --- |
-| Multi-model compare | Upscale a single image with multiple models in succession and compare outputs via Slider (A/B), synchronized-zoom Grid (All), or Lens (A/B) | `electron/commands/multi-model-upscayl.ts`, `common/multi-model-helpers.ts`, `main-content/multi-model-compare-view.tsx` |
-| Official video upscaling | Production CFR extraction, chunked upscaling piped to FFmpeg (`image2pipe`), odd-dimension padding, H.264/H.265/VP9 + quality/audio options, metadata probe, and synced before/after video comparison player | `electron/commands/video-upscayl.ts`, `video-info.ts`, `common/video-upscayl-helpers.ts`, `main-content/video-workspace.tsx` |
-| VRAM recovery | Detect `vkAllocateMemory failed` / `vk Allocated memory failed` and retry at `512→256→128→64→32` tile sizes | `common/vulkan-memory.ts`, all upscale commands |
-| Batch + double | Process a whole folder twice; batch takes priority over double (fixes #1405) | `common/resolve-upscayl-mode.ts`, `batch-upscayl.ts` |
-| Model profiles | Recommended scale, tile size, TTA, compression and threads per bundled model | `common/model-profiles.ts`, `auto-optimize-toggle.tsx` |
-| Thread tuning | Auto or manual `load:process:save` split (`-j`) based on CPU cores | `common/thread-count.ts`, `input-threads.tsx`, `get-arguments.ts` |
-| Model compatibility | Detect NCNN `.param/.bin` plus ONNX / PyTorch extensions and label them in the UI | `common/model-compatibility.ts`, `get-models.ts` |
-| Model guidance | Model picker explains bundled vs custom models, shows engine badges, optional AI backend requirements, supported formats and an empty-state guide | `select-model-dialog.tsx`, `select-custom-models-folder.tsx`, locales |
-| Native HAT / DAT / SUPIR | Run transformer and diffusion upscalers in a bundled Python backend (spandrel, ONNX Runtime, official SUPIR), routed automatically by model name/extension | `native/`, `common/model-runtime.ts`, `electron/utils/spawn-upscayl.ts` |
-| Structured progress | Pass number, total passes, completed and total counts for batch, multi-model, and video jobs | `electron-commands.ts`, `batch-upscayl.ts`, `video-upscayl.ts`, `progress-bar.tsx` |
-| Video tab & workspace | Dedicated video workflow with FFmpeg status check, metadata preview, encoding controls, drag-and-drop, and before/after video player | `sidebar/video-tab/index.tsx`, `main-content/video-workspace.tsx`, `tabs.tsx` |
-| Custom modern installer | Electron downloader with animated dark UI, step rail, download progress ring with speed/ETA, SHA-256 verification, per-user install, shortcuts, uninstaller and optional AI backend | `installer/`, `package.json` |
-| Legacy NSIS installer | Dark animated NSIS wizard (welcome, credits, options and finish pages) kept for auto-update and fallback | `build/installer.nsh`, `build/anim/`, `scripts/generate-installer-assets.ps1`, `native/setup-launcher.ps1` |
-| Release manifest | Asset list, SHA-256 checksums and v2.0.1 release notes | `RELEASE_FILES.md`, `RELEASE_NOTES_v2.0.1.md` |
+### Anime video
 
-## Improved and fixed
+<img src="docs/media/anime-video.gif" width="640" alt="Anime-style video, 240×160 on the left and 960×640 on the right">
 
-- **Windows paths containing `%`** no longer crash `decodeURIComponent`; the raw path is used as a fallback.
-- **Progress parsing** no longer allocates a match array for every log line (`count-occurrences.ts`).
-- **Batch input validation** prevents the cryptic "both must be a file or a directory" error.
-- **Batch double-upscale** uses a temporary folder and falls back to the OS temp directory.
-- **Batch metadata copy** runs in chunks of 8 to avoid opening thousands of handles.
-- **Double upscale progress** now reports the overall two-pass progress instead of restarting at 100%.
-- **Image input validation** checks the input file, output folder and Windows path length.
-- **Video pipeline reliability** normalizes VFR inputs to CFR, chunks frames to cap temp disk usage, pads odd dimensions for `yuv420p`, verifies exit codes, and cleans up temp folders on stop/failure/exit.
-- **Stop handling** cleanly terminates child processes and resets UI progress immediately across all pipelines.
-- **Auto-update** now opens fork release notes under `yu7783/Upscayl-Next`.
-- **Custom model folder** accepts NCNN, ONNX and PyTorch checkpoint extensions.
+These are real, unedited results of the models in this app: Upscayl-Next Standard for the photos, Digital Art for the illustration and `realesr-animevideov3-x4` (free in the 📦 model catalog) for the video. The left side is the small original, enlarged without AI.
 
-## UI and UX
+### Intro video
 
-- Rebranded the UI from Upscayl to Upscayl-Next (header, footer, logo, version badge and locales).
-- Header and footer links point to the fork repository.
-- Added Multi-Model Compare mode with Slider (A/B), synchronized-zoom Grid (All), and Lens (A/B) comparison views.
-- Promoted Video Upscaling to a full official workspace with preview, metadata cards, encoding controls, and synced before/after playback.
-- Reworked the progress overlay with batch/pass/model/video-stage progress, elapsed time and ETA.
-- Added Auto-optimize settings and thread-split controls.
-- Replaced `lucide-react` icons with a bundled icon set.
-- Replaced upstream model-comparison images with `original-placeholder.svg`.
-- Removed PostHog telemetry and the contributions toggle.
+[<img src="docs/media/intro.jpg" width="640" alt="Play the intro video">](docs/media/intro.mp4)
 
-## Build and release
+## What it does
 
-- `name`: `upscayl` → `upscayl-next`
-- `productName`: `Upscayl` → `Upscayl-Next`
-- `appId`: `org.upscayl.Upscayl` → `org.upscaylnext.UpscaylNext`
-- `publisherName`: `Upscayl Team` → `Upscayl-Next Team`
-- Versioning starts at `1.0.0` instead of upstream `2.15.0`.
-- Artifacts are named `Upscayl-Next-Setup-<version>.exe` / `.zip` (currently `2.0.1`).
-- GitHub publish target is `yu7783/Upscayl-Next`.
-- Installer shortcuts, run-after-finish, custom sidebar/header and animated welcome page.
-- macOS config uses PNG icons instead of `.icns`.
-- Added `npm test` (`tsc && node --test "tests/*.test.cjs"`).
+| | |
+| --- | --- |
+| 🖼 **Images** | Upscale one image or a whole folder, up to 16x |
+| 🎬 **Videos** | Keep the audio, trim, interpolate frames, resume interrupted jobs |
+| 🔍 **Model comparison** | Run several models on one image and compare them side by side |
+| 📋 **Queue** | Line up images, folders and videos and let them run |
+| 📦 **Model catalog** | Download more models inside the app, verified with SHA-256 |
+| 🙂 **Faces** | Restore faces with GFPGAN (optional AI backend) |
+| 🧠 **HAT / DAT / SUPIR** | Run advanced PyTorch and ONNX models (optional AI backend) |
+| 💻 **Command line** | Automate everything, see [docs/CLI.md](docs/CLI.md) |
 
-## Removed
+![Comparing three models in the app](docs/media/compare-en.jpg)
 
-- Upstream demo media: `1080p_banner.jpg`, `1080p_explainer.jpg`, `download.jpg`,
-  `screen1.png`, `to_upscale.jpeg`, `ups/to_upscale.jpeg`, `upscayl.mp4`.
-- Upstream model-comparison WebP images.
-- Sample images `scripts/baboon.png` and `scripts/baboon_upscaled.png`.
-- PostHog integration and the "Enable contributions" toggle.
-- macOS `.icns` icons.
+Everything runs on your own PC. Your images are not uploaded.
 
-## Tests and docs
+Upscayl-Next is a Windows-focused fork of [Upscayl](https://github.com/upscayl/upscayl),
+see [what's different](docs/CHANGES_FROM_UPSTREAM.md). For Linux and macOS, use the
+upstream [Upscayl releases](https://github.com/upscayl/upscayl/releases).
 
-- Added tests for model compatibility, model profiles, thread/performance helpers,
-  mode resolution and Vulkan memory handling.
-- Rewrote this README for the Windows-only fork.
-- Updated `scripts/test.py` to generate a synthetic test image instead of using bundled photos.
-- Removed the deleted macOS screenshot reference from the troubleshooting docs.
-- Added installer artwork generation and Windows build/release instructions.
+## Installation
 
-## Native HAT / DAT / SUPIR support
-
-Transformer and diffusion upscalers cannot run in the NCNN Vulkan binary, so the
-fork ships a small Python worker in `native/` that speaks the same command-line
-interface as `upscayl-bin`:
-
-| Family | Checkpoints | Engine |
-| --- | --- | --- |
-| HAT (Hybrid Attention Transformer) | `*.pth`, `*.safetensors` | [spandrel](https://github.com/chaiNNer-org/spandrel) |
-| DAT / DAT2 (Dual Aggregation Transformer) | `*.pth`, `*.safetensors` | spandrel |
-| SUPIR (Super-Scale Image Restoration) | `SUPIR-v0Q.ckpt`, `SUPIR-v0F.ckpt` | official SUPIR pipeline + SDXL |
-| Any other SR model | `*.onnx` | ONNX Runtime |
-
-Routing is automatic: `.param`/`.bin` pairs keep using the bundled Vulkan binary,
-while `.pth`/`.pt`/`.ckpt`/`.safetensors`/`.onnx` files and HAT/DAT/SUPIR model
-names run in the native worker. Tiling (`-t`), TTA (`-x`), custom width (`-w`),
-compression (`-c`) and the output format are all supported for native models.
-
-### Enable the native backend
-
-The Windows installer offers an **optional AI backend** checkbox on its options
-page. When selected, setup runs automatically during installation. If you skip
-it, open **Start Menu → Upscayl-Next – Set up AI backend** at any time; the
-launcher asks for administrator permission and runs the same setup script.
-
-For source builds you can still run it manually:
-
-```powershell
-cd upscayl
-npm run native:setup
-```
-
-This creates `native/.venv` with Python 3.10/3.11 and installs PyTorch, spandrel
-and ONNX Runtime. Packaged builds copy `native/` into the app resources; point
-`UPSCAYL_PYTHON` at a compatible interpreter if you prefer an existing venv.
-
-### Using the models
-
-1. Download HAT/DAT/SUPIR weights into a folder of their own.
-2. In Upscayl-Next open **Settings → Custom models folder** and select it.
-3. Pick the model in the model selector. The badge shows the engine
-   (`HAT`, `DAT / DAT2`, `SUPIR`, `ONNX`, `PyTorch`).
-
-SUPIR additionally needs a clone of
-[Fanghua-Yu/SUPIR](https://github.com/Fanghua-Yu/SUPIR) and an SDXL base
-checkpoint; set `UPSCAYL_SUPIR_REPO` and `UPSCAYL_SUPIR_SDXL_CKPT`, or edit the
-repository's `options/SUPIR_v0.yaml`. SUPIR is diffusion-based and requires CUDA,
-so expect minutes rather than seconds per image. See
-[`native/README.md`](native/README.md) for every environment variable and for
-troubleshooting.
-
-## Not changed
-
-- The bundled NCNN models and the core upscaling quality.
-- Existing upstream workflows such as single image, batch and double upscale.
-
-# Contents
-
-- [✨ What's changed from upstream?](#-whats-changed-from-upstream)
-- [🧠 Native HAT / DAT / SUPIR support](#-native-hat--dat--supir-support)
-- [👨‍💻 Installation](#-installation)
-- [🚀 Quick start](#-quick-start)
-- [🩺 Troubleshooting](#-troubleshooting)
-- [📚 Documentation](#-documentation)
-- [🛠 Development](#-development)
-- [🤓 FAQ](#-faq)
-- [📄 License and credits](#-license-and-credits)
-
-# 👨‍💻 Installation
-
-## Requirements
+### Requirements
 
 - Windows 10 or 11 (x64)
 - A **Vulkan-compatible GPU** (most integrated GPUs are not supported)
@@ -186,7 +75,7 @@ troubleshooting.
 - **Python 3.10 or 3.11** (optional) only when you want native HAT/DAT/SUPIR
   models; the bundled NCNN models do not need Python
 
-## Windows installer
+### Windows installer
 
 The recommended download is the custom **modern downloader**:
 
@@ -206,19 +95,30 @@ auto-update and as a fallback, but new users should use the custom downloader.
 > Click **More Info → Run Anyway** to continue. The custom downloader needs an
 > internet connection to fetch the latest package.
 
-## Portable ZIP
+### Portable ZIP
 
 1. Download **`Upscayl-Next-Setup-2.0.1.zip`** from the same release.
 2. Extract the archive to a folder of your choice.
 3. Run `Upscayl-Next.exe`.
 
-## Upgrading or reinstalling
+### Upgrading or reinstalling
 
 Run a newer installer over the existing installation. Settings and custom models
 are kept. If an image already has an upscaled output, enable **Overwrite previous
 upscale** to process it again.
 
-# 🚀 Quick start
+### Check the download
+
+The files are not code-signed. You can compare their SHA-256 with the list below and
+open the scan report of dozens of antivirus engines:
+
+| File | SHA-256 | Scan |
+| --- | --- | --- |
+| `Upscayl-Next-Installer-2.0.1.exe` | `bfa510642e1e7d9af71e7907529c982fd8f3771005b98b388efdaf412d3460de` | [VirusTotal](https://www.virustotal.com/gui/file/bfa510642e1e7d9af71e7907529c982fd8f3771005b98b388efdaf412d3460de) |
+| `Upscayl-Next-Setup-2.0.1.exe` | `afb494924d3b3112a09f5e611b46f0f1ca4d35dff93faa4d4a22674fc9115948` | [VirusTotal](https://www.virustotal.com/gui/file/afb494924d3b3112a09f5e611b46f0f1ca4d35dff93faa4d4a22674fc9115948) |
+| `Upscayl-Next-Setup-2.0.1.zip` | `431a24da8ece918bb030e8d50c0b73362f191b830837edf0cd38faf19c0ce926` | [VirusTotal](https://www.virustotal.com/gui/file/431a24da8ece918bb030e8d50c0b73362f191b830837edf0cd38faf19c0ce926) |
+
+## Quick start
 
 1. Select a model. The bundled models cover photos, digital art, text and
    low-end GPUs.
@@ -240,7 +140,7 @@ upscale** to process it again.
 3. Choose the model, scale, output folder, format/codec (`MP4 H.264`, `MP4 H.265`, `MKV`, or `WebM VP9`), quality preset, and audio option.
 4. Start the upscale. Frames are extracted at constant frame rate, upscaled in bounded chunks, and streamed directly to FFmpeg, then opened in the synchronized before/after comparison player.
 
-# 🩺 Troubleshooting
+## Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
@@ -250,134 +150,16 @@ upscale** to process it again.
 | `Invalid GPU` | Set the correct **GPU ID**, disable switchable graphics, or select your discrete GPU. |
 | SmartScreen warning | Expected for an unsigned build. Click **More Info → Run Anyway**. |
 
-# 📚 Documentation
+## Documentation
 
-- [Upstream Upscayl documentation](https://docs.upscayl.org/)
-- [Before/after comparisons](COMPARISONS.MD)
+- [What's different from Upscayl](docs/CHANGES_FROM_UPSTREAM.md)
+- [HAT / DAT / SUPIR backend](native/README.md)
+- [Command line](docs/CLI.md)
+- [Building from source and releasing](docs/DEVELOPMENT.md)
 - [Additional custom models](https://github.com/upscayl/custom-models)
-- [Upstream troubleshooting guide](https://github.com/upscayl/upscayl/wiki/Troubleshooting)
-- [Release manifest for v2.0.1](RELEASE_FILES.md)
-- [Release notes for v2.0.1](RELEASE_NOTES_v2.0.1.md)
+- [Upstream Upscayl documentation](https://docs.upscayl.org/)
 
-# 🛠 Development
-
-## Requirements
-
-- Node.js 22.12.0 or newer (the repository pins this version through Volta)
-- npm
-- Windows for building the NSIS installer
-- FFmpeg for generating the installer animation
-
-## Running from source
-
-```sh
-git clone https://github.com/yu7783/Upscayl-Next.git
-cd Upscayl-Next
-
-npm install
-npm run start
-```
-
-`npm run start` compiles the TypeScript sources and launches Electron.
-
-## Tests
-
-```sh
-npm test
-```
-
-This runs `tsc` and the Node.js test suite in `tests/`.
-
-## Building the Windows installer
-
-The `predist:win` hook regenerates the animated installer artwork before the
-build, so a normal build is enough:
-
-```sh
-npm run dist:win
-```
-
-You can also refresh the artwork on its own (requires ffmpeg on PATH):
-
-```powershell
-npm run installer-assets
-```
-
-Outputs:
-
-- `dist/Upscayl-Next-Setup-2.0.1.exe` (legacy NSIS installer / auto-update)
-- `dist/Upscayl-Next-Setup-2.0.1.exe.blockmap`
-- `dist/Upscayl-Next-Setup-2.0.1.zip` (portable app package used by the downloader)
-- `dist/latest.yml`
-
-Build the custom modern downloader (Electron app in `installer/`):
-
-```powershell
-npm run installer-app
-```
-
-Output:
-
-- `installer/dist/Upscayl-Next-Installer-2.0.1.exe`
-
-The custom installer downloads the portable ZIP from the latest GitHub release,
-verifies `SHA256SUMS.txt`, extracts the app, creates shortcuts, registers an
-uninstaller and optionally runs `resources/native/setup.ps1`.
-
-Generate or verify checksums with:
-
-```powershell
-Get-FileHash dist\Upscayl-Next-Setup-2.0.1.exe -Algorithm SHA256
-Get-FileHash installer\dist\Upscayl-Next-Installer-2.0.1.exe -Algorithm SHA256
-```
-
-## Installer artwork and pages
-
-The modern downloader in `installer/` is the primary installer. It uses a
-frameless dark window, animated background orbs, a step rail, a download
-progress ring with speed/ETA, install log and an animated completion screen.
-
-The legacy `build/installer.nsh` remains for the NSIS fallback and is loaded
-through the `nsis.include` option in `package.json`. It uses four dark animated
-pages:
-
-`build/installer.nsh` is loaded through the `nsis.include` option in
-`package.json`. It replaces the default wizard with four dark animated pages:
-
-| Page | Animation | Purpose |
-| --- | --- | --- |
-| Welcome | `build/anim/welcome.avi` | Product intro and Vulkan/GPU notice |
-| License & credits | `build/anim/credits.avi` | AGPL-3.0 notice, upstream and model credits, acceptance checkbox |
-| Options | `build/anim/options.avi` | Optional HAT/DAT/SUPIR Python backend |
-| Finish | `build/anim/finish.avi` | Completion message and launch checkbox |
-
-The pages also create a Start Menu shortcut named
-**Upscayl-Next – Set up AI backend**, which runs
-`native/setup-launcher.ps1` and self-elevates. The optional backend can be
-installed during setup or later from that shortcut.
-
-All artwork is generated from `build/icon.png`; no third-party photos, icons,
-music or video clips are embedded. The script also writes the static
-`installerHeader.bmp` and `installerSidebar.bmp` and converts the BMP frame
-sequences to raw AVI with ffmpeg:
-
-```powershell
-pwsh -NoProfile -File scripts/generate-installer-assets.ps1
-```
-
-If ffmpeg is unavailable the script keeps existing AVI files and falls back to
-the legacy `banner.avi` for all animated pages.
-
-## Publishing
-
-Maintainers can publish the Windows build with a GitHub token:
-
-```powershell
-$env:GH_TOKEN = "your_token"
-npm run publish-win-app
-```
-
-# 🤓 FAQ
+## FAQ
 
 - **Does this fork work on Linux or macOS?**
   - Releases are currently Windows-only. The source may build on other platforms,
@@ -396,7 +178,7 @@ npm run publish-win-app
 - **How do I report a bug?**
   - Open an issue at [yu7783/Upscayl-Next/issues](https://github.com/yu7783/Upscayl-Next/issues).
 
-# 📄 License and credits
+## License and credits
 
 Upscayl-Next is distributed under the **AGPL-3.0** license. See [LICENSE](LICENSE).
 
@@ -413,6 +195,10 @@ Additional credits:
 - Foolhardy for the Remacri model
 - [Kim2091](https://upscale.wiki/wiki/User:Kim2091) for UltraSharp and Ultramix Balanced
 - @NicKoehler for the logo
+
+Media in this README: photos "Chelsea" by Stefan van der Walt and "Coffee" by
+Rachel Michetti (both CC0, from scikit-image). The anime-style artwork was made
+for this project.
 
 <div align="center">
 
