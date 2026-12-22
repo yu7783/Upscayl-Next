@@ -9,7 +9,7 @@ $$(".cp").forEach(e=>{const i=$("input",e);i.addEventListener("input",()=>e.styl
 const head=$("header"),onHead=()=>head.classList.toggle("on",scrollY>innerHeight*.5);
 
 // Swap a pair of pictures only when both are ready, so nothing flashes
-const pair=(box,before,after,alt)=>{const t=box.t=(box.t||0)+1,load=u=>{const i=new Image();i.src=u;return i.decode().catch(()=>{}).then(()=>u)};box.setAttribute("aria-busy","true");return Promise.all([load(before),load(after)]).then(([b,a])=>{if(t!==box.t)return;const i=$$("img",box);i[0].src=b;i[1].src=a;i[1].alt=alt||"";box.removeAttribute("aria-busy")})};
+const pair=(box,before,after,alt)=>{const t=box.t=(box.t||0)+1,load=u=>{const i=new Image();i.src=u;return i.decode().catch(()=>{}).then(()=>u)};box.setAttribute("aria-busy","true");return Promise.all([load(before),load(after)]).then(([b,a])=>{if(t!==box.t)return;const i=$$("img",box);i[0].src=b;i[1].src=a;i[1].alt=alt||"";box.removeAttribute("aria-busy");return true})};
 const tabs=(list,pick)=>{const b=$$("button",list),go=n=>{b.forEach((x,i)=>{x.setAttribute("aria-selected",i===n);x.tabIndex=i===n?0:-1});pick(b[n].dataset.k)};b.forEach((x,i)=>{x.onclick=()=>go(i);x.onkeydown=e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){e.preventDefault();const n=(i+d+b.length)%b.length;go(n);b[n].focus()}}})};
 
 // Photo / comic / video tabs. The video holds the source above the result,
@@ -17,12 +17,13 @@ const tabs=(list,pick)=>{const b=$$("button",list),go=n=>{b.forEach((x,i)=>{x.se
 const box=$("#try .cp"),cv=$("canvas",box),cap=$("#try .note"),g=cv.getContext("2d");let vid=null,cur="coffee",seen=false;
 const paint=()=>{if(cur!=="video"||!vid)return;if(vid.readyState>1){const x=Math.round(cv.width*$("input",box).value/100);g.drawImage(vid,0,720,1280,720,0,0,1280,720);if(x>0)g.drawImage(vid,0,0,x,720,0,0,x,720)}if(seen)requestAnimationFrame(paint)};
 const play=()=>{if(cur!=="video"||!vid)return;if(!calm)vid.play().catch(()=>{});requestAnimationFrame(paint)};
-tabs($("#try .tabs"),k=>{cur=k;cap.textContent=L.cap[k];box.setAttribute("aria-label",L.cap[k]);cv.hidden=k!=="video";if(k==="video"){if(!vid){vid=document.createElement("video");vid.muted=vid.loop=vid.playsInline=true;vid.src=L.m+"c/lake.mp4"}play()}else{vid&&vid.pause();const f=k==="comic"?"comic-"+L.l:k;pair(box,`${L.m}c/${f}-b.webp`,`${L.m}c/${f}-a.webp`,L.cap[k])}});
+tabs($("#try .tabs"),k=>{cur=k;const show=()=>{cap.textContent=L.cap[k];box.setAttribute("aria-label",L.cap[k]);cv.hidden=k!=="video"};if(k==="video"){box.t=(box.t||0)+1;box.removeAttribute("aria-busy");show();if(!vid){vid=document.createElement("video");vid.muted=vid.loop=vid.playsInline=true;vid.src=L.m+"c/lake.mp4"}play()}else{vid&&vid.pause();const f=k==="comic"?"comic-"+L.l:k;pair(box,`${L.m}c/${f}-b.webp`,`${L.m}c/${f}-a.webp`,L.cap[k]).then(ok=>ok&&show())}});
 new IntersectionObserver(e=>{const was=seen;seen=e[0].isIntersecting;if(seen&&!was)play();else if(!seen&&vid)vid.pause()}).observe(box);
 
 // Model comparison
-const lab=$("#lab .cp"),say=$(".say");let img="cat";
-const model=()=>{const m=$(".models :checked").value,s=img==="comic"?"comic"+L.l:img;say.textContent=L.say[m]+(img==="comic"&&L.tone[m]?" "+L.tone[m]:"");$(".tag.a",lab).textContent=L.name[m];return pair(lab,`${L.m}m/${s}-src.webp`,`${L.m}m/${s}-${m}.webp`,L.name[m])};
+const lab=$("#lab .cp"),say=$(".say");let img="cat";const ahead={}; // the other models, loaded early so switching is instant
+
+const model=()=>{const m=$(".models :checked").value,s=img==="comic"?"comic"+L.l:img;say.textContent=L.say[m]+(img==="comic"&&L.tone[m]?" "+L.tone[m]:"");return pair(lab,`${L.m}m/${s}-src.webp`,`${L.m}m/${s}-${m}.webp`,L.name[m]).then(ok=>{if(!ok)return;$(".tag.a",lab).textContent=L.name[m];if(!ahead[s])ahead[s]=$$(".models input").map(i=>{const p=new Image();p.src=`${L.m}m/${s}-${i.value}.webp`;return p})})};
 tabs($("#lab .tabs"),k=>{img=k;model()});$$(".models input").forEach(i=>i.addEventListener("change",model));
 new IntersectionObserver((e,o)=>{if(e[0].isIntersecting){o.disconnect();model()}},{rootMargin:"400px"}).observe(lab);
 
