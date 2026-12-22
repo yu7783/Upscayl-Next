@@ -10,7 +10,7 @@ can pass the exact same argument arrays to either engine:
   -c compression            -t tile size
   -x TTA                    -j load:process:save thread split
 
-Numeric stderr lines are treated as progress percentages and lines containing
+Stderr lines like "12.50%" are treated as progress percentages and lines containing
 "Successful" are counted by the batch/video pipelines.
 """
 
@@ -30,6 +30,7 @@ from image_ops import (
     calculate_passes,
     iter_images,
     load_image,
+    map_batch_outputs,
     merge_alpha,
     pil_to_tensor,
     resize_to_scale,
@@ -160,6 +161,11 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     destination = _resolve_output_paths(input_path, output_path, image_format)
+    targets = (
+        map_batch_outputs(files, destination, image_format)
+        if os.path.isdir(input_path)
+        else [destination]
+    )
     console.info(
         f"Native engine: {family.upper() if family != 'generic' else 'PyTorch/ONNX'}"
     )
@@ -184,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
             image = merge_alpha(result.image, alpha)
             if width > 0:
                 image = resize_to_width(image, width)
-            target = _resolve_output_paths(file_path, destination, image_format)
+            target = targets[index - 1]
             save_image(image, target, image_format, compression)
             console.progress(base + span)
             console.successful(index, total)
@@ -232,7 +238,7 @@ def main(argv: list[str] | None = None) -> int:
                 base,
                 span,
             )
-            target = _resolve_output_paths(file_path, destination, image_format)
+            target = targets[index - 1]
             save_image(image, target, image_format, compression)
             console.progress(base + span)
             console.successful(index, total)

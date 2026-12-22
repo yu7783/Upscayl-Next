@@ -60,7 +60,7 @@ const VideoWorkspace = ({
   const t = useTranslation();
   const scale = useAtomValue(scaleAtom);
   const customWidth = useAtomValue(customWidthAtom);
-  const useCustomWidth = useAtomValue(useCustomWidthAtom);
+  const useCustomWidth = useAtomValue(useCustomWidthAtom) && customWidth > 0;
 
   const [compareView, setCompareView] =
     useState<VideoCompareView>("side-by-side");
@@ -80,6 +80,9 @@ const VideoWorkspace = ({
     });
   }, [videoInfo, scale, useCustomWidth, customWidth]);
 
+  // A trimmed result starts in the middle of the original video.
+  const trimOffset = videoDoneInfo?.trimmedRange?.start ?? 0;
+
   const syncPlayToggle = () => {
     const orig = originalVideoRef.current;
     const upsc = upscaledVideoRef.current;
@@ -89,7 +92,7 @@ const VideoWorkspace = ({
       setIsPlaying(false);
     } else {
       if (orig && upsc) {
-        orig.currentTime = upsc.currentTime;
+        orig.currentTime = upsc.currentTime + trimOffset;
       }
       orig?.play().catch(() => {});
       upsc?.play().catch(() => {});
@@ -100,7 +103,7 @@ const VideoWorkspace = ({
   const syncRestart = () => {
     const orig = originalVideoRef.current;
     const upsc = upscaledVideoRef.current;
-    if (orig) orig.currentTime = 0;
+    if (orig) orig.currentTime = trimOffset;
     if (upsc) upsc.currentTime = 0;
     orig?.play().catch(() => {});
     upsc?.play().catch(() => {});
@@ -112,11 +115,12 @@ const VideoWorkspace = ({
       if (
         Math.abs(
           originalVideoRef.current.currentTime -
+            trimOffset -
             upscaledVideoRef.current.currentTime,
         ) > 0.15
       ) {
         originalVideoRef.current.currentTime =
-          upscaledVideoRef.current.currentTime;
+          upscaledVideoRef.current.currentTime + trimOffset;
       }
     }
   };
@@ -238,7 +242,7 @@ const VideoWorkspace = ({
         </button>
 
         <p className="badge badge-primary text-sm">
-          Upscayl-Next {version ? (version.startsWith("v") ? version : `v${version}`) : "v2.0.2"} · Sirius
+          Upscayl-Next {version ? (version.startsWith("v") ? version : `v${version}`) : "v2.0.3"} · Sirius
         </p>
       </div>
     );
@@ -345,6 +349,9 @@ const VideoWorkspace = ({
                   src={originalSrc}
                   muted
                   controls
+                  onLoadedMetadata={(e) => {
+                    e.currentTarget.currentTime = trimOffset;
+                  }}
                   onPlay={() => setIsPlaying(true)}
                   onPause={() => setIsPlaying(false)}
                   className="min-h-0 w-full flex-1 object-contain"
@@ -399,7 +406,7 @@ const VideoWorkspace = ({
               {formatBytes(videoDoneInfo.fileSize)}
             </span>
             <span className="badge badge-neutral badge-sm">
-              {videoDoneInfo.totalFrames} frames
+              {t("VIDEO_UPSCAYL.FRAMES")}: {videoDoneInfo.totalFrames}
             </span>
             {videoDoneInfo.interpolationFactor &&
               videoDoneInfo.interpolationFactor > 1 && (

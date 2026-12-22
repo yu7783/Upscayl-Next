@@ -21,10 +21,9 @@ type OnboardingStep = {
   type: "info" | "settings";
   configurationOptions?: {
     key: string;
-    type: "switch" | "input" | "video" | "component";
+    type: "switch" | "input" | "component";
     label?: string;
     description?: string;
-    videoSrc?: string;
     component?: any;
   }[];
 };
@@ -72,19 +71,6 @@ export function OnboardingDialog() {
         ],
       },
       {
-        type: "info",
-        title: t("ONBOARDING_DIALOG.STEP_3.TITLE"),
-        description: t("ONBOARDING_DIALOG.STEP_3.DESCRIPTION"),
-        configurationOptions: [
-          {
-            key: "video",
-            type: "video",
-            videoSrc:
-              "https://www.youtube-nocookie.com/embed/3M77flVZlVY?autoplay=1",
-          },
-        ],
-      },
-      {
         title: t("ONBOARDING_DIALOG.STEP_4.TITLE"),
         description: t("ONBOARDING_DIALOG.STEP_4.DESCRIPTION"),
         type: "info",
@@ -125,6 +111,8 @@ export function OnboardingDialog() {
       open={open}
       onOpenChange={(e) => {
         setOpen(e);
+        // Closing the dialog is an answer too: do not show it on every start.
+        if (!e) localStorage.setItem("showOnboarding", JSON.stringify(false));
       }}
     >
       <DialogContent className="flex h-[80%] w-full max-w-[80%] flex-col items-center justify-center">
@@ -142,8 +130,6 @@ export function OnboardingDialog() {
             className={cn(
               "flex h-full w-full flex-col rounded-sm bg-primary p-8",
               "h-auto w-auto gap-8",
-              currentStepData.configurationOptions[0].type === "video" &&
-                "h-full w-full gap-0 p-0",
             )}
           >
             {currentStepData.configurationOptions.map((option) => (
@@ -180,17 +166,6 @@ export function OnboardingDialog() {
                     onChange={(e) =>
                       handleSettingChange(option.key, e.target.value)
                     }
-                  />
-                )}
-                {option.type === "video" && (
-                  <iframe
-                    className="h-full w-full rounded-sm"
-                    src={option.videoSrc}
-                    title="YouTube video player"
-                    frameBorder="0"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                    referrerPolicy="strict-origin-when-cross-origin"
-                    allowFullScreen
                   />
                 )}
                 {option.type === "component" && option.component}

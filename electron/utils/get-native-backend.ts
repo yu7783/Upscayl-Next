@@ -92,6 +92,6 @@ export function nativeBackendExists(): boolean {
 }
 
 export const NATIVE_BACKEND_MISSING_MESSAGE =
-  "The native HAT/DAT/SUPIR backend is not installed. " +
-  "Run `npm run native:setup` from the source tree (or set UPSCAYL_PYTHON) " +
-  "to install PyTorch, spandrel and onnxruntime. See native/README.md.";
+  "The AI backend for HAT/DAT/SUPIR and PyTorch/ONNX models is not installed. " +
+  "On Windows, run “Upscayl-Next - Set up AI backend” from the Start menu. " +
+  "From the source code, run `npm run native:setup`. See native/README.md.";

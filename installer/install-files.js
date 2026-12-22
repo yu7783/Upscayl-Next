@@ -15,6 +15,7 @@ const UNINSTALL_KEY = "Upscayl-Next";
 const FILE_LIST_NAME = "uninstall-files.txt";
 const UNINSTALLER_NAME = "uninstall.ps1";
 const INSTALL_INFO_NAME = "install.json";
+const BACKEND_SHORTCUT_NAME = "Upscayl-Next - Set up AI backend.lnk";
 
 /**
  * Install into a dedicated subfolder unless the chosen folder is already meant
@@ -29,6 +30,16 @@ function resolveInstallTarget(directory, { fs, path = nodePath }) {
     fs.existsSync(path.join(resolved, APP_EXE_NAME)) &&
     fs.existsSync(path.join(resolved, "resources", "app.asar"));
   return isExistingInstall ? resolved : path.join(resolved, APP_FOLDER_NAME);
+}
+
+/** Windows refuses to open the executable of a running program for writing. */
+function isAppRunning(installDir, { fs, path = nodePath }) {
+  try {
+    fs.closeSync(fs.openSync(path.join(installDir, APP_EXE_NAME), "r+"));
+    return false;
+  } catch (error) {
+    return error.code === "EBUSY";
+  }
 }
 
 /** Relative paths ("\\" separated) of all files below `root`. */
@@ -101,10 +112,18 @@ function buildRemovalScript(installDir) {
 function buildUninstallerScript(installDir) {
   return [
     "$ErrorActionPreference = 'SilentlyContinue'",
+    `$exe = Join-Path ${quote(installDir)} ${quote(APP_EXE_NAME)}`,
+    "if (Test-Path -LiteralPath $exe) {",
+    "  try { [IO.File]::Open($exe, 'Open', 'ReadWrite', 'None').Close() } catch [IO.IOException] {",
+    "    [void](New-Object -ComObject WScript.Shell).Popup(\"Close Upscayl-Next first, then uninstall it again.`r`nUpscayl-Next を終了してから、もう一度アンインストールしてください。\", 0, 'Upscayl-Next', 48)",
+    "    exit 1",
+    "  }",
+    "}",
     "$desktop = [Environment]::GetFolderPath('Desktop')",
     "$startMenu = [Environment]::GetFolderPath('StartMenu')",
     "Remove-Item -LiteralPath (Join-Path $desktop 'Upscayl-Next.lnk') -Force",
     "Remove-Item -LiteralPath (Join-Path (Join-Path $startMenu 'Programs') 'Upscayl-Next.lnk') -Force",
+    `Remove-Item -LiteralPath (Join-Path (Join-Path $startMenu 'Programs') '${BACKEND_SHORTCUT_NAME}') -Force`,
     `Remove-Item -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${UNINSTALL_KEY}' -Recurse -Force`,
     "# This script lies inside the folder, so the removal runs from a copy.",
     "$removal = @'",
@@ -121,12 +140,14 @@ function buildUninstallerScript(installDir) {
 
 module.exports = {
   APP_EXE_NAME,
+  BACKEND_SHORTCUT_NAME,
   FILE_LIST_NAME,
   INSTALL_INFO_NAME,
   UNINSTALL_KEY,
   UNINSTALLER_NAME,
   buildRemovalScript,
   buildUninstallerScript,
+  isAppRunning,
   listRelativeFiles,
   mergeFileLists,
   resolveInstallTarget,

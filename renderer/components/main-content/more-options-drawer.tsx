@@ -8,7 +8,6 @@ import { cn } from "@/lib/utils";
 import { useAtom, useAtomValue } from "jotai";
 import { EllipsisIcon, WrenchIcon } from "../icons/original-icons";
 import { useEffect, useMemo, useState } from "react";
-import useSystemInfo from "../hooks/use-system-info";
 
 const formatDuration = (seconds: number): string => {
   if (seconds < 60) return `${seconds.toFixed(1)}s`;
@@ -37,8 +36,6 @@ const MoreOptionsDrawer = ({
   const t = useAtomValue(translationAtom);
   const userStats = useAtomValue(userStatsAtom);
 
-  const { systemInfo } = useSystemInfo();
-  console.log("🚀 => systemInfo:", systemInfo);
 
   useEffect(() => {
     if (!localStorage.getItem("zoomAmount")) {
@@ -183,7 +180,9 @@ const MoreOptionsDrawer = ({
                 {t("APP.MORE_OPTIONS_DRAWER.LAST_USED_AT")}
               </div>
               <div className="stat-value text-2xl text-base-content">
-                {new Date(userStats.lastUsedAt).toLocaleString()}
+                {userStats.lastUsedAt > 0
+                  ? new Date(userStats.lastUsedAt).toLocaleString()
+                  : "—"}
               </div>
             </div>
           </div>

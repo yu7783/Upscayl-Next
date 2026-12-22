@@ -19,17 +19,7 @@ const OverwriteToggle = () => {
         type="checkbox"
         className="toggle"
         checked={overwrite}
-        onClick={() => {
-          setOverwrite((oldValue: boolean) => {
-            if (oldValue) {
-              localStorage.removeItem("overwrite");
-              return false;
-            } else {
-              return true;
-            }
-          });
-          localStorage.setItem("overwrite", JSON.stringify(!overwrite));
-        }}
+        onChange={() => setOverwrite(!overwrite)}
       />
     </div>
   );

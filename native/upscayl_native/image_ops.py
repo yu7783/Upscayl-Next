@@ -10,14 +10,13 @@ import numpy as np
 import torch
 from PIL import Image
 
+# The same formats upscayl-bin and the app (common/image-formats.ts) handle in a
+# folder. The app relies on both engines processing the same files.
 SUPPORTED_INPUT_EXTENSIONS = {
     ".png",
     ".jpg",
     ".jpeg",
     ".webp",
-    ".bmp",
-    ".tif",
-    ".tiff",
 }
 
 ProcessFn = Callable[[torch.Tensor], torch.Tensor]
@@ -46,7 +45,8 @@ def load_image(path: str) -> tuple[Image.Image, Image.Image | None]:
     """Load an image and keep its alpha channel separate when present."""
     with Image.open(path) as opened:
         opened.load()
-        has_alpha = "A" in opened.getbands()
+        # Palette images store transparency outside of their bands.
+        has_alpha = "A" in opened.getbands() or "transparency" in opened.info
         image = opened.convert("RGBA") if has_alpha else opened.convert("RGB")
     if image.mode == "RGBA":
         alpha = image.getchannel("A")
@@ -251,14 +251,39 @@ def iter_images(input_path: str) -> Iterable[str]:
             yield full_path
 
 
+def _format_extension(image_format: str) -> str:
+    extension = image_format.lower().lstrip(".") or "png"
+    return "jpg" if extension == "jpeg" else extension
+
+
 def build_batch_output_path(
     input_path: str, output_dir: str, image_format: str
 ) -> str:
     stem = os.path.splitext(os.path.basename(input_path))[0]
-    extension = image_format.lower().lstrip(".") or "png"
-    if extension == "jpeg":
-        extension = "jpg"
-    return os.path.join(output_dir, f"{stem}.{extension}")
+    return os.path.join(output_dir, f"{stem}.{_format_extension(image_format)}")
+
+
+def map_batch_outputs(
+    files: Iterable[str], output_dir: str, image_format: str
+) -> list[str]:
+    """Output path of every file of a sorted folder listing.
+
+    Files that share a stem would overwrite each other. The later ones keep
+    their full name, exactly like upscayl-bin ("a.jpg", "a.png" -> "a.png",
+    "a.png.png"). See common/batch-output-helpers.ts.
+    """
+    outputs: list[str] = []
+    previous_stem = None
+    for path in files:
+        name = os.path.basename(path)
+        stem = os.path.splitext(name)[0]
+        if stem == previous_stem:
+            extension = _format_extension(image_format)
+            outputs.append(os.path.join(output_dir, f"{name}.{extension}"))
+        else:
+            outputs.append(build_batch_output_path(path, output_dir, image_format))
+        previous_stem = stem
+    return outputs
 
 
 def calculate_passes(

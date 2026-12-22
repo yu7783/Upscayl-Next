@@ -186,7 +186,7 @@ const Sidebar = ({
   const setDontShowCloudModal = useSetAtom(dontShowCloudModalAtom);
   const noImageProcessing = useAtomValue(noImageProcessingAtom);
   const customWidth = useAtomValue(customWidthAtom);
-  const useCustomWidth = useAtomValue(useCustomWidthAtom);
+  const useCustomWidth = useAtomValue(useCustomWidthAtom) && customWidth > 0;
   const tileSize = useAtomValue(tileSizeAtom);
   const threads = useAtomValue(threadsAtom);
   const [showSidebar, setShowSidebar] = useAtom(showSidebarAtom);
@@ -417,6 +417,15 @@ const Sidebar = ({
     }
   });
 
+  /** Text that is no time must not silently process the whole video. */
+  const hasInvalidTrim = (): boolean => {
+    const invalid = [videoTrimStart, videoTrimEnd].some(
+      (text) => text.trim() !== "" && parseTimeInput(text) === null,
+    );
+    if (invalid) toast({ description: t("VIDEO_UPSCAYL.TRIM_INVALID") });
+    return invalid;
+  };
+
   const upscaylVideoHandler = async (overrides?: {
     trimStartSeconds?: number | null;
     trimEndSeconds?: number | null;
@@ -437,6 +446,8 @@ const Sidebar = ({
       });
       return;
     }
+
+    if (!overrides && hasInvalidTrim()) return;
 
     const parsedTrimStart =
       overrides?.trimStartSeconds !== undefined
@@ -673,7 +684,7 @@ const Sidebar = ({
       } as MultiModelUpscaylPayload;
     } else {
       label = getFilenameFromPath(imagePath);
-      detail = `${selectedModelId} · ${scale}x${mode === "double" ? " (2x pass)" : ""}`;
+      detail = `${selectedModelId} · ${scale}x${mode === "double" ? " (×2)" : ""}`;
       payload = {
         imagePath,
         outputPath,
@@ -719,6 +730,7 @@ const Sidebar = ({
       });
       return;
     }
+    if (hasInvalidTrim()) return;
     const label = getFilenameFromPath(videoPath);
     const detail = `${selectedModelId} · ${scale}x · ${videoContainer.toUpperCase()}${
       videoInterpolation > 1 ? ` · ${videoInterpolation}x FPS` : ""

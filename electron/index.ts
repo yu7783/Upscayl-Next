@@ -1,5 +1,4 @@
 import prepareNext from "electron-next";
-import { autoUpdater } from "electron-updater";
 import log from "electron-log";
 import { app, ipcMain, protocol } from "electron";
 import { ELECTRON_COMMANDS } from "../common/electron-commands";
@@ -46,11 +45,11 @@ import electronIsDev from "electron-is-dev";
 import { execPath, modelsPath } from "./utils/get-resource-paths";
 import batchUpscayl from "./commands/batch-upscayl";
 import doubleUpscayl from "./commands/double-upscayl";
-import autoUpdate from "./commands/auto-update";
 import { FEATURE_FLAGS } from "../common/feature-flags";
 import settings from "electron-settings";
 import pasteImage from "./commands/paste-image";
-import { cleanupAllTempDirs } from "./utils/config-variables";
+import { closeMetadataTool } from "./utils/copy-metadata";
+import { cleanupAllTempDirs, setTurnOffNotifications } from "./utils/config-variables";
 import { stopAllJobs } from "./utils/job-context";
 import path from "path";
 
@@ -75,10 +74,6 @@ app.on("ready", async () => {
   await prepareNext("./renderer");
 
   app.whenReady().then(() => {
-    protocol.registerFileProtocol("file", (request, callback) => {
-      const pathname = decodeURI(request.url.replace("file:///", ""));
-      callback(pathname);
-    });
     protocol.registerFileProtocol("public", (request, callback) => {
       const filePath = decodeURI(request.url.replace("public:///", ""));
       const asarPath = path.join(
@@ -124,6 +119,7 @@ app.on("window-all-closed", () => {
 
 app.on("before-quit", () => {
   stopAllJobs();
+  closeMetadataTool();
   cleanupAllTempDirs();
 });
 
@@ -231,6 +227,6 @@ ipcMain.handle("get-app-version", () => {
   }`;
 });
 
-if (!FEATURE_FLAGS.APP_STORE_BUILD) {
-  autoUpdater.on("update-downloaded", autoUpdate);
-}
+ipcMain.on(ELECTRON_COMMANDS.SET_TURN_OFF_NOTIFICATIONS, (_event, value) => {
+  setTurnOffNotifications(value === true);
+});

@@ -41,7 +41,7 @@ import {
   snapshotFolder,
 } from "../utils/batch-files";
 import { savedCustomModelsPath } from "../utils/config-variables";
-import { copyMetadata } from "../utils/copy-metadata";
+import { transferMetadata } from "../utils/copy-metadata";
 import {
   getBatchArguments,
   getDoubleUpscaleArguments,
@@ -60,6 +60,7 @@ import logit from "../utils/logit";
 import { runUpscayl, runWithTileRetry } from "../utils/run-upscayl";
 import showNotification from "../utils/show-notification";
 import slash from "../utils/slash";
+import { trackPartialOutput } from "../utils/partial-output";
 import { runFaceRestore } from "./face-restore";
 import { runVideoUpscaylJob } from "./video-upscayl";
 
@@ -79,10 +80,41 @@ const broadcastQueue = () => {
   mainWindow.webContents.send(ELECTRON_COMMANDS.QUEUE_UPDATE, getSnapshot());
 };
 
-const assertOutput = (outFile: string) => {
+/** Run `task`, and remove `outFile` again if it did not finish. */
+const keepOnSuccess = async (outFile: string, task: () => Promise<void>) => {
+  const discardPartialOutput = trackPartialOutput(outFile);
+  try {
+    await task();
+  } catch (error) {
+    await discardPartialOutput();
+    throw error;
+  }
+};
+
+/** Optional steps after the upscale of a single image. */
+const finishImage = async (
+  context: JobContext,
+  payload: {
+    faceRestore?: boolean;
+    faceRestoreStrength?: number;
+    copyMetadata?: boolean;
+  },
+  imagePath: string,
+  outFile: string,
+) => {
   if (!fs.existsSync(outFile)) {
     throw new Error("The upscaler finished without creating an output file.");
   }
+  if (payload.faceRestore) {
+    await runFaceRestore(context, outFile, payload.faceRestoreStrength);
+  }
+  context.throwIfStopped();
+  try {
+    await transferMetadata(imagePath, outFile, payload.copyMetadata);
+  } catch (error) {
+    logit("⚠️ Could not copy metadata in queued job: ", error);
+  }
+  context.throwIfStopped();
 };
 
 async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
@@ -102,7 +134,11 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
       onProgress: (info) => updateProgress(info.percent),
     });
     if (!doneInfo) {
-      throw new Error(context.stopped ? STOPPED_ERROR : "Video upscale did not produce output.");
+      throw new Error(
+        context.stopped
+          ? STOPPED_ERROR
+          : "Video upscale did not produce output.",
+      );
     }
     return doneInfo.outputPath;
   }
@@ -116,9 +152,17 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
     const fileName = parse(fileNameWithExt).name;
     const useCustomWidth = payload.useCustomWidth;
     const customWidth = useCustomWidth ? payload.customWidth : "";
-    const outFile = `${outputDir}${slash}${fileName}_upscayl_${
-      useCustomWidth ? `${customWidth}px_` : `${payload.scale}x_`
-    }${payload.model}.${payload.saveImageAs}`;
+    const outFile = buildMultiModelOutputPath({
+      outputDir,
+      separator: slash,
+      fileName,
+      model: payload.model,
+      scale: payload.scale,
+      useCustomWidth,
+      customWidth,
+      saveImageAs: payload.saveImageAs,
+      doubleUpscale: job.type === "double",
+    });
 
     // Same rule as the main button: only a single pass reuses existing files.
     if (
@@ -135,71 +179,64 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
         ? modelsPath
         : (savedCustomModelsPath ?? modelsPath);
 
-    await runWithTileRetry(context, payload.tileSize, async (tileSize) => {
-      if (job.type === "double") {
-        await run(
-          getDoubleUpscaleArguments({
-            inputDir,
-            fullfileName: fileNameWithExt,
-            outFile,
-            modelsPath: resolvedModels,
-            model: payload.model,
-            scale: payload.scale,
-            customWidth,
-            gpuId: payload.gpuId,
-            saveImageAs: payload.saveImageAs,
-            tileSize,
-            threads: payload.threads?.trim() || "2:2:2",
-          }),
-          (pct) => updateProgress(pct * 0.5),
-        );
-        await run(
-          getDoubleUpscaleSecondPassArguments({
-            outFile,
-            modelsPath: resolvedModels,
-            model: payload.model,
-            gpuId: payload.gpuId,
-            saveImageAs: payload.saveImageAs,
-            scale: payload.scale,
-            customWidth,
-            compression: payload.compression,
-            tileSize,
-            ttaMode: payload.ttaMode,
-            threads: payload.threads?.trim() || "2:2:2",
-          }),
-          (pct) => updateProgress(50 + pct * 0.5),
-        );
-      } else {
-        await run(
-          getSingleImageArguments({
-            inputDir,
-            fileNameWithExt,
-            outFile,
-            modelsPath: resolvedModels,
-            model: payload.model,
-            scale: payload.scale,
-            gpuId: payload.gpuId,
-            saveImageAs: payload.saveImageAs,
-            customWidth,
-            compression: payload.compression,
-            tileSize,
-            ttaMode: payload.ttaMode,
-            threads: payload.threads?.trim() || undefined,
-          }),
-          updateProgress,
-        );
-      }
+    await keepOnSuccess(outFile, async () => {
+      await runWithTileRetry(context, payload.tileSize, async (tileSize) => {
+        if (job.type === "double") {
+          await run(
+            getDoubleUpscaleArguments({
+              inputDir,
+              fullfileName: fileNameWithExt,
+              outFile,
+              modelsPath: resolvedModels,
+              model: payload.model,
+              scale: payload.scale,
+              customWidth,
+              gpuId: payload.gpuId,
+              saveImageAs: payload.saveImageAs,
+              tileSize,
+              threads: payload.threads?.trim() || "2:2:2",
+            }),
+            (pct) => updateProgress(pct * 0.5),
+          );
+          await run(
+            getDoubleUpscaleSecondPassArguments({
+              outFile,
+              modelsPath: resolvedModels,
+              model: payload.model,
+              gpuId: payload.gpuId,
+              saveImageAs: payload.saveImageAs,
+              scale: payload.scale,
+              customWidth,
+              compression: payload.compression,
+              tileSize,
+              ttaMode: payload.ttaMode,
+              threads: payload.threads?.trim() || "2:2:2",
+            }),
+            (pct) => updateProgress(50 + pct * 0.5),
+          );
+        } else {
+          await run(
+            getSingleImageArguments({
+              inputDir,
+              fileNameWithExt,
+              outFile,
+              modelsPath: resolvedModels,
+              model: payload.model,
+              scale: payload.scale,
+              gpuId: payload.gpuId,
+              saveImageAs: payload.saveImageAs,
+              customWidth,
+              compression: payload.compression,
+              tileSize,
+              ttaMode: payload.ttaMode,
+              threads: payload.threads?.trim() || undefined,
+            }),
+            updateProgress,
+          );
+        }
+      });
+      await finishImage(context, payload, imagePath, outFile);
     });
-    assertOutput(outFile);
-
-    if (payload.faceRestore && fs.existsSync(outFile)) {
-      await runFaceRestore(context, outFile, payload.faceRestoreStrength);
-    }
-    if (payload.copyMetadata && !context.stopped && fs.existsSync(outFile)) {
-      try {
-        await copyMetadata(imagePath, outFile);
-      } catch {}
-    }
     return outFile;
   }
 
@@ -236,75 +273,68 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
       const resolvedModels =
         modelId in MODELS ? modelsPath : (savedCustomModelsPath ?? modelsPath);
 
-      await runWithTileRetry(context, payload.tileSize, async (tileSize) => {
-        if (payload.doubleUpscale) {
-          await run(
-            getDoubleUpscaleArguments({
-              inputDir,
-              fullfileName: fileNameWithExt,
-              outFile,
-              modelsPath: resolvedModels,
-              model: modelId,
-              scale: payload.scale,
-              customWidth,
-              gpuId: payload.gpuId,
-              saveImageAs: payload.saveImageAs,
-              tileSize,
-              threads: payload.threads?.trim() || "2:2:2",
-            }),
-            (pct) =>
-              updateProgress(((i + (pct / 100) * 0.5) / models.length) * 100),
-          );
-          await run(
-            getDoubleUpscaleSecondPassArguments({
-              outFile,
-              modelsPath: resolvedModels,
-              model: modelId,
-              gpuId: payload.gpuId,
-              saveImageAs: payload.saveImageAs,
-              scale: payload.scale,
-              customWidth,
-              compression: payload.compression,
-              tileSize,
-              ttaMode: payload.ttaMode,
-              threads: payload.threads?.trim() || "2:2:2",
-            }),
-            (pct) =>
-              updateProgress(
-                ((i + 0.5 + (pct / 100) * 0.5) / models.length) * 100,
-              ),
-          );
-        } else {
-          await run(
-            getSingleImageArguments({
-              inputDir,
-              fileNameWithExt,
-              outFile,
-              modelsPath: resolvedModels,
-              model: modelId,
-              scale: payload.scale,
-              gpuId: payload.gpuId,
-              saveImageAs: payload.saveImageAs,
-              customWidth,
-              compression: payload.compression,
-              tileSize,
-              ttaMode: payload.ttaMode,
-              threads: payload.threads?.trim() || undefined,
-            }),
-            (pct) => updateProgress(((i + pct / 100) / models.length) * 100),
-          );
-        }
+      await keepOnSuccess(outFile, async () => {
+        await runWithTileRetry(context, payload.tileSize, async (tileSize) => {
+          if (payload.doubleUpscale) {
+            await run(
+              getDoubleUpscaleArguments({
+                inputDir,
+                fullfileName: fileNameWithExt,
+                outFile,
+                modelsPath: resolvedModels,
+                model: modelId,
+                scale: payload.scale,
+                customWidth,
+                gpuId: payload.gpuId,
+                saveImageAs: payload.saveImageAs,
+                tileSize,
+                threads: payload.threads?.trim() || "2:2:2",
+              }),
+              (pct) =>
+                updateProgress(((i + (pct / 100) * 0.5) / models.length) * 100),
+            );
+            await run(
+              getDoubleUpscaleSecondPassArguments({
+                outFile,
+                modelsPath: resolvedModels,
+                model: modelId,
+                gpuId: payload.gpuId,
+                saveImageAs: payload.saveImageAs,
+                scale: payload.scale,
+                customWidth,
+                compression: payload.compression,
+                tileSize,
+                ttaMode: payload.ttaMode,
+                threads: payload.threads?.trim() || "2:2:2",
+              }),
+              (pct) =>
+                updateProgress(
+                  ((i + 0.5 + (pct / 100) * 0.5) / models.length) * 100,
+                ),
+            );
+          } else {
+            await run(
+              getSingleImageArguments({
+                inputDir,
+                fileNameWithExt,
+                outFile,
+                modelsPath: resolvedModels,
+                model: modelId,
+                scale: payload.scale,
+                gpuId: payload.gpuId,
+                saveImageAs: payload.saveImageAs,
+                customWidth,
+                compression: payload.compression,
+                tileSize,
+                ttaMode: payload.ttaMode,
+                threads: payload.threads?.trim() || undefined,
+              }),
+              (pct) => updateProgress(((i + pct / 100) / models.length) * 100),
+            );
+          }
+        });
+        await finishImage(context, payload, imagePath, outFile);
       });
-      assertOutput(outFile);
-
-      if (payload.faceRestore && fs.existsSync(outFile)) {
-        await runFaceRestore(context, outFile, payload.faceRestoreStrength);
-      }
-      if (payload.copyMetadata && !context.stopped && fs.existsSync(outFile)) {
-        try {
-          await copyMetadata(imagePath, outFile);
-        } catch {}
-      }
     }
     return outputDir;
   }
@@ -323,7 +353,9 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
   );
   fs.mkdirSync(outputFolderPath, { recursive: true });
   const resolvedModels =
-    payload.model in MODELS ? modelsPath : (savedCustomModelsPath ?? modelsPath);
+    payload.model in MODELS
+      ? modelsPath
+      : (savedCustomModelsPath ?? modelsPath);
   const outputsBefore = snapshotFolder(outputFolderPath);
   const totalImages = fs
     .readdirSync(inputDir, { withFileTypes: true })
@@ -345,7 +377,8 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
           label: job.label,
           args: getBatchArguments({
             inputDir: pass === 1 ? inputDir : intermediateDir,
-            outputDir: pass === totalPasses ? outputFolderPath : intermediateDir,
+            outputDir:
+              pass === totalPasses ? outputFolderPath : intermediateDir,
             modelsPath: resolvedModels,
             model: payload.model,
             gpuId: payload.gpuId,
@@ -384,9 +417,13 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
     if (payload.faceRestore) {
       await runFaceRestore(context, outFile, payload.faceRestoreStrength);
     }
-    if (payload.copyMetadata && !context.stopped) {
+    if (!context.stopped) {
       try {
-        await copyMetadata(path.join(inputDir, input), outFile);
+        await transferMetadata(
+          path.join(inputDir, input),
+          outFile,
+          payload.copyMetadata,
+        );
       } catch (error) {
         logit("⚠️ Could not copy metadata in queued batch job: ", error);
       }
@@ -436,7 +473,7 @@ async function processQueueLoop(): Promise<void> {
           finishedAt: Date.now(),
           error: isStopped
             ? "Cancelled by user"
-            : err?.message ?? String(err),
+            : (err?.message ?? String(err)),
         });
         logit(`❌ Queue job failed (${next.label}): `, err?.message ?? err);
       } finally {

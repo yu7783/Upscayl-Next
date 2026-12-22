@@ -83,12 +83,11 @@ function SettingsTab({
   };
 
   const handleCompressionChange = (e) => {
-    setCompression(e.target.value);
+    setCompression(Number(e.target.value));
   };
 
   const handleGpuIdChange = (e) => {
     setGpuId(e.target.value);
-    localStorage.setItem("gpuId", e.target.value);
   };
 
   const copyOnClickHandler = () => {
@@ -97,25 +96,6 @@ function SettingsTab({
     setTimeout(() => {
       setIsCopied(false);
     }, 2000);
-  };
-
-  const sendToTermbin = async (logData: string[]) => {
-    try {
-      const response = await fetch("https://termbin.com:9999/", {
-        method: "POST",
-        body: logData.join("\n"),
-      });
-
-      if (!response.ok) {
-        throw new Error("Network response was not ok");
-      }
-
-      const url = await response.text();
-      return url.trim();
-    } catch (error) {
-      console.error("Error sending to termbin:", error);
-      throw error;
-    }
   };
 
   return (

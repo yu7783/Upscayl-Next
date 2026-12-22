@@ -1,5 +1,6 @@
 import { translationAtom } from "@/atoms/translations-atom";
 import { turnOffNotificationsAtom } from "@/atoms/user-settings-atom";
+import { ELECTRON_COMMANDS } from "@common/electron-commands";
 import { useAtom, useAtomValue } from "jotai";
 
 const TurnOffNotificationsToggle = () => {
@@ -20,8 +21,12 @@ const TurnOffNotificationsToggle = () => {
         type="checkbox"
         className="toggle"
         checked={turnOffNotifications}
-        onClick={() => {
+        onChange={() => {
           setTurnOffNotifications(!turnOffNotifications);
+          window.electron.send(
+            ELECTRON_COMMANDS.SET_TURN_OFF_NOTIFICATIONS,
+            !turnOffNotifications,
+          );
         }}
       />
     </div>

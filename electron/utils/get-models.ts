@@ -5,7 +5,14 @@ import settings from "electron-settings";
 import { FEATURE_FLAGS } from "../../common/feature-flags";
 import { getModelFileSupport } from "../../common/model-compatibility";
 
-const getModels = async (folderPath: string | undefined) => {
+/**
+ * List the models in `folderPath`. Returns null after telling the user that the
+ * folder is not usable, or an empty list without a message when `silent`.
+ */
+const getModels = async (
+  folderPath: string | undefined,
+  { silent = false }: { silent?: boolean } = {},
+): Promise<string[] | null> => {
   let models: string[] = [];
   let isValid = false;
 
@@ -28,6 +35,7 @@ const getModels = async (folderPath: string | undefined) => {
 
   if (!folderPath) {
     logit("❌ Invalid Custom Model Folder Detected");
+    if (silent) return [];
     const options: MessageBoxOptions = {
       type: "error",
       title: "Invalid Folder",
@@ -42,7 +50,13 @@ const getModels = async (folderPath: string | undefined) => {
   // READ CUSTOM MODELS FOLDER
   // NCNN, ONNX and PyTorch checkpoints are all accepted now. Keep the extension
   // for non-NCNN files so the UI can show the correct engine label.
-  fs.readdirSync(folderPath, { withFileTypes: true }).forEach((entry) => {
+  let entries: fs.Dirent[] = [];
+  try {
+    entries = fs.readdirSync(folderPath, { withFileTypes: true });
+  } catch (error) {
+    logit("⚠️ Could not read the custom models folder: ", error);
+  }
+  entries.forEach((entry) => {
     if (!entry.isFile()) return;
     const file = entry.name;
     const support = getModelFileSupport(file);
@@ -62,6 +76,7 @@ const getModels = async (folderPath: string | undefined) => {
 
   if (!isValid) {
     logit("❌ Invalid Custom Model Folder Detected");
+    if (silent) return [];
     const options: MessageBoxOptions = {
       type: "error",
       title: "Invalid Folder",

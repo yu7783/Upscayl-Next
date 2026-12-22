@@ -284,6 +284,33 @@ export function parseTimeInput(raw?: string | number | null): number | null {
 }
 
 /**
+ * True when the user asked for a range that contains nothing, such as a start
+ * after the end. The whole video must not be processed silently instead.
+ */
+export function isEmptyTrimRange({
+  startSeconds,
+  endSeconds,
+  duration,
+}: {
+  startSeconds?: number | null;
+  endSeconds?: number | null;
+  duration: number;
+}): boolean {
+  const start = startSeconds ?? 0;
+  const limit = duration > 0 ? duration : Infinity;
+  const end = endSeconds === null || endSeconds === undefined ? limit : endSeconds;
+  return Math.min(end, limit) <= start;
+}
+
+/** The first real video stream. Cover images are listed as video streams too. */
+export function findVideoStream(streams: any[]): any | undefined {
+  return streams.find(
+    (stream) =>
+      stream.codec_type === "video" && !stream.disposition?.attached_pic,
+  );
+}
+
+/**
  * Validate and clamp optional start/end trim timestamps against the video
  * duration. Returns null when no trimming is active.
  */

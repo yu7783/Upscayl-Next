@@ -16,7 +16,7 @@ const TTAModeToggle = () => {
         type="checkbox"
         className="toggle"
         checked={ttaMode}
-        onClick={() => {
+        onChange={() => {
           setTTAMode(!ttaMode);
         }}
       />

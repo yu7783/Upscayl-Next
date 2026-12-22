@@ -30,26 +30,27 @@ const LensViewer = ({
     const containerRect =
       originalImageContainerRef.current.getBoundingClientRect();
 
-    // Image w-h is actually equal to container w-h, even in object-fit: contain
-    let viewportImageWidth = originalImageRef.current.width;
-    let viewportImageHeight = originalImageRef.current.height;
-    let imageTop = 0;
+    // object-contain centers the picture inside the element, with empty space
+    // either beside it (portrait) or above and below it (landscape).
     const mouseX = e.clientX;
     const mouseY = e.clientY;
-    const containerHeight = containerRect.height;
-    const containerLeft = containerRect.left; // Since sidebar pushes the container to the right
+    const containerLeft = containerRect.left; // The sidebar pushes it to the right
     const containerTop = containerRect.top;
-
-    // Image is width-constrained
-    const originalImageAspectRatio =
-      originalImageRef.current.naturalWidth /
-      originalImageRef.current.naturalHeight;
-    viewportImageHeight = viewportImageWidth / originalImageAspectRatio;
-    // Divide by 2 because image is centered
-    imageTop = containerTop + (containerHeight - viewportImageHeight) / 2;
+    const { naturalWidth, naturalHeight } = originalImageRef.current;
+    if (!naturalWidth || !naturalHeight) return;
+    const fit = Math.min(
+      containerRect.width / naturalWidth,
+      containerRect.height / naturalHeight,
+    );
+    const viewportImageWidth = naturalWidth * fit;
+    const viewportImageHeight = naturalHeight * fit;
+    const imageLeft =
+      containerLeft + (containerRect.width - viewportImageWidth) / 2;
+    const imageTop =
+      containerTop + (containerRect.height - viewportImageHeight) / 2;
 
     // Find relative mouse position within the image
-    const relativeMouseX = mouseX - containerLeft;
+    const relativeMouseX = mouseX - imageLeft;
     const relativeMouseY = mouseY - imageTop;
 
     // Check if the mouse is within the actual image boundaries
@@ -87,7 +88,7 @@ const LensViewer = ({
     setHoverPosition({
       relativeMouseXPercent,
       relativeMouseYPercent,
-      relativeMouseX,
+      relativeMouseX: mouseX - containerLeft,
       mouseY: mouseY - containerTop,
       originalImageMouseX: bgPosX,
       originalImageMouseY: bgPosY,
@@ -143,7 +144,7 @@ const LensViewer = ({
         <div
           className="relative h-48 w-48 border border-gray-300 bg-cover bg-no-repeat"
           style={{
-            backgroundImage: `url(${originalImage})`,
+            backgroundImage: `url("${originalImage}")`,
             backgroundPosition: `-${hoverPosition.originalImageMouseX * zoomLevel - 96}px -${hoverPosition.originalImageMouseY * zoomLevel - 96}px`,
             backgroundSize: `${(originalImageRef.current?.naturalWidth ?? 0) * zoomLevel}px ${(originalImageRef.current?.naturalHeight ?? 0) * zoomLevel}px`,
           }}
@@ -156,7 +157,7 @@ const LensViewer = ({
         <div
           className="relative h-48 w-48 border border-gray-300 bg-cover bg-no-repeat"
           style={{
-            backgroundImage: `url(${upscaledImage})`,
+            backgroundImage: `url("${upscaledImage}")`,
             backgroundPosition: `-${hoverPosition.originalImageMouseX * zoomLevel - 96}px -${hoverPosition.originalImageMouseY * zoomLevel - 96}px`,
             backgroundSize: `${(originalImageRef.current?.naturalWidth ?? 0) * zoomLevel}px ${(originalImageRef.current?.naturalHeight ?? 0) * zoomLevel}px`,
           }}

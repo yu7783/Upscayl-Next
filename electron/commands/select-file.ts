@@ -2,8 +2,12 @@ import { MessageBoxOptions, app, dialog } from "electron";
 import { getMainWindow } from "../main-window";
 import { savedImagePath, setSavedImagePath } from "../utils/config-variables";
 import logit from "../utils/logit";
+import { extname } from "path";
+import { imageFormats } from "../../common/image-formats";
 import settings from "electron-settings";
 import { FEATURE_FLAGS } from "../../common/feature-flags";
+
+const VALID_EXTENSIONS = [...imageFormats, "jfif"] as const;
 
 const selectFile = async () => {
   const mainWindow = getMainWindow();
@@ -17,18 +21,7 @@ const selectFile = async () => {
     filters: [
       {
         name: "Images",
-        extensions: [
-          "png",
-          "jpg",
-          "jpeg",
-          "jfif",
-          "webp",
-          "PNG",
-          "JPG",
-          "JPEG",
-          "JFIF",
-          "WEBP",
-        ],
+        extensions: [...VALID_EXTENSIONS],
       },
     ],
   });
@@ -42,27 +35,9 @@ const selectFile = async () => {
     logit("🚫 File Operation Cancelled");
     return null;
   } else {
-    setSavedImagePath(filePaths[0]);
-
-    let isValid = false;
-    // READ SELECTED FILES
-    filePaths.forEach((file) => {
-      // log.log("Files in Folder: ", file);
-      if (
-        file.endsWith(".png") ||
-        file.endsWith(".jpg") ||
-        file.endsWith(".jpeg") ||
-        file.endsWith(".jfif") ||
-        file.endsWith(".webp") ||
-        file.endsWith(".JPG") ||
-        file.endsWith(".PNG") ||
-        file.endsWith(".JPEG") ||
-        file.endsWith(".JFIF") ||
-        file.endsWith(".WEBP")
-      ) {
-        isValid = true;
-      }
-    });
+    const isValid = (VALID_EXTENSIONS as readonly string[]).includes(
+      extname(filePaths[0]).slice(1).toLowerCase(),
+    );
 
     if (!isValid) {
       logit("❌ Invalid File Detected");
@@ -70,15 +45,15 @@ const selectFile = async () => {
         type: "error",
         title: "Invalid File",
         message:
-          "The selected file is not a valid image. Make sure you select a '.png', '.jpg', or '.webp' file.",
+          "The selected file is not a valid image. Make sure you select a PNG, JPG, JFIF or WebP file.",
       };
       if (!mainWindow) return null;
       dialog.showMessageBoxSync(mainWindow, options);
       return null;
     }
 
+    setSavedImagePath(filePaths[0]);
     logit("📄 Selected File Path: ", filePaths[0]);
-    // CREATE input AND upscaled FOLDER
     return filePaths[0];
   }
 };

@@ -329,9 +329,10 @@ function ProgressBar({
             )}
             {videoProgress && videoProgress.totalFrames > 0 && (
               <span className="text-right">
-                {videoProgress.completedFrames}/{videoProgress.totalFrames} frames
+                {t("VIDEO_UPSCAYL.FRAMES")}: {videoProgress.completedFrames}/
+                {videoProgress.totalFrames}
                 {videoProgress.totalChunks > 1 && videoProgress.chunk > 0
-                  ? ` (chunk ${videoProgress.chunk}/${videoProgress.totalChunks})`
+                  ? ` (${videoProgress.chunk}/${videoProgress.totalChunks})`
                   : ""}
               </span>
             )}

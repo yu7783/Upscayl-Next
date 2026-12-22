@@ -163,9 +163,9 @@ const Home = () => {
   );
 
   const selectImageHandler = async () => {
-    resetImagePaths();
     const path = await window.electron.invoke(ELECTRON_COMMANDS.SELECT_FILE);
     if (path === null) return;
+    resetImagePaths();
     logit("🖼 Selected Image Path: ", path);
     setImagePath(path);
     const dirname = getDirectoryFromPath(path);
@@ -242,9 +242,9 @@ const Home = () => {
   };
 
   const selectFolderHandler = async () => {
-    resetImagePaths();
     const path = await window.electron.invoke(ELECTRON_COMMANDS.SELECT_FOLDER);
     if (path !== null) {
+      resetImagePaths();
       logit("🖼 Selected Folder Path: ", path);
       setBatchFolderPath(path);
       if (!rememberOutputFolder) {
@@ -252,10 +252,6 @@ const Home = () => {
       }
     } else {
       logit("🚫 Folder selection cancelled");
-      setBatchFolderPath("");
-      if (!rememberOutputFolder) {
-        setOutputPath("");
-      }
     }
   };
 
@@ -276,8 +272,20 @@ const Home = () => {
     }
   };
 
+  const tRef = useRef(t);
+  tRef.current = t;
+  const batchModeRef = useRef(batchMode);
+  batchModeRef.current = batchMode;
+
   // ELECTRON EVENT LISTENERS
+  // Registered once, so changing values are read through refs.
   useEffect(() => {
+    const t: typeof tRef.current = (...args) => tRef.current(...args);
+    const unsubscribers: Array<() => void> = [];
+    const listen = (command: string, handler: (...args: any[]) => void) => {
+      const unsubscribe = window.electron.on(command, handler);
+      if (typeof unsubscribe === "function") unsubscribers.push(unsubscribe);
+    };
     const handleErrors = (data: string) => {
       if (data.includes("Invalid GPU")) {
         toast({
@@ -293,7 +301,7 @@ const Home = () => {
               >
                 {t("ERRORS.COPY_ERROR.TITLE")}
               </ToastAction>
-              <a href="https://docs.upscayl.org/" target="_blank">
+              <a href="https://github.com/yu7783/Upscayl-Next#readme" target="_blank">
                 <ToastAction altText={t("ERRORS.OPEN_DOCS_TITLE")}>
                   {t("ERRORS.OPEN_DOCS_BUTTON_TITLE")}
                 </ToastAction>
@@ -308,7 +316,7 @@ const Home = () => {
           data.toLowerCase().includes("failed") ||
           data.toLowerCase().includes("cannot"))
       ) {
-        if (batchMode) return;
+        if (batchModeRef.current) return;
         toast({
           title: t("ERRORS.READ_WRITE_ERROR.TITLE"),
           description: t("ERRORS.READ_WRITE_ERROR.DESCRIPTION", { data }),
@@ -322,7 +330,7 @@ const Home = () => {
               >
                 {t("ERRORS.COPY_ERROR.TITLE")}
               </ToastAction>
-              <a href="https://docs.upscayl.org/" target="_blank">
+              <a href="https://github.com/yu7783/Upscayl-Next#readme" target="_blank">
                 <ToastAction altText={t("ERRORS.OPEN_DOCS_TITLE")}>
                   {t("ERRORS.OPEN_DOCS_BUTTON_TITLE")}
                 </ToastAction>
@@ -346,32 +354,32 @@ const Home = () => {
       }
     };
     // LOG
-    window.electron.on(ELECTRON_COMMANDS.LOG, (_, data: string) => {
+    listen(ELECTRON_COMMANDS.LOG, (_, data: string) => {
       logit(`🎒 BACKEND REPORTED: `, data);
     });
     // SCALING AND CONVERTING
-    window.electron.on(
+    listen(
       ELECTRON_COMMANDS.SCALING_AND_CONVERTING,
       (_, data: string) => {
         setProgress(t("APP.PROGRESS.PROCESSING_TITLE"));
       },
     );
     // UPSCAYL WARNING
-    window.electron.on(ELECTRON_COMMANDS.UPSCAYL_WARNING, (_, data: string) => {
+    listen(ELECTRON_COMMANDS.UPSCAYL_WARNING, (_, data: string) => {
       toast({
         title: t("WARNING.GENERIC_WARNING.TITLE"),
         description: data,
       });
     });
     // METADATA ERROR
-    window.electron.on(ELECTRON_COMMANDS.METADATA_ERROR, (_, data: string) => {
+    listen(ELECTRON_COMMANDS.METADATA_ERROR, (_, data: string) => {
       toast({
         title: t("ERRORS.METADATA_ERROR.TITLE"),
         description: data,
       });
     });
     // UPSCAYL ERROR
-    window.electron.on(ELECTRON_COMMANDS.UPSCAYL_ERROR, (_, data: string) => {
+    listen(ELECTRON_COMMANDS.UPSCAYL_ERROR, (_, data: string) => {
       toast({
         title: t("ERRORS.GENERIC_ERROR.TITLE"),
         description: data,
@@ -383,7 +391,7 @@ const Home = () => {
       setBatchProgress({ pass: 0, totalPasses: 0, completed: 0, total: 0 });
     });
     // STOPPED
-    window.electron.on(ELECTRON_COMMANDS.STOPPED, () => {
+    listen(ELECTRON_COMMANDS.STOPPED, () => {
       setProgress("");
       setVideoProgress(null);
       setMultiModelProgress(null);
@@ -393,7 +401,7 @@ const Home = () => {
       logit("🛑 Operation stopped");
     });
     // UPSCAYL PROGRESS
-    window.electron.on(
+    listen(
       ELECTRON_COMMANDS.UPSCAYL_PROGRESS,
       (_, data: string) => {
         if (data.length > 0 && data.length < 10) {
@@ -408,7 +416,7 @@ const Home = () => {
       },
     );
     // MULTI-MODEL PROGRESS
-    window.electron.on(
+    listen(
       ELECTRON_COMMANDS.MULTI_MODEL_UPSCAYL_PROGRESS,
       (_, data: MultiModelProgressInfo) => {
         setMultiModelProgress(data);
@@ -417,7 +425,7 @@ const Home = () => {
       },
     );
     // MULTI-MODEL SINGLE RESULT (incremental)
-    window.electron.on(
+    listen(
       ELECTRON_COMMANDS.MULTI_MODEL_UPSCAYL_RESULT,
       (_, result: MultiModelResult) => {
         setMultiModelResults((prev) => {
@@ -430,7 +438,7 @@ const Home = () => {
       },
     );
     // MULTI-MODEL DONE
-    window.electron.on(
+    listen(
       ELECTRON_COMMANDS.MULTI_MODEL_UPSCAYL_DONE,
       (_, payload: MultiModelDonePayload) => {
         setProgress("");
@@ -462,7 +470,7 @@ const Home = () => {
       },
     );
     // ROI PREVIEW DONE
-    window.electron.on(
+    listen(
       ELECTRON_COMMANDS.ROI_UPSCAYL_DONE,
       (_, payload: RoiUpscaylDonePayload) => {
         setProgress("");
@@ -475,14 +483,14 @@ const Home = () => {
       },
     );
     // VIDEO UPSCAYL PROGRESS (legacy text + structured)
-    window.electron.on(
+    listen(
       ELECTRON_COMMANDS.UPSCAYL_VIDEO_PROGRESS,
       (_, data: string) => {
         setProgress(data);
         logit(`🎬 UPSCAYL_VIDEO_PROGRESS: `, data);
       },
     );
-    window.electron.on(
+    listen(
       ELECTRON_COMMANDS.UPSCAYL_VIDEO_PROGRESS_INFO,
       (_, data: VideoProgressInfo) => {
         setVideoProgress(data);
@@ -490,7 +498,7 @@ const Home = () => {
       },
     );
     // VIDEO UPSCAYL DONE
-    window.electron.on(
+    listen(
       ELECTRON_COMMANDS.UPSCAYL_VIDEO_DONE,
       (_, data: VideoDoneInfo | string) => {
         setProgress("");
@@ -520,7 +528,7 @@ const Home = () => {
       },
     );
     // BATCH VIDEO PROGRESS
-    window.electron.on(
+    listen(
       ELECTRON_COMMANDS.BATCH_VIDEO_PROGRESS,
       (_, data: BatchVideoProgressInfo) => {
         const prefix = `[${data.videoIndex}/${data.totalVideos}] `;
@@ -536,7 +544,7 @@ const Home = () => {
       },
     );
     // BATCH VIDEO DONE
-    window.electron.on(
+    listen(
       ELECTRON_COMMANDS.BATCH_VIDEO_DONE,
       (_, payload: BatchVideoDonePayload) => {
         setProgress("");
@@ -557,7 +565,7 @@ const Home = () => {
       },
     );
     // FOLDER UPSCAYL PROGRESS
-    window.electron.on(
+    listen(
       ELECTRON_COMMANDS.FOLDER_UPSCAYL_PROGRESS,
       (_, data: string) => {
         if (data.includes("Successful")) {
@@ -571,7 +579,7 @@ const Home = () => {
       },
     );
     // DOUBLE UPSCAYL PROGRESS
-    window.electron.on(
+    listen(
       ELECTRON_COMMANDS.DOUBLE_UPSCAYL_PROGRESS,
       (_, data: string) => {
         if (data.length > 0 && data.length < 10) {
@@ -582,7 +590,7 @@ const Home = () => {
       },
     );
     // UPSCAYL PASS INFO (single image + double upscale)
-    window.electron.on(
+    listen(
       ELECTRON_COMMANDS.UPSCAYL_PASS_INFO,
       (_, data: { pass: number; totalPasses: number }) => {
         setUpscaylPass(data);
@@ -590,7 +598,7 @@ const Home = () => {
       },
     );
     // FOLDER UPSCAYL PROGRESS INFO (batch + double upscale)
-    window.electron.on(
+    listen(
       ELECTRON_COMMANDS.FOLDER_UPSCAYL_PROGRESS_INFO,
       (
         _,
@@ -610,7 +618,7 @@ const Home = () => {
       },
     );
     // UPSCAYL DONE
-    window.electron.on(ELECTRON_COMMANDS.UPSCAYL_DONE, (_, data: string) => {
+    listen(ELECTRON_COMMANDS.UPSCAYL_DONE, (_, data: string) => {
       setProgress("");
       setUpscaylPass({ pass: 0, totalPasses: 0 });
       setBatchProgress({ pass: 0, totalPasses: 0, completed: 0, total: 0 });
@@ -627,7 +635,7 @@ const Home = () => {
       logit(`💯 UPSCAYL_DONE: `, data);
     });
     // FOLDER UPSCAYL DONE
-    window.electron.on(
+    listen(
       ELECTRON_COMMANDS.FOLDER_UPSCAYL_DONE,
       (_, data: string) => {
         setProgress("");
@@ -646,7 +654,7 @@ const Home = () => {
       },
     );
     // DOUBLE UPSCAYL DONE
-    window.electron.on(
+    listen(
       ELECTRON_COMMANDS.DOUBLE_UPSCAYL_DONE,
       (_, data: string) => {
         setProgress("");
@@ -665,14 +673,14 @@ const Home = () => {
       },
     );
     // CUSTOM FOLDER LISTENER
-    window.electron.on(
+    listen(
       ELECTRON_COMMANDS.CUSTOM_MODEL_FILES_LIST,
       (_, data: string[]) => {
         logit(`📜 CUSTOM_MODEL_FILES_LIST: `, data);
-        console.log("🚀 => data:", data);
-        setModelIds(data);
+        setModelIds(data ?? []);
       },
     );
+    return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, []);
 
   // LOADING STATE
@@ -713,7 +721,6 @@ const Home = () => {
   return (
     <div
       className="flex h-screen w-screen flex-row overflow-hidden bg-base-300"
-      onPaste={(e) => console.log(e)}
     >
       <Sidebar
         imagePath={imagePath}

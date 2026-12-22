@@ -4,8 +4,8 @@
  */
 
 import fs from "fs";
-import { getMainWindow } from "../main-window";
 import logit from "./logit";
+import { readLocalStorage } from "./read-local-storage";
 
 /**
  * The saved image path so that the select image dialog can open to the last used path.
@@ -73,46 +73,10 @@ export function setTurnOffNotifications(value: boolean): void {
 
 // LOCAL STORAGE
 export function fetchLocalStorage(): void {
-  const mainWindow = getMainWindow();
-  if (!mainWindow) return;
-
-  // GET LAST IMAGE PATH TO LOCAL STORAGE
-  mainWindow.webContents
-    .executeJavaScript('localStorage.getItem("lastImagePath");', true)
-    .then((lastImagePath: string | null) => {
-      if (lastImagePath && lastImagePath.length > 0) {
-        setSavedImagePath(lastImagePath);
-      }
-    });
-  // GET LAST FOLDER PATH TO LOCAL STORAGE
-  mainWindow.webContents
-    .executeJavaScript(
-      'localStorage.getItem("lastSavedBatchUpscaylFolderPath");',
-      true,
-    )
-    .then((lastSavedBatchUpscaylFolderPath: string | null) => {
-      if (
-        lastSavedBatchUpscaylFolderPath &&
-        lastSavedBatchUpscaylFolderPath.length > 0
-      ) {
-        setSavedBatchUpscaylFolderPath(lastSavedBatchUpscaylFolderPath);
-      }
-    });
-  // GET LAST CUSTOM MODELS FOLDER PATH TO LOCAL STORAGE
-  mainWindow.webContents
-    .executeJavaScript('localStorage.getItem("customModelsFolderPath");', true)
-    .then((value: string | null) => {
-      if (value && value.length > 0) {
-        setSavedCustomModelsPath(value);
-      }
-    });
-
-  // GET TURN OFF NOTIFICATIONS (BOOLEAN) FROM LOCAL STORAGE
-  mainWindow.webContents
-    .executeJavaScript('localStorage.getItem("turnOffNotifications");', true)
-    .then((lastSaved: string | null) => {
-      if (lastSaved !== null) {
-        setTurnOffNotifications(lastSaved === "true");
-      }
-    });
+  readLocalStorage("customModelsPath").then((value) => {
+    if (typeof value === "string" && value) setSavedCustomModelsPath(value);
+  });
+  readLocalStorage("turnOffNotifications").then((value) => {
+    setTurnOffNotifications(value === true);
+  });
 }

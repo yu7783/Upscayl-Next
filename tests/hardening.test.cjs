@@ -11,6 +11,12 @@ const { isSafeExternalUrl } = require("../export/common/external-url.js");
 const {
   buildVideoEncodeArgs,
 } = require("../export/common/video-upscayl-helpers.js");
+const { isUpscalerError } = require("../export/common/upscaler-output.js");
+const {
+  findVideoStream,
+  isEmptyTrimRange,
+} = require("../export/common/video-upscayl-helpers.js");
+const { parseCliArgs } = require("../export/common/cli-parser.js");
 const installer = require("../installer/install-files.js");
 
 const makeTemp = (t) => {
@@ -32,6 +38,66 @@ test("mapBatchOutputs follows the naming of upscayl-bin", () => {
       { input: "x.y.webp", output: "x.y.png" },
     ],
   );
+});
+
+test("names containing error words are not mistaken for errors", () => {
+  for (const text of [
+    "🚨 Error: Couldn't read the image 'a.png'!",
+    "vkAllocateMemory failed -2",
+    "RuntimeError: size mismatch",
+    "layer load_model 3 conv failed",
+  ]) {
+    assert.ok(isUpscalerError(text), text);
+  }
+  for (const text of [
+    "Model: C:\\models\\Error\\failed-model.pth",
+    "Failed photos\\Error.png -> Error_upscayl.png Successful",
+    "12.50%",
+  ]) {
+    assert.ok(!isUpscalerError(text), text);
+  }
+});
+
+test("an empty time range is refused instead of processing everything", () => {
+  const empty = (startSeconds, endSeconds) =>
+    isEmptyTrimRange({ startSeconds, endSeconds, duration: 60 });
+  assert.ok(empty(30, 10));
+  assert.ok(empty(60, null));
+  assert.ok(empty(5, 5));
+  assert.ok(!empty(null, null));
+  assert.ok(!empty(5, 999));
+  assert.ok(!isEmptyTrimRange({ startSeconds: 5, duration: 0 }));
+});
+
+test("cover images are not treated as the video", () => {
+  const video = { codec_type: "video", width: 1920 };
+  assert.equal(
+    findVideoStream([
+      { codec_type: "video", width: 300, disposition: { attached_pic: 1 } },
+      { codec_type: "audio" },
+      video,
+    ]),
+    video,
+  );
+});
+
+test("the CLI reports invalid values instead of ignoring them", () => {
+  const errors = (...args) => parseCliArgs(["video", ...args]).errors.length;
+  assert.equal(errors("--quality", "best"), 1);
+  assert.equal(errors("--fps-mult", "3"), 1);
+  assert.equal(errors("--scale", "big", "--compression", "x"), 2);
+  assert.equal(errors("--start", "abc"), 1);
+  assert.equal(errors("--quality", "high", "--start", "1:30", "-s", "2"), 0);
+});
+
+test("the installer notices a running app", (t) => {
+  const dir = makeTemp(t);
+  assert.equal(installer.isAppRunning(dir, { fs }), false);
+  const exe = path.join(dir, "Upscayl-Next.exe");
+  fs.writeFileSync(exe, "");
+  assert.equal(installer.isAppRunning(dir, { fs }), false);
+  const busy = { closeSync() {}, openSync() { throw Object.assign(new Error(), { code: "EBUSY" }); } };
+  assert.equal(installer.isAppRunning(dir, { fs: busy }), true);
 });
 
 test("only web and mail links are opened externally", () => {

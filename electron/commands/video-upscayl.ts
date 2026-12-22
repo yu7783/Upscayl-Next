@@ -54,12 +54,14 @@ import {
   computeChunkRanges,
   computeOptimalChunkSize,
   getVideoThreadCount,
+  isEmptyTrimRange,
   planDeduplicatedChunk,
   resolveHardwareEncoder,
   resolveVideoEncodingProfile,
   resolveVideoTrimRange,
   scaleRationalFps,
 } from "../../common/video-upscayl-helpers";
+import { isUpscalerError } from "../../common/upscaler-output";
 import { checkFfmpegStatus, probeVideoMediaInfo } from "./video-info";
 import {
   discardVideoSession,
@@ -280,6 +282,19 @@ async function processVideo(
     : payload.interpolationEngine ?? "auto";
   const resumable = manifest ? true : payload.resumable !== false;
 
+  if (
+    !manifest &&
+    isEmptyTrimRange({
+      startSeconds: payload.trimStartSeconds,
+      endSeconds: payload.trimEndSeconds,
+      duration: mediaInfo.duration,
+    })
+  ) {
+    throw new Error(
+      "The selected time range is empty. The start must be before the end and within the video.",
+    );
+  }
+
   const trimRange: ResolvedTrimRange | null = resolveVideoTrimRange({
     startSeconds: manifest
       ? manifest.trimStartSeconds
@@ -390,6 +405,7 @@ async function processVideo(
     }
   };
 
+  let highestFraction = 0;
   const emitProgress = (
     stage: VideoProgressStage,
     stageFraction: number,
@@ -401,7 +417,16 @@ async function processVideo(
       totalChunks?: number;
     },
   ) => {
-    const overallFraction = calculateVideoOverallProgress(stage, stageFraction);
+    // Chunks are interpolated and encoded while the next one is upscaled, so
+    // reports can arrive out of order. The bar never moves backwards.
+    highestFraction = Math.max(
+      highestFraction,
+      calculateVideoOverallProgress(
+        stage === "interpolating" ? "upscaling" : stage,
+        stageFraction,
+      ),
+    );
+    const overallFraction = highestFraction;
     const percent = Math.round(overallFraction * 100);
     const totalStages = frameInterpolation > 1 ? 4 : 3;
     const stageIndex =
@@ -656,7 +681,7 @@ async function processVideo(
 
           if (retryWithSmallerTile(stderrTail)) return;
 
-          if (text.includes("Error") || text.includes("failed")) {
+          if (isUpscalerError(text)) {
             settled = true;
             job.untrack(tracked);
             upscayl.kill();
@@ -760,6 +785,14 @@ async function processVideo(
           .readdirSync(destDir)
           .filter((f) => f.toLowerCase().endsWith(frameExt))
           .sort();
+        if (outFiles.length === 0) {
+          reject(
+            new Error(
+              `RIFE interpolation created no frames. ${extractLastErrorLine(stderrTail)}`,
+            ),
+          );
+          return;
+        }
         resolve(outFiles);
       });
     });
@@ -927,7 +960,7 @@ async function processVideo(
           const rifeOutDir = path.join(workRoot, `chunk_rife_${chunkIndex}`);
 
           if (useRife) {
-            emitProgress("interpolating", chunkIndex / totalChunks, {
+            emitProgress("interpolating", afterCompletedFrames / totalFrames, {
               message: `AI interpolating chunk ${chunkIndex}/${totalChunks} (${frameInterpolation}x FPS)...`,
               completedFrames: afterCompletedFrames,
               totalFrames,
@@ -1029,24 +1062,25 @@ async function processVideo(
               await sendFrame(segEncoder, segClosePromise, buf);
             }
           } else {
-            const uniqueCache = new Map<string, Buffer>();
+            // Duplicates directly follow their source, so one frame is enough.
+            // A whole chunk of upscaled frames can take gigabytes.
+            let currentName = "";
+            let currentFrame: Buffer = Buffer.alloc(0);
             for (const entry of plan.emitOrder) {
               if (job.stopped) break;
               const srcName = entry.sourceFrame!;
-              let buf = uniqueCache.get(srcName);
-              if (!buf) {
+              if (currentName !== srcName) {
                 const filePath = path.join(chunkOutDir, srcName);
                 if (!fs.existsSync(filePath)) {
                   throw new Error(
                     `Expected upscaled frame was not produced: ${srcName}`,
                   );
                 }
-                buf = await fs.promises.readFile(filePath);
-                uniqueCache.set(srcName, buf);
+                currentFrame = await fs.promises.readFile(filePath);
+                currentName = srcName;
               }
-              await sendFrame(segEncoder, segClosePromise, buf);
+              await sendFrame(segEncoder, segClosePromise, currentFrame);
             }
-            uniqueCache.clear();
           }
 
           if (job.stopped) {
@@ -1337,7 +1371,7 @@ async function processVideo(
         afterCompletedFrames: number,
       ) => {
         try {
-          const uniqueCache = new Map<string, Buffer>();
+          let currentName: string | null = null;
           for (const entry of plan.emitOrder) {
             if (job.stopped) break;
             if (encoderFailed) throw encoderFailed;
@@ -1351,19 +1385,18 @@ async function processVideo(
               buf = lastPipedUpscaledBuffer;
             } else {
               const srcName = entry.sourceFrame!;
-              let cached = uniqueCache.get(srcName);
-              if (!cached) {
+              // Duplicates directly follow their source, so only the latest
+              // frame has to stay in memory.
+              if (currentName !== srcName || !lastPipedUpscaledBuffer) {
                 const fullPath = path.join(chunkOutDir, srcName);
-                cached = await fs.promises.readFile(fullPath);
-                uniqueCache.set(srcName, cached);
+                lastPipedUpscaledBuffer = await fs.promises.readFile(fullPath);
+                currentName = srcName;
                 await fs.promises.unlink(fullPath).catch(() => {});
               }
-              buf = cached;
-              lastPipedUpscaledBuffer = cached;
+              buf = lastPipedUpscaledBuffer;
             }
             await sendFrame(spawnedEncoder, encoderClosePromise, buf);
           }
-          uniqueCache.clear();
           await fs.promises
             .rm(chunkOutDir, { recursive: true, force: true })
             .catch(() => {});

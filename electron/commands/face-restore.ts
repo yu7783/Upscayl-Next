@@ -40,7 +40,7 @@ function probeFaceRestoreStatus(): FaceRestoreStatus {
       available: false,
       engines: [],
       pythonPath: null,
-      message: "Python interpreter not found. Run npm run native:setup first.",
+      message: "Face restoration needs the AI backend. Run “Upscayl-Next - Set up AI backend” from the Start menu.",
     };
   }
   if (!fs.existsSync(faceRestoreScript)) {
@@ -66,7 +66,7 @@ function probeFaceRestoreStatus(): FaceRestoreStatus {
         pythonPath: parsed.python || pythonPath,
         message: parsed.available
           ? undefined
-          : "Install GFPGAN in the native venv: pip install gfpgan opencv-python",
+          : "Face restoration needs the AI backend. Run “Upscayl-Next - Set up AI backend” from the Start menu.",
       };
     }
   } catch (err: any) {
@@ -78,7 +78,7 @@ function probeFaceRestoreStatus(): FaceRestoreStatus {
     engines: [],
     pythonPath,
     message:
-      "GFPGAN is not installed. Run: pip install gfpgan opencv-python in the native Python environment.",
+      "Face restoration needs the AI backend. Run “Upscayl-Next - Set up AI backend” from the Start menu.",
   };
 }
 

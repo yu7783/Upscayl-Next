@@ -16,11 +16,11 @@ export const NewsModal = () => {
     // TODO: ADD AN ABOUT TAB
     if (window && window.navigator.onLine === false) return;
     try {
-      fetch("https://raw.githubusercontent.com/upscayl/upscayl/main/news.md", {
+      fetch("https://raw.githubusercontent.com/yu7783/Upscayl-Next/main/news.md", {
         cache: "no-cache",
       })
         .then((res) => {
-          return res.text();
+          return res.ok ? res.text() : "";
         })
         .then((result) => {
           const newsData = result;
@@ -46,7 +46,8 @@ export const NewsModal = () => {
             setNews(matter(newsData));
             setShowNewsModal(true);
           }
-        });
+        })
+        .catch(() => console.log("Could not fetch the news"));
     } catch (error) {
       console.log("Could not fetch Upscayl News");
     }

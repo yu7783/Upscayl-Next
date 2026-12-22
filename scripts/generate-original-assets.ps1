@@ -1,6 +1,6 @@
 Add-Type -AssemblyName System.Drawing
 
-$root = "c:\Users\nnyk0\programings\Upscayl\upscayl"
+$root = Split-Path -Parent $PSScriptRoot
 
 function New-IconBitmap([int]$size, [string]$variant) {
   $bmp = New-Object System.Drawing.Bitmap($size, $size)

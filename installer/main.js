@@ -19,14 +19,18 @@ const fs = require("original-fs");
 const os = require("os");
 const https = require("https");
 const crypto = require("crypto");
+const { Transform } = require("stream");
+const { pipeline } = require("stream/promises");
 const { spawn } = require("child_process");
 const {
   APP_EXE_NAME,
+  BACKEND_SHORTCUT_NAME,
   FILE_LIST_NAME,
   INSTALL_INFO_NAME,
   UNINSTALL_KEY,
   UNINSTALLER_NAME,
   buildUninstallerScript,
+  isAppRunning,
   listRelativeFiles,
   mergeFileLists,
   resolveInstallTarget,
@@ -89,7 +93,12 @@ function sendLog(line) {
   send("installer:log", text);
 }
 
-function httpsGetJson(url, redirects = 0) {
+/** Open an HTTPS download, following redirects. */
+function openUrl(
+  url,
+  { headers = {}, timeout, timeoutMessage },
+  redirects = 0,
+) {
   return new Promise((resolve, reject) => {
     if (redirects > 6) {
       reject(new Error("Too many redirects while contacting GitHub."));
@@ -97,124 +106,96 @@ function httpsGetJson(url, redirects = 0) {
     }
     const request = https.get(
       url,
-      {
-        headers: {
-          "User-Agent": "Upscayl-Next-Installer",
-          Accept: "application/vnd.github+json",
-        },
-      },
+      { headers: { "User-Agent": "Upscayl-Next-Installer", ...headers } },
       (response) => {
-        if (
-          response.statusCode >= 300 &&
-          response.statusCode < 400 &&
-          response.headers.location
-        ) {
-          response.resume();
-          resolve(httpsGetJson(response.headers.location, redirects + 1));
+        const { statusCode } = response;
+        if (statusCode === 200) {
+          resolve(response);
           return;
         }
-        if (response.statusCode !== 200) {
-          response.resume();
-          reject(
-            new Error(
-              `GitHub returned HTTP ${response.statusCode}. Check your connection or try again later.`,
-            ),
-          );
-          return;
-        }
-        let body = "";
-        response.setEncoding("utf8");
-        response.on("data", (chunk) => {
-          body += chunk;
-        });
-        response.on("end", () => {
-          try {
-            resolve(JSON.parse(body));
-          } catch (error) {
-            reject(new Error("GitHub returned an invalid response."));
-          }
-        });
-      },
-    );
-    request.on("error", reject);
-    request.setTimeout(30000, () => {
-      request.destroy(new Error("Timed out while contacting GitHub."));
-    });
-  });
-}
-
-function downloadFile(url, destination, onProgress, redirects = 0) {
-  return new Promise((resolve, reject) => {
-    if (redirects > 6) {
-      reject(new Error("Too many redirects while downloading the package."));
-      return;
-    }
-    const request = https.get(
-      url,
-      { headers: { "User-Agent": "Upscayl-Next-Installer" } },
-      (response) => {
+        response.resume();
         if (
-          response.statusCode >= 300 &&
-          response.statusCode < 400 &&
+          statusCode >= 300 &&
+          statusCode < 400 &&
           response.headers.location
         ) {
-          response.resume();
           resolve(
-            downloadFile(
-              response.headers.location,
-              destination,
-              onProgress,
+            openUrl(
+              new URL(response.headers.location, url).toString(),
+              { headers, timeout, timeoutMessage },
               redirects + 1,
             ),
           );
           return;
         }
-        if (response.statusCode !== 200) {
-          response.resume();
-          reject(new Error(`Download failed (HTTP ${response.statusCode}).`));
-          return;
-        }
-
-        const total = Number(response.headers["content-length"] || 0);
-        let received = 0;
-        let lastReport = 0;
-        const started = Date.now();
-        const output = fs.createWriteStream(destination);
-
-        response.on("data", (chunk) => {
-          received += chunk.length;
-          const now = Date.now();
-          if (now - lastReport > 120) {
-            lastReport = now;
-            const elapsed = Math.max((now - started) / 1000, 0.1);
-            const speed = received / elapsed;
-            const eta =
-              total > received && speed > 0 ? (total - received) / speed : 0;
-            onProgress({
-              received,
-              total,
-              speed,
-              eta,
-              percent: total > 0 ? Math.min(100, (received / total) * 100) : null,
-            });
-          }
-        });
-
-        response.pipe(output);
-        output.on("finish", () => {
-          output.close(() => {
-            onProgress({ received, total, speed: 0, eta: 0, percent: 100 });
-            resolve();
-          });
-        });
-        output.on("error", reject);
+        reject(
+          new Error(
+            `GitHub returned HTTP ${statusCode}. Check your connection or try again later.`,
+          ),
+        );
       },
     );
     request.on("error", reject);
-    request.setTimeout(60000, () => {
-      request.destroy(new Error("The download timed out."));
+    request.setTimeout(timeout, () => {
+      request.destroy(new Error(timeoutMessage));
     });
   });
+}
+
+async function httpsGetJson(url) {
+  const response = await openUrl(url, {
+    headers: { Accept: "application/vnd.github+json" },
+    timeout: 30000,
+    timeoutMessage: "Timed out while contacting GitHub.",
+  });
+  const chunks = [];
+  // Iterating also rejects when the connection breaks half way.
+  for await (const chunk of response) chunks.push(chunk);
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw new Error("GitHub returned an invalid response.");
+  }
+}
+
+async function downloadFile(url, destination, onProgress) {
+  const response = await openUrl(url, {
+    timeout: 60000,
+    timeoutMessage: "The download timed out.",
+  });
+  const total = Number(response.headers["content-length"] || 0);
+  const started = Date.now();
+  let received = 0;
+  let lastReport = 0;
+  await pipeline(
+    response,
+    new Transform({
+      transform(chunk, _encoding, callback) {
+        received += chunk.length;
+        const now = Date.now();
+        if (now - lastReport > 120) {
+          lastReport = now;
+          const elapsed = Math.max((now - started) / 1000, 0.1);
+          const speed = received / elapsed;
+          const eta =
+            total > received && speed > 0 ? (total - received) / speed : 0;
+          onProgress({
+            received,
+            total,
+            speed,
+            eta,
+            percent: total > 0 ? Math.min(100, (received / total) * 100) : null,
+          });
+        }
+        callback(null, chunk);
+      },
+    }),
+    fs.createWriteStream(destination),
+  );
+  if (total > 0 && received !== total) {
+    throw new Error("The download was interrupted. Please try again.");
+  }
+  onProgress({ received, total, speed: 0, eta: 0, percent: 100 });
 }
 
 function escapePowerShell(value) {
@@ -332,8 +313,7 @@ async function getLatestRelease() {
   const zipAsset =
     assets.find(
       (asset) =>
-        /\.zip$/i.test(asset.name) &&
-        /(setup|portable|win)/i.test(asset.name),
+        /\.zip$/i.test(asset.name) && /(setup|portable|win)/i.test(asset.name),
     ) || assets.find((asset) => /\.zip$/i.test(asset.name));
 
   if (!zipAsset) {
@@ -616,7 +596,6 @@ function copyTree(source, destination) {
   fs.copyFileSync(source, destination);
 }
 
-
 function writePowerShellScript(file, content) {
   ensureDirectory(path.dirname(file));
   // Windows PowerShell 5.1 needs the BOM to treat the file as UTF-8.
@@ -626,7 +605,9 @@ function writePowerShellScript(file, content) {
 async function createShortcuts(installDir, options, tempDir) {
   const appExe = findAppExecutable(installDir);
   if (!appExe) {
-    throw new Error("The installed package does not contain the application executable.");
+    throw new Error(
+      "The installed package does not contain the application executable.",
+    );
   }
 
   const lines = [
@@ -634,7 +615,7 @@ async function createShortcuts(installDir, options, tempDir) {
     "$ws = New-Object -ComObject WScript.Shell",
     `$target = '${escapePowerShell(appExe)}'`,
     `$work = '${escapePowerShell(installDir)}'`,
-    "$icon = \"$target,0\"",
+    '$icon = "$target,0"',
     "function New-Shortcut($path) {",
     "  $sc = $ws.CreateShortcut($path)",
     "  $sc.TargetPath = $target",
@@ -653,6 +634,14 @@ async function createShortcuts(installDir, options, tempDir) {
     lines.push(
       "$startPrograms = Join-Path ([Environment]::GetFolderPath('StartMenu')) 'Programs'",
       "New-Shortcut (Join-Path $startPrograms 'Upscayl-Next.lnk')",
+      "$launcher = Join-Path $work 'resources\\native\\setup-launcher.ps1'",
+      "if (Test-Path -LiteralPath $launcher) {",
+      `  $sc = $ws.CreateShortcut((Join-Path $startPrograms '${BACKEND_SHORTCUT_NAME}'))`,
+      "  $sc.TargetPath = 'powershell.exe'",
+      "  $sc.Arguments = '-NoProfile -ExecutionPolicy Bypass -File \"' + $launcher + '\"'",
+      "  $sc.IconLocation = $icon",
+      "  $sc.Save()",
+      "}",
     );
   }
 
@@ -692,7 +681,9 @@ async function writeUninstaller(installDir, version, tempDir) {
 
   const appExe = findAppExecutable(installDir);
   if (!appExe) {
-    throw new Error("The installed package does not contain the application executable.");
+    throw new Error(
+      "The installed package does not contain the application executable.",
+    );
   }
 
   const registryLines = [
@@ -722,14 +713,11 @@ async function writeUninstaller(installDir, version, tempDir) {
 }
 
 async function installBackend(installDir) {
-  const setupPath = path.join(
-    installDir,
-    "resources",
-    "native",
-    "setup.ps1",
-  );
+  const setupPath = path.join(installDir, "resources", "native", "setup.ps1");
   if (!fs.existsSync(setupPath)) {
-    sendLog("The optional AI backend setup script was not found in the package.");
+    sendLog(
+      "The optional AI backend setup script was not found in the package.",
+    );
     return {
       ok: false,
       message: "The optional AI backend files are missing from this package.",
@@ -756,7 +744,6 @@ async function installBackend(installDir) {
   return { ok: true, message: "The optional AI backend was installed." };
 }
 
-
 function validateInstallDir(directory) {
   if (!directory || !path.isAbsolute(directory)) {
     throw new Error("Please choose a valid installation folder.");
@@ -764,7 +751,9 @@ function validateInstallDir(directory) {
   const resolved = path.resolve(directory);
   const root = path.parse(resolved).root;
   if (path.normalize(resolved).toLowerCase() === root.toLowerCase()) {
-    throw new Error("The drive root cannot be used as the installation folder.");
+    throw new Error(
+      "The drive root cannot be used as the installation folder.",
+    );
   }
   const forbidden = [
     "c:\\windows",
@@ -778,6 +767,14 @@ function validateInstallDir(directory) {
     );
   }
   return resolved;
+}
+
+/** Files in use cannot be replaced, which would mix two versions. */
+function assertAppClosed(installDir) {
+  if (!isAppRunning(installDir, { fs })) return;
+  const error = new Error("Upscayl-Next is running. Close it and try again.");
+  error.code = "APP_RUNNING";
+  throw error;
 }
 
 async function installApp(options) {
@@ -794,6 +791,7 @@ async function installApp(options) {
 
   let tempDir = null;
   try {
+    assertAppClosed(installDir);
     const release = await getLatestRelease();
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "upscayl-next-"));
 
@@ -803,11 +801,7 @@ async function installApp(options) {
     });
     const zipPath = path.join(tempDir, release.zip.name);
     await downloadFile(release.zip.url, zipPath, (progress) => {
-      sendProgress(
-        "download",
-        `Downloading ${release.zip.name}...`,
-        progress,
-      );
+      sendProgress("download", `Downloading ${release.zip.name}...`, progress);
     });
 
     if (!release.checksums) {
@@ -825,6 +819,7 @@ async function installApp(options) {
 
     sendProgress("copy", "Installing Upscayl-Next...");
     ensureDirectory(installDir);
+    assertAppClosed(installDir);
     // Recorded first: an interrupted copy can then still be uninstalled.
     recordInstalledFiles(installDir, listRelativeFiles(staging, { fs }));
     copyTree(staging, installDir);
@@ -841,7 +836,19 @@ async function installApp(options) {
     const manifest = {
       version: release.version,
       installedAt: new Date().toISOString(),
-      backendInstalled: backend ? backend.ok : false,
+      // The environment of an earlier installation is kept.
+      backendInstalled:
+        (backend && backend.ok) ||
+        fs.existsSync(
+          path.join(
+            installDir,
+            "resources",
+            "native",
+            ".venv",
+            "Scripts",
+            "python.exe",
+          ),
+        ),
       source: release.htmlUrl,
     };
     fs.writeFileSync(
@@ -860,8 +867,9 @@ async function installApp(options) {
     return { success: true, installDir, version: release.version, backend };
   } catch (error) {
     const message = formatFsError(error);
-    send("installer:done", { success: false, error: message });
-    return { success: false, error: message };
+    const failure = { success: false, error: message, code: error.code };
+    send("installer:done", failure);
+    return failure;
   } finally {
     if (tempDir) {
       // Never let a locked temporary file mask a successful installation.
@@ -870,11 +878,9 @@ async function installApp(options) {
   }
 }
 
-
 ipcMain.handle("installer:getDefaults", () => {
   const localAppData =
-    process.env.LOCALAPPDATA ||
-    path.join(os.homedir(), "AppData", "Local");
+    process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
   return {
     defaultInstallDir: path.join(localAppData, "Programs", "Upscayl-Next"),
     installerVersion: app.getVersion(),
@@ -998,4 +1004,3 @@ app.whenReady().then(() => {
 app.on("window-all-closed", () => {
   app.quit();
 });
-

@@ -110,7 +110,7 @@ const VideoTab = ({
   const progress = useAtomValue(progressAtom);
   const videoProgress = useAtomValue(videoProgressAtom);
   const customWidth = useAtomValue(customWidthAtom);
-  const useCustomWidth = useAtomValue(useCustomWidthAtom);
+  const useCustomWidth = useAtomValue(useCustomWidthAtom) && customWidth > 0;
   const ttaMode = useAtomValue(ttaModeAtom);
   const [videoCodec, setVideoCodec] = useAtom(videoCodecAtom);
   const [videoContainer, setVideoContainer] = useAtom(videoContainerAtom);
@@ -158,8 +158,6 @@ const VideoTab = ({
     if (path !== null) {
       logit("🗂 Setting Video Output Path: ", path);
       setOutputPath(path);
-    } else {
-      setOutputPath(null);
     }
   };
 
@@ -288,7 +286,7 @@ const VideoTab = ({
                   {getFilenameFromPath(session.inputVideo)}
                 </p>
                 <p className="text-[11px] text-base-content/70">
-                  {session.completedChunks.length}/{session.totalChunks} chunks ·{" "}
+                  {session.completedChunks.length}/{session.totalChunks} ·{" "}
                   {session.model} · {session.scale}x
                 </p>
                 <div className="flex gap-1.5">

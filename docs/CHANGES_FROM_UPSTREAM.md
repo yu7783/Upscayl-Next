@@ -1,7 +1,7 @@
 # ✨ What's changed from upstream?
 
 Upscayl-Next is based on upstream **Upscayl 2.15.0**. The fork uses its own
-versioning and starts at **1.0.0** (current release: **2.0.2**).
+versioning and starts at **1.0.0** (current release: **2.0.3**).
 
 Compared with the upstream tree, this release contains **more than 200 changed
 files**, including Multi-Model Sequential Comparison, production Video
@@ -25,7 +25,7 @@ AI backend setup and packaged license notices.
 | Video tab & workspace | Dedicated video workflow with FFmpeg status check, metadata preview, encoding controls, drag-and-drop, and before/after video player | `sidebar/video-tab/index.tsx`, `main-content/video-workspace.tsx`, `tabs.tsx` |
 | Custom modern installer | Electron downloader with animated dark UI, step rail, download progress ring with speed/ETA, SHA-256 verification, per-user install, shortcuts, uninstaller and optional AI backend | `installer/`, `package.json` |
 | Legacy NSIS installer | Dark animated NSIS wizard (welcome, credits, options and finish pages) kept for auto-update and fallback | `build/installer.nsh`, `build/anim/`, `scripts/generate-installer-assets.ps1`, `native/setup-launcher.ps1` |
-| Release manifest | Asset list, SHA-256 checksums and v2.0.2 release notes | `RELEASE_FILES.md`, `RELEASE_NOTES_v2.0.2.md` |
+| Release manifest | Asset list, SHA-256 checksums and v2.0.3 release notes | `RELEASE_FILES.md`, `RELEASE_NOTES_v2.0.3.md` |
 
 ## Improved and fixed
 
@@ -60,7 +60,7 @@ AI backend setup and packaged license notices.
 - `appId`: `org.upscayl.Upscayl` → `org.upscaylnext.UpscaylNext`
 - `publisherName`: `Upscayl Team` → `Upscayl-Next Team`
 - Versioning starts at `1.0.0` instead of upstream `2.15.0`.
-- Artifacts are named `Upscayl-Next-Setup-<version>.exe` / `.zip` (currently `2.0.2`).
+- Artifacts are named `Upscayl-Next-Setup-<version>.exe` / `.zip` (currently `2.0.3`).
 - GitHub publish target is `yu7783/Upscayl-Next`.
 - Installer shortcuts, run-after-finish, custom sidebar/header and animated welcome page.
 - macOS config uses PNG icons instead of `.icns`.

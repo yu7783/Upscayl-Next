@@ -150,6 +150,14 @@ const MultiModelCompareView = ({
         ELECTRON_COMMANDS.MULTI_MODEL_TRASH_FILES,
         payload,
       );
+      // A file that is in use stays listed, because it still exists.
+      for (const failure of res.failed) {
+        const kept = results.find((r) => r.outputPath === failure.path);
+        if (kept) toTrashSet.delete(kept.modelId);
+      }
+      if (res.failed.length > 0) {
+        toast({ description: res.failed[0].error });
+      }
       if (onUpdateResults) {
         onUpdateResults((prev) =>
           prev.filter((r) => !toTrashSet.has(r.modelId)),

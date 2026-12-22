@@ -18,7 +18,7 @@ import {
 } from "../../common/types/types";
 import { getMainWindow } from "../main-window";
 import { savedCustomModelsPath } from "../utils/config-variables";
-import { copyMetadata } from "../utils/copy-metadata";
+import { transferMetadata } from "../utils/copy-metadata";
 import {
   getDoubleUpscaleArguments,
   getDoubleUpscaleSecondPassArguments,
@@ -31,6 +31,7 @@ import logit from "../utils/logit";
 import { runUpscayl, runWithTileRetry } from "../utils/run-upscayl";
 import showNotification from "../utils/show-notification";
 import slash from "../utils/slash";
+import { trackPartialOutput } from "../utils/partial-output";
 import { runFaceRestore } from "./face-restore";
 
 const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
@@ -267,6 +268,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
       continue;
     }
 
+    const discardPartialOutput = trackPartialOutput(outFile);
     const modelStart = Date.now();
     try {
       await runModelWithRetry(i, modelId, outFile, i);
@@ -285,9 +287,9 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
         }
       }
 
-      if (payload.copyMetadata && fs.existsSync(outFile)) {
+      if (!job.stopped && fs.existsSync(outFile)) {
         try {
-          await copyMetadata(imagePath, outFile);
+          await transferMetadata(imagePath, outFile, payload.copyMetadata);
         } catch (metaError) {
           logit(`❌ Error copying metadata for ${modelId}: `, metaError);
           mainWindow.webContents.send(
@@ -297,7 +299,10 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
         }
       }
 
-      if (job.stopped) break;
+      if (job.stopped) {
+        await discardPartialOutput();
+        break;
+      }
       emitProgress(i, modelId, totalPasses, 100, i + 1);
 
       const result: MultiModelResult = {
@@ -315,6 +320,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
         `✅ Finished model ${i + 1}/${models.length} (${modelId}) in ${result.durationMs}ms`,
       );
     } catch (err: any) {
+      await discardPartialOutput();
       if (job.stopped) {
         logit(`🛑 Stopped during model ${modelId}`);
         break;

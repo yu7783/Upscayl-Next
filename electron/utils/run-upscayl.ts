@@ -3,6 +3,7 @@ import {
   isVulkanMemoryError,
   VULKAN_MEMORY_ERROR_MESSAGE,
 } from "../../common/vulkan-memory";
+import { isUpscalerError } from "../../common/upscaler-output";
 import { JobContext, STOPPED_ERROR } from "./job-context";
 import logit from "./logit";
 import { spawnUpscayl } from "./spawn-upscayl";
@@ -18,6 +19,12 @@ const lastLines = (stderrTail: string): string =>
     .filter(Boolean)
     .slice(-2)
     .join(" | ");
+
+/** Explain why the upscaler ended without printing a recognised error. */
+export function describeCrash(code: number | null, stderrTail: string): string {
+  const detail = lastLines(stderrTail);
+  return `The upscaler exited unexpectedly (exit ${code}).${detail ? ` ${detail}` : ""}`;
+}
 
 /**
  * Run upscayl-bin (or the Python worker) once for `job`.
@@ -69,7 +76,7 @@ export function runUpscayl({
 
       if (isVulkanMemoryError(stderrTail)) {
         fail(new Error(VULKAN_OOM_ERROR));
-      } else if (text.includes("Error") || text.includes("failed")) {
+      } else if (isUpscalerError(text)) {
         fail(new Error(lastLines(stderrTail) || text.trim()));
       }
     });

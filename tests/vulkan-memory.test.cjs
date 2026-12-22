@@ -67,3 +67,10 @@ test("the user-facing message mentions memory and a smaller tile size", () => {
   assert.match(VULKAN_MEMORY_ERROR_MESSAGE, /memory/i);
   assert.match(VULKAN_MEMORY_ERROR_MESSAGE, /tile size/i);
 });
+
+test("PyTorch memory errors are retried with smaller tiles too", () => {
+  const { isVulkanMemoryError } = require("../export/common/vulkan-memory.js");
+  assert.ok(
+    isVulkanMemoryError("Error: CUDA out of memory. Tried to allocate 2.00 GiB"),
+  );
+});

@@ -21,14 +21,10 @@ export function InputTileSize() {
       <div className="mt-2 flex items-center gap-2">
         <input
           type="number"
-          value={tileSize}
+          value={tileSize ?? ""}
           onChange={(e) => {
-            if (e.currentTarget.value === "") {
-              setTileSize(null);
-              localStorage.removeItem("customWidth");
-              return;
-            }
-            setTileSize(parseInt(e.currentTarget.value));
+            const value = parseInt(e.currentTarget.value, 10);
+            setTileSize(Number.isNaN(value) ? null : Math.max(0, value));
           }}
           placeholder="0 = Auto"
           className="input input-primary [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"

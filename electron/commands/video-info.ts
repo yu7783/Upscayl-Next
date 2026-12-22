@@ -7,7 +7,7 @@ import {
   HardwareVideoEncoder,
   VideoMediaInfo,
 } from "../../common/types/types";
-import { parseFrameRate } from "../../common/video-upscayl-helpers";
+import { findVideoStream, parseFrameRate } from "../../common/video-upscayl-helpers";
 import { getPlatform } from "../utils/get-device-specs";
 import { execPath } from "../utils/get-resource-paths";
 
@@ -249,7 +249,7 @@ export function probeVideoMediaInfo(rawVideoPath: string): VideoMediaInfo | null
   try {
     const parsed = JSON.parse(result.stdout);
     const streams: any[] = Array.isArray(parsed.streams) ? parsed.streams : [];
-    const videoStream = streams.find((s) => s.codec_type === "video");
+    const videoStream = findVideoStream(streams);
     const audioStream = streams.find((s) => s.codec_type === "audio");
 
     if (!videoStream) return null;

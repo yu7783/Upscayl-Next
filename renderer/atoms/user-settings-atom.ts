@@ -22,6 +22,14 @@ export const selectedModelIdAtom = atomWithStorage<ModelId | string>(
   "upscayl-standard-4x",
 );
 export const doubleUpscaylAtom = atomWithStorage("doubleUpscayl", false);
+// Earlier versions stored the GPU ID without quotes. It was then read back as a
+// number ("0") or not at all ("0,1"), so the setting was lost after a restart.
+if (typeof window !== "undefined") {
+  const storedGpuId = window.localStorage.getItem("gpuId");
+  if (storedGpuId && /^[\d,\s-]+$/.test(storedGpuId)) {
+    window.localStorage.setItem("gpuId", JSON.stringify(storedGpuId));
+  }
+}
 export const gpuIdAtom = atomWithStorage("gpuId", "");
 export const saveImageAsAtom = atomWithStorage<ImageFormat>(
   "saveImageAs",
@@ -169,7 +177,7 @@ export const viewTypeAtom = atomWithStorage<"slider" | "lens">(
 
 export const lensSizeAtom = atomWithStorage<number>("lensSize", 100);
 
-export const customWidthAtom = atomWithStorage<number>("customWidth", 0);
+export const customWidthAtom = atomWithStorage<number | null>("customWidth", 0);
 
 export const useCustomWidthAtom = atomWithStorage<boolean>(
   "useCustomWidth",

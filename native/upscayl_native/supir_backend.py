@@ -173,7 +173,11 @@ def run_supir(
         )
 
     print(f"Loading SUPIR ({sign}) from {model_path}", file=sys.stderr, flush=True)
-    model = create_SUPIR_model(patched_options, SUPIR_sign=sign)
+    try:
+        model = create_SUPIR_model(patched_options, SUPIR_sign=sign)
+    finally:
+        if patched_options != options_path:
+            os.unlink(patched_options)
     model.ae_dtype = _convert_dtype(
         os.environ.get("UPSCAYL_SUPIR_AE_DTYPE", "bf16")
     )

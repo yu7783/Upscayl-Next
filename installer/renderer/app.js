@@ -271,6 +271,11 @@ async function loadRelease() {
   }
 }
 
+function failureText(result) {
+  if (result.code === "APP_RUNNING") return tr("errAppRunning");
+  return result.error || tr("errInstallFailed");
+}
+
 async function startInstall() {
   if (state.installing) return;
   if (!state.release) {
@@ -305,7 +310,7 @@ async function startInstall() {
       state.doneHandled = true;
       state.installing = false;
       updateInstallEnabled();
-      showError(result.error || tr("errInstallFailed"));
+      showError(failureText(result));
       go("options");
     }
   } catch (error) {
@@ -449,7 +454,7 @@ function onDone(result) {
   updateInstallEnabled();
 
   if (!result || !result.success) {
-    showError((result && result.error) || tr("errInstallRetry"));
+    showError(result ? failureText(result) : tr("errInstallRetry"));
     setStatus(tr("statusInstallFailed"));
     go("options");
     return;

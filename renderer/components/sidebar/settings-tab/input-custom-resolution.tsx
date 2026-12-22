@@ -28,25 +28,16 @@ export function InputCustomResolution() {
           type="checkbox"
           className="toggle"
           checked={useCustomWidth}
-          onClick={(e) => {
-            if (!e.currentTarget.checked) {
-              localStorage.removeItem("customWidth");
-            }
-            setUseCustomWidth(!useCustomWidth);
-          }}
+          onChange={() => setUseCustomWidth(!useCustomWidth)}
         />
         <input
           type="number"
-          value={customWidth}
+          value={customWidth ?? ""}
           disabled={!useCustomWidth}
           onChange={(e) => {
-            if (e.currentTarget.value === "") {
-              setUseCustomWidth(false);
-              setCustomWidth(null);
-              localStorage.removeItem("customWidth");
-              return;
-            }
-            setCustomWidth(parseInt(e.currentTarget.value));
+            // An empty field keeps the switch on, so a new value can be typed.
+            const value = parseInt(e.currentTarget.value, 10);
+            setCustomWidth(Number.isNaN(value) ? null : Math.max(0, value));
           }}
           step="1"
           min="1"

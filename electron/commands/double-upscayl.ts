@@ -21,12 +21,16 @@ import getFilenameFromPath from "../../common/get-file-name";
 import decodePath from "../../common/decode-path";
 import getDirectoryFromPath from "../../common/get-directory-from-path";
 import { MODELS } from "../../common/models-list";
-import { copyMetadata } from "../utils/copy-metadata";
+import { transferMetadata } from "../utils/copy-metadata";
 import {
   getFallbackTileSize,
   isVulkanMemoryError,
   VULKAN_MEMORY_ERROR_MESSAGE,
 } from "../../common/vulkan-memory";
+import { trackPartialOutput } from "../utils/partial-output";
+import { describeCrash } from "../utils/run-upscayl";
+import { buildMultiModelOutputPath } from "../../common/multi-model-helpers";
+import { isUpscalerError } from "../../common/upscaler-output";
 import { runFaceRestore } from "./face-restore";
 
 const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
@@ -94,20 +98,22 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
 
   const isDefaultModel = model in MODELS;
 
-  // COPY IMAGE TO TMP FOLDER
-
-  const outFile =
-    outputDir +
-    slash +
-    fileName +
-    "_upscayl_" +
-    (useCustomWidth ? `${customWidth}px_` : `${scale}x_`) +
-    model +
-    "." +
-    saveImageAs;
+  // Named differently from a single pass, which would otherwise reuse this file.
+  const outFile = buildMultiModelOutputPath({
+    outputDir,
+    separator: slash,
+    fileName,
+    model,
+    scale,
+    useCustomWidth,
+    customWidth,
+    saveImageAs,
+    doubleUpscale: true,
+  });
 
   // UPSCALE
   const job = startJob("interactive");
+  const discardPartialOutput = trackPartialOutput(outFile);
   let memoryRetries = 0;
   const MAX_MEMORY_RETRIES = 6;
 
@@ -117,10 +123,14 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
    * second pass is never upscaled again from a corrupt intermediate file.
    */
   const startFlow = (currentTileSize: number) => {
-    if (job.stopped || !mainWindow) return;
+    if (job.stopped) {
+      discardPartialOutput();
+      return;
+    }
     let failed = false;
     let failed2 = false;
     let retrying = false;
+    let stderrTail = "";
 
     const upscayl = spawnUpscayl(
       getDoubleUpscaleArguments({
@@ -202,6 +212,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
       if (!mainWindow || retrying) return;
       // CONVERT DATA TO STRING
       const text = data.toString();
+      stderrTail = (stderrTail + text).slice(-800);
       updateProgressBar(2, text);
       // SEND UPSCAYL PROGRESS TO RENDERER
       mainWindow.webContents.send(
@@ -210,7 +221,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
       );
       // IF PROGRESS HAS ERROR, UPSCAYL FAILED
       if (retryWithSmallerTile(text)) return;
-      if (text.includes("Error") || text.includes("failed")) {
+      if (isUpscalerError(text)) {
         onError2(text);
       } else if (text.includes("Resizing")) {
         mainWindow.webContents.send(ELECTRON_COMMANDS.SCALING_AND_CONVERTING);
@@ -222,7 +233,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
       // A retried flow is handled by the new process, not this one.
       if (retrying) return;
       if (code !== 0) {
-        onError2(`The upscaler exited unexpectedly (exit ${code}).`);
+        onError2(describeCrash(code, stderrTail));
       }
       if (!failed2 && !job.stopped) {
         logit("💯 Done upscaling");
@@ -241,27 +252,30 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
             );
           }
         }
-        if (payload.copyMetadata && !job.stopped) {
-          logit("🏷️ Copying metadata...");
+        if (!job.stopped) {
           try {
-            await copyMetadata(imagePath, outFile);
-            logit("✅ Metadata copied to: ", outFile);
+            await transferMetadata(imagePath, outFile, payload.copyMetadata);
           } catch (error) {
             logit("❌ Error copying metadata: ", error);
             mainWindow.webContents.send(
               ELECTRON_COMMANDS.METADATA_ERROR,
-              error,
+              String(error),
             );
           }
         }
         finishJob(job);
-        if (job.stopped) return;
+        if (job.stopped) {
+          await discardPartialOutput();
+          return;
+        }
         mainWindow.webContents.send(
           ELECTRON_COMMANDS.DOUBLE_UPSCAYL_DONE,
           outFile,
         );
         showNotification("Upscayled", "Image upscayled successfully!");
+        return;
       }
+      await discardPartialOutput();
     };
 
     // FIRST PASS FUNCTIONS
@@ -293,6 +307,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
       if (!mainWindow || retrying) return;
       // CONVERT DATA TO STRING
       const text = data.toString();
+      stderrTail = (stderrTail + text).slice(-800);
       updateProgressBar(1, text);
       // SEND UPSCAYL PROGRESS TO RENDERER
       mainWindow.webContents.send(
@@ -301,7 +316,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
       );
       // IF PROGRESS HAS ERROR, UPSCAYL FAILED
       if (retryWithSmallerTile(text)) return;
-      if (text.includes("Error") || text.includes("failed")) {
+      if (isUpscalerError(text)) {
         onError(text);
       } else if (text.includes("Resizing")) {
         mainWindow.webContents.send(ELECTRON_COMMANDS.SCALING_AND_CONVERTING);
@@ -313,12 +328,14 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
       if (retrying) return;
       // A crash can end the process without printing any error text.
       if (code !== 0) {
-        onError(`The upscaler exited unexpectedly (exit ${code}).`);
+        onError(describeCrash(code, stderrTail));
       } else if (!failed && !fs.existsSync(outFile)) {
         onError("The upscaler finished without creating an output file.");
       }
       // IF NOT FAILED
-      if (!failed && !job.stopped) {
+      if (failed || job.stopped) {
+        discardPartialOutput();
+      } else {
         mainWindow.setProgressBar(0.5);
         mainWindow.webContents.send(ELECTRON_COMMANDS.UPSCAYL_PASS_INFO, {
           pass: 2,

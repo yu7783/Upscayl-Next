@@ -47,8 +47,6 @@ export function CustomModelsFolderSelect({
                 ELECTRON_COMMANDS.GET_MODELS_LIST,
                 customModelPath,
               );
-            } else {
-              setCustomModelsPath("");
             }
           }}
         >

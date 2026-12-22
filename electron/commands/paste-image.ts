@@ -16,7 +16,7 @@ interface IClipboardFileParameters {
 }
 
 const isImageFormatValid = (format: string): format is ImageFormat => {
-  return (imageFormats as readonly string[]).includes(format);
+  return [...imageFormats, "jfif"].includes(format);
 };
 
 const createTempFileFromClipboard = async (

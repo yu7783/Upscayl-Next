@@ -96,6 +96,10 @@ export function stopJobs(kind: JobKind): void {
   }
 }
 
+export function hasActiveJobs(): boolean {
+  return activeJobs.size > 0;
+}
+
 /** Used when the app quits, so no GPU or FFmpeg process is left behind. */
 export function stopAllJobs(): void {
   stopJobs("interactive");

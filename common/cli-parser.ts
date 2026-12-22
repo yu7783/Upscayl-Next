@@ -6,6 +6,8 @@ import {
   VideoQualityPreset,
 } from "./types/types";
 
+import { parseTimeInput } from "./video-upscayl-helpers";
+
 export type CliCommandName =
   | "image"
   | "batch"
@@ -137,6 +139,13 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
     return [next, idx + 1];
   };
 
+  const readNumber = (flag: string, val: string): number | null => {
+    const n = Number(val);
+    if (val.trim() !== "" && Number.isFinite(n) && n >= 0) return n;
+    result.errors.push(`Invalid value "${val}" for ${flag}. Use a number of 0 or more.`);
+    return null;
+  };
+
   for (let i = startIdx; i < args.length; i += 1) {
     const raw = args[i];
     if (raw === "-h" || raw === "--help") {
@@ -196,7 +205,9 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
       case "-s":
       case "--scale": {
         const [val, nextI] = readValue(i, inlineVal);
-        if (val) result.scale = val;
+        const n = Number(val);
+        if (Number.isInteger(n) && n >= 1 && n <= 16) result.scale = val;
+        else result.errors.push(`Invalid scale "${val}". Use a whole number from 1 to 16.`);
         i = nextI;
         break;
       }
@@ -212,16 +223,16 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
       case "-c":
       case "--compression": {
         const [val, nextI] = readValue(i, inlineVal);
-        const n = Number(val);
-        if (Number.isFinite(n)) result.compression = Math.max(0, Math.min(100, Math.round(n)));
+        const n = readNumber(flag, val);
+        if (n !== null) result.compression = Math.max(0, Math.min(100, Math.round(n)));
         i = nextI;
         break;
       }
       case "-t":
       case "--tile": {
         const [val, nextI] = readValue(i, inlineVal);
-        const n = Number(val);
-        if (Number.isFinite(n) && n >= 0) result.tileSize = Math.round(n);
+        const n = readNumber(flag, val);
+        if (n !== null) result.tileSize = Math.round(n);
         i = nextI;
         break;
       }
@@ -241,8 +252,9 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
       }
       case "--width": {
         const [val, nextI] = readValue(i, inlineVal);
-        const n = Number(val);
-        if (Number.isFinite(n) && n > 0) result.customWidth = Math.round(n);
+        const n = readNumber(flag, val);
+        if (n === 0) result.errors.push("--width must be greater than 0.");
+        else if (n !== null) result.customWidth = Math.round(n);
         i = nextI;
         break;
       }
@@ -260,8 +272,8 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
         break;
       case "--face-strength": {
         const [val, nextI] = readValue(i, inlineVal);
-        const n = Number(val);
-        if (Number.isFinite(n)) result.faceStrength = Math.max(0, Math.min(100, Math.round(n)));
+        const n = readNumber(flag, val);
+        if (n !== null) result.faceStrength = Math.max(0, Math.min(100, Math.round(n)));
         i = nextI;
         break;
       }
@@ -285,6 +297,7 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
         const [val, nextI] = readValue(i, inlineVal);
         const lower = val.toLowerCase() as VideoQualityPreset;
         if (VALID_QUALITIES.has(lower)) result.quality = lower;
+        else result.errors.push(`Invalid quality "${val}". Use high, balanced, or compact.`);
         i = nextI;
         break;
       }
@@ -295,19 +308,22 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
         const [val, nextI] = readValue(i, inlineVal);
         if (val === "4") result.fpsMult = 4;
         else if (val === "2") result.fpsMult = 2;
-        else result.fpsMult = 1;
+        else if (val === "1") result.fpsMult = 1;
+        else result.errors.push(`Invalid frame rate multiplier "${val}". Use 1, 2, or 4.`);
         i = nextI;
         break;
       }
       case "--start": {
         const [val, nextI] = readValue(i, inlineVal);
-        if (val) result.start = val;
+        if (parseTimeInput(val) !== null) result.start = val;
+        else result.errors.push(`Invalid start time "${val}". Use seconds or mm:ss.`);
         i = nextI;
         break;
       }
       case "--end": {
         const [val, nextI] = readValue(i, inlineVal);
-        if (val) result.end = val;
+        if (parseTimeInput(val) !== null) result.end = val;
+        else result.errors.push(`Invalid end time "${val}". Use seconds or mm:ss.`);
         i = nextI;
         break;
       }
@@ -325,8 +341,8 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
       }
       case "--alpha": {
         const [val, nextI] = readValue(i, inlineVal);
-        const n = Number(val);
-        if (Number.isFinite(n)) result.alpha = Math.max(0, Math.min(100, Math.round(n)));
+        const n = readNumber(flag, val);
+        if (n !== null) result.alpha = Math.max(0, Math.min(100, Math.round(n)));
         i = nextI;
         break;
       }
@@ -346,7 +362,7 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
   return result;
 }
 
-export function formatCliHelp(version = "2.0.2"): string {
+export function formatCliHelp(version = "2.0.3"): string {
   return `Upscayl-Next CLI v${version} (Sirius)
 
 Usage:
@@ -366,7 +382,7 @@ Common Options:
   -m, --model <id>          Model ID (default: upscayl-standard-4x)
   --models <m1,m2,...>      Comma-separated models for 'compare'
   --models-dir <dir>        Custom models directory
-  -s, --scale <1|2|3|4>     Output scale factor (default: 4)
+  -s, --scale <1-16>        Output scale factor (default: 4)
   --width <px>              Custom output width in pixels
   -f, --format <ext>        png | jpg | webp (default: png)
   -c, --compression <0-100> Compression level (default: 0)

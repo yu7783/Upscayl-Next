@@ -31,6 +31,10 @@ const VULKAN_MEMORY_ERROR_PATTERNS = [
   "out of device memory",
   "failed to allocate device memory",
   "failed to allocate memory",
+  // PyTorch and ONNX Runtime:
+  //   "torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB"
+  "cuda out of memory",
+  "outofmemoryerror",
 ];
 
 /** Smallest tile size ncnn accepts for realesrgan-ncnn-vulkan (0 means auto). */

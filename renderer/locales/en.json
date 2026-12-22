@@ -69,7 +69,7 @@
     },
     "IMAGE_SCALE": {
       "TITLE": "Image Scale",
-      "DESCRIPTION": "Anything above 4X (except 16X Double Upscayl-Next) only resizes the image and does not use AI upscaling.",
+      "DESCRIPTION": "Anything above 4X (except 16X Double Upscale) only resizes the image and does not use AI upscaling.",
       "WARNING": "Anything above 5X may cause performance issues on some devices!",
       "ADDITIONAL_WARNING": "This may cause performance issues on some devices!"
     },
@@ -134,8 +134,8 @@
   "APP": {
     "TITLE": "Upscayl-Next",
     "BATCH_MODE": {
-      "TITLE": "Batch Upscayl-Next",
-      "DESCRIPTION": "This will let you Upscayl-Next all files in a folder at once"
+      "TITLE": "Batch Upscale",
+      "DESCRIPTION": "Upscale all images in a folder at once"
     },
     "FILE_SELECTION": {
       "TITLE": "Step 1",
@@ -197,9 +197,9 @@
       }
     },
     "DOUBLE_UPSCAYL-NEXT": {
-      "TITLE": "Double Upscayl-Next",
-      "BATCH_TITLE": "Double Upscayl-Next (2 passes)",
-      "BATCH_DESCRIPTION": "Runs every image in the folder through Upscayl-Next twice (2 passes). This significantly increases processing time.",
+      "TITLE": "Double Upscale",
+      "BATCH_TITLE": "Double Upscale (2 passes)",
+      "BATCH_DESCRIPTION": "Upscales every image in the folder twice (2 passes). This significantly increases processing time.",
       "DESCRIPTION": "Enable this option to run upscayl twice on an image. Note that this may cause a significant increase in processing time and possibly performance issues for scales greater than 4X."
     },
     "OUTPUT_PATH_SELECTION": {
@@ -212,23 +212,23 @@
     },
     "SCALE_SELECTION": {
       "TITLE": "Step 4",
-      "FROM_TITLE": "Upscayl-Next from ",
+      "FROM_TITLE": "Upscale from ",
       "TO_TITLE": " to ",
       "NO_OUTPUT_FOLDER_ALERT": "Please select an output folder first",
-      "START_BUTTON_TITLE": "Upscayl-Next 🚀",
-      "IN_PROGRESS_BUTTON_TITLE": "Upscayling ⏳"
+      "START_BUTTON_TITLE": "Upscale 🚀",
+      "IN_PROGRESS_BUTTON_TITLE": "Upscaling ⏳"
     },
     "MORE_OPTIONS_DRAWER": {
       "RESET_BUTTON_TITLE": "Reset Image",
       "LENS_VIEW_TITLE": "Lens View",
       "SLIDER_VIEW_TITLE": "Slider View",
       "ZOOM_AMOUNT_TITLE": "Zoom Amount",
-      "TOTAL_UPSCAYLS": "Total Upscayls",
-      "TOTAL_BATCH_UPSCAYLS": "Total Batch Upscayls",
-      "TOTAL_IMAGE_UPSCAYLS": "Total Image Upscayls",
-      "TOTAL_DOUBLE_UPSCAYLS": "Total Double Upscayls",
-      "AVERAGE_UPSCAYL_TIME": "Average Upscayl-Next Time",
-      "LAST_UPSCAYL_DURATION": "Last Upscayl-Next Duration",
+      "TOTAL_UPSCAYLS": "Total Upscales",
+      "TOTAL_BATCH_UPSCAYLS": "Total Batch Upscales",
+      "TOTAL_IMAGE_UPSCAYLS": "Total Image Upscales",
+      "TOTAL_DOUBLE_UPSCAYLS": "Total Double Upscales",
+      "AVERAGE_UPSCAYL_TIME": "Average Upscale Time",
+      "LAST_UPSCAYL_DURATION": "Last Upscale Duration",
       "LAST_USED_AT": "Last Used At"
     },
     "PROGRESS_BAR": {
@@ -238,8 +238,8 @@
       "REMAINING_TITLE": "Remaining: {time}",
       "ESTIMATING_TITLE": "Estimating...",
       "REMAINING_FILES_TITLE": "{count} files left",
-      "BATCH_UPSCAYL_IN_PROGRESS_TITLE": "Batch Upscayl-Next In Progress:",
-      "IN_PROGRESS_TITLE": "Doing the Upscayl-Next magic...",
+      "BATCH_UPSCAYL_IN_PROGRESS_TITLE": "Batch upscale in progress:",
+      "IN_PROGRESS_TITLE": "Working on it...",
       "STOP_BUTTON_TITLE": "STOP"
     },
     "RESET_BUTTON_TITLE": "Reset",
@@ -254,16 +254,16 @@
       "PROCESSING_TITLE": "Processing the image...",
       "SCALING_CONVERTING_TITLE": "Scaling and converting image...",
       "WAIT_TITLE": "Hold on...",
-      "SUCCESS_TITLE": "Upscayl-Next Successful!",
+      "SUCCESS_TITLE": "Upscale successful!",
       "BATCH": {
         "SELECTED_FOLDER_TITLE": "Selected folder:",
         "DONE_TITLE": "All done!",
-        "OPEN_UPSCAYLED_FOLDER_TITLE": "Open Upscayled Folder"
+        "OPEN_UPSCAYLED_FOLDER_TITLE": "Open Upscaled Folder"
       }
     },
     "SLIDER": {
       "ORIGINAL_TITLE": "Original",
-      "UPSCAYLED_TITLE": "Upscayled"
+      "UPSCAYLED_TITLE": "Upscaled"
     },
     "DIALOG_BOX": {
       "CLOSE": "Close"
@@ -427,7 +427,8 @@
     "BATCH_VIDEOS_COUNT": "{count} video(s) queued",
     "BATCH_VIDEO_START": "Upscale {count} Videos",
     "BATCH_VIDEO_DONE_TITLE": "Batch Video Upscaling Complete",
-    "BATCH_VIDEO_SUMMARY": "Completed {succeeded} of {total} video(s)"
+    "BATCH_VIDEO_SUMMARY": "Completed {succeeded} of {total} video(s)",
+    "TRIM_INVALID": "The start or end time is not valid. Use seconds or mm:ss."
   },
   "MULTI_MODEL": {
     "TOGGLE_TITLE": "Compare Multiple Models",

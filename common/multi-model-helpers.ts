@@ -47,7 +47,7 @@ export function buildMultiModelOutputPath({
   doubleUpscale?: boolean;
 }): string {
   const scaleSegment = useCustomWidth
-    ? `${customWidth}px_`
+    ? `${customWidth}px_${doubleUpscale ? "x2_" : ""}`
     : doubleUpscale
       ? `${scale}x2_`
       : `${scale}x_`;

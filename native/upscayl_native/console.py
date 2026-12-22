@@ -1,7 +1,7 @@
 """Console helpers.
 
 All worker output goes to stderr because the Electron commands read stderr for
-progress and errors. Numeric lines are interpreted as a 0-100 percentage by the
+progress and errors. Lines like "12.50%" are interpreted as the progress by the
 single-image and double-upscale pipelines. Lines containing "Successful" are
 counted by the batch and video pipelines.
 """
@@ -17,7 +17,7 @@ def info(message: str) -> None:
 
 def progress(value: float) -> None:
     clamped = max(0.0, min(100.0, float(value)))
-    print(f"{clamped:.2f}", file=sys.stderr, flush=True)
+    print(f"{clamped:.2f}%", file=sys.stderr, flush=True)
 
 
 def successful(index: int, total: int) -> None:

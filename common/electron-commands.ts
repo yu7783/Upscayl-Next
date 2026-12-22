@@ -70,6 +70,7 @@ const ELECTRON_COMMANDS = {
   QUEUE_CANCEL: "Job Queue Cancel Running Job",
   QUEUE_REORDER: "Job Queue Reorder Job",
   QUEUE_UPDATE: "Job Queue State Update",
+  SET_TURN_OFF_NOTIFICATIONS: "Set Turn Off Notifications",
 } as const;
 
 export { ELECTRON_COMMANDS };

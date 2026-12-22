@@ -1,6 +1,4 @@
-import crypto from "crypto";
 import fs from "fs";
-import https from "https";
 import path from "path";
 import { app } from "electron";
 import { ELECTRON_COMMANDS } from "../../common/electron-commands";
@@ -18,15 +16,19 @@ import {
   savedCustomModelsPath,
   setSavedCustomModelsPath,
 } from "../utils/config-variables";
+import { downloadFileWithRedirects } from "../utils/download-file";
 import getModels from "../utils/get-models";
 import logit from "../utils/logit";
 
-const MAX_REDIRECTS = 5;
-
 export function resolveManagedModelsDir(): string {
   if (savedCustomModelsPath && savedCustomModelsPath.trim().length > 0) {
-    fs.mkdirSync(savedCustomModelsPath, { recursive: true });
-    return savedCustomModelsPath;
+    try {
+      fs.mkdirSync(savedCustomModelsPath, { recursive: true });
+      return savedCustomModelsPath;
+    } catch (error) {
+      // For example a USB drive that is no longer connected.
+      logit("⚠️ The custom models folder is unavailable: ", error);
+    }
   }
   const fallbackDir = path.join(app.getPath("userData"), "custom-models");
   fs.mkdirSync(fallbackDir, { recursive: true });
@@ -52,7 +54,7 @@ async function refreshRendererCustomModels(modelsDir: string): Promise<void> {
   const mainWindow = getMainWindow();
   if (!mainWindow || mainWindow.isDestroyed()) return;
   try {
-    const models = await getModels(modelsDir);
+    const models = await getModels(modelsDir, { silent: true });
     mainWindow.webContents.send(
       ELECTRON_COMMANDS.CUSTOM_MODEL_FILES_LIST,
       models,
@@ -60,109 +62,6 @@ async function refreshRendererCustomModels(modelsDir: string): Promise<void> {
   } catch (err) {
     logit("⚠️ Failed to refresh custom models list: ", err);
   }
-}
-
-function downloadFileWithRedirects(
-  url: string,
-  destPath: string,
-  sha256: string,
-  onProgress: (downloaded: number, total: number) => void,
-  redirectsLeft = MAX_REDIRECTS,
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (!url.startsWith("https://")) {
-      reject(new Error(`Refusing to download over an insecure link: ${url}`));
-      return;
-    }
-    const req = https.get(
-      url,
-      {
-        headers: {
-          "User-Agent": "Upscayl-Next-ModelManager/1.0",
-        },
-      },
-      (res) => {
-        const status = res.statusCode ?? 0;
-        if (
-          status >= 300 &&
-          status < 400 &&
-          res.headers.location &&
-          redirectsLeft > 0
-        ) {
-          res.resume();
-          const nextUrl = new URL(res.headers.location, url).toString();
-          downloadFileWithRedirects(
-            nextUrl,
-            destPath,
-            sha256,
-            onProgress,
-            redirectsLeft - 1,
-          )
-            .then(resolve)
-            .catch(reject);
-          return;
-        }
-
-        if (status !== 200) {
-          res.resume();
-          reject(new Error(`HTTP ${status} while downloading ${url}`));
-          return;
-        }
-
-        const total = parseInt(res.headers["content-length"] || "0", 10) || 0;
-        let downloaded = 0;
-        const hash = crypto.createHash("sha256");
-        const tmpPath = `${destPath}.download.tmp`;
-        const fileStream = fs.createWriteStream(tmpPath);
-        const cleanupTmp = () => {
-          try {
-            if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
-          } catch {}
-        };
-
-        res.on("data", (chunk: Buffer) => {
-          downloaded += chunk.length;
-          hash.update(chunk);
-          onProgress(downloaded, total);
-        });
-
-        res.on("error", (err) => {
-          fileStream.destroy();
-          cleanupTmp();
-          reject(err);
-        });
-
-        res.pipe(fileStream);
-
-        fileStream.on("finish", () => {
-          fileStream.close(() => {
-            try {
-              if (hash.digest("hex") !== sha256) {
-                throw new Error(
-                  `The downloaded file is damaged or was modified: ${path.basename(destPath)}. Please try again.`,
-                );
-              }
-              fs.renameSync(tmpPath, destPath);
-              resolve();
-            } catch (err) {
-              cleanupTmp();
-              reject(err);
-            }
-          });
-        });
-
-        fileStream.on("error", (err) => {
-          cleanupTmp();
-          reject(err);
-        });
-      },
-    );
-
-    req.on("error", reject);
-    req.setTimeout(60000, () => {
-      req.destroy(new Error(`Timed out downloading ${url}`));
-    });
-  });
 }
 
 let activeInstallId: string | null = null;

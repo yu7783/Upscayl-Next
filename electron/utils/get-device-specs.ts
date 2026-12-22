@@ -58,7 +58,7 @@ export const getDeviceSpecs = async () => {
     arch: getArch(),
     model: os.cpus()[0].model.trim(),
     cpuCount: os.cpus().length,
-    ...(gpuInfo && { gpu: gpuInfo.gpuDevice[0] }),
+    ...(gpuInfo?.gpuDevice?.[0] && { gpu: gpuInfo.gpuDevice[0] }),
   };
 
   return deviceSpecs;

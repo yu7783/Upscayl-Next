@@ -185,11 +185,10 @@ test("queued folders run twice for double upscale and clean up", async () => {
   assert.ok(!fs.existsSync(path.join(output, ".upscayl-tmp")));
 });
 
-test("folder upscale copies metadata across formats, only to new files", async (t) => {
+test("folder upscale copies metadata across formats, only to new files", async () => {
   const input = makeDir("meta-in");
   const output = makeDir("meta-out");
   const { exiftool } = await import("exiftool-vendored");
-  t.after(() => exiftool.end());
   const source = path.join(input, "photo.jpg");
   await makeImage(source);
   await exiftool.write(
@@ -232,4 +231,60 @@ test("writing to a finished encoder rejects instead of waiting forever", async (
   const pending = writeBufferToStream(blocked.stdin, Buffer.alloc(5e6));
   blocked.kill();
   await assert.rejects(pending);
+});
+
+test("a stopped or failed run leaves no half finished image behind", async () => {
+  const dir = makeDir("partial");
+  const imagePath = await makeImage(path.join(dir, "a.png"));
+  for (const [run, name] of [
+    [imageUpscayl, "a_upscayl_4x_partial.png"],
+    [doubleUpscayl, "a_upscayl_4x2_partial.png"],
+  ]) {
+    const output = path.join(dir, name);
+    await run(null, payload({ imagePath, outputPath: dir, model: "partial" }));
+    await waitFor(() => fs.existsSync(output));
+    await stop();
+    await waitFor(() => !fs.existsSync(output));
+  }
+  const job = await runQueued(
+    "image",
+    payload({ imagePath, outputPath: dir, model: "partial-crash" }),
+  );
+  assert.equal(job.status, "error");
+  assert.ok(!fs.existsSync(path.join(dir, "a_upscayl_4x_partial-crash.png")));
+});
+
+test("a double upscale is never mistaken for a single one", async () => {
+  const dir = makeDir("double-name");
+  const imagePath = await makeImage(path.join(dir, "a.png"));
+  const job = payload({ imagePath, outputPath: dir, model: "named" });
+  const twice = await runQueued("double", job);
+  const once = await runQueued("image", { ...job, overwrite: false });
+  assert.equal(twice.status, "done", twice.error);
+  assert.notEqual(once.outputPath, twice.outputPath);
+  const calls = upscaylCalls().filter((args) => args.includes("named"));
+  assert.equal(calls.length, 3);
+});
+
+test("rotated photos stay upright without copying other metadata", async () => {
+  const dir = makeDir("rotated");
+  const imagePath = path.join(dir, "phone.jpg");
+  await sharp({
+    create: { width: 40, height: 20, channels: 3, background: "red" },
+  })
+    .withMetadata({ orientation: 6 })
+    .toFile(imagePath);
+  for (const saveImageAs of ["png", "jpg", "webp"]) {
+    const job = await runQueued(
+      "image",
+      payload({ imagePath, outputPath: dir, model: "turn", saveImageAs }),
+    );
+    assert.equal(job.status, "done", job.error);
+    const { orientation } = await sharp(job.outputPath).metadata();
+    assert.equal(orientation, 6, saveImageAs);
+  }
+});
+
+test("no metadata process is left running", async () => {
+  await load("electron/utils/copy-metadata.js").closeMetadataTool();
 });

@@ -15,7 +15,7 @@ const getModelsList = async (event, payload) => {
     setSavedCustomModelsPath(payload);
 
     logit("📁 Custom Models Folder Path: ", savedCustomModelsPath);
-    const models = await getModels(payload);
+    const models = await getModels(payload, { silent: true });
 
     mainWindow.webContents.send(
       ELECTRON_COMMANDS.CUSTOM_MODEL_FILES_LIST,

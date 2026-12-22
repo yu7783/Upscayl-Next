@@ -58,8 +58,9 @@ const roiUpscayl = async (_event: unknown, payload: RoiUpscaylPayload) => {
   let cropInputPath = "";
 
   try {
-    const meta = await sharp(imagePath).metadata();
-    clamped = clampRoiRect(payload.roi, meta.width ?? 0, meta.height ?? 0);
+    // The region was drawn on the photo as displayed, so turn it upright first.
+    const { autoOrient } = await sharp(imagePath).metadata();
+    clamped = clampRoiRect(payload.roi, autoOrient.width, autoOrient.height);
     if (!clamped) {
       finishJob(job);
       sendError(
@@ -73,6 +74,7 @@ const roiUpscayl = async (_event: unknown, payload: RoiUpscaylPayload) => {
     cropInputPath = path.join(tempDir, "roi_crop.png");
 
     await sharp(imagePath)
+      .autoOrient()
       .extract({
         left: clamped.x,
         top: clamped.y,

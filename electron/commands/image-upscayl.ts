@@ -19,12 +19,15 @@ import decodePath from "../../common/decode-path";
 import getDirectoryFromPath from "../../common/get-directory-from-path";
 import { MODELS } from "../../common/models-list";
 import { getPlatform } from "../utils/get-device-specs";
-import { copyMetadata } from "../utils/copy-metadata";
+import { transferMetadata } from "../utils/copy-metadata";
 import {
   getFallbackTileSize,
   isVulkanMemoryError,
   VULKAN_MEMORY_ERROR_MESSAGE,
 } from "../../common/vulkan-memory";
+import { trackPartialOutput } from "../utils/partial-output";
+import { isUpscalerError } from "../../common/upscaler-output";
+import { describeCrash } from "../utils/run-upscayl";
 import { runFaceRestore } from "./face-restore";
 
 const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
@@ -133,6 +136,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
       }),
     );
     const job = startJob("interactive");
+    const discardPartialOutput = trackPartialOutput(outFile);
     let failed = false;
     let memoryRetries = 0;
     const MAX_MEMORY_RETRIES = 6;
@@ -143,9 +147,13 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
      * upscale can still complete instead of failing outright.
      */
     const startAttempt = (currentTileSize: number) => {
-      if (job.stopped || !mainWindow) return;
+      if (job.stopped) {
+        discardPartialOutput();
+        return;
+      }
       let attemptFailed = false;
       let retrying = false;
+      let stderrTail = "";
 
       const upscayl = spawnUpscayl(
         getSingleImageArguments({
@@ -203,6 +211,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
         // Ignore any remaining output from an attempt that is being retried.
         if (retrying) return;
         const text = data.toString();
+        stderrTail = (stderrTail + text).slice(-800);
         logit(text);
         const progress = parseFloat(text);
         if (!Number.isNaN(progress)) {
@@ -213,7 +222,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
           text,
         );
         if (retryWithSmallerTile(text)) return;
-        if (text.includes("Error") || text.includes("failed")) {
+        if (isUpscalerError(text)) {
           onError(text);
         } else if (text.includes("Resizing")) {
           mainWindow?.webContents.send(
@@ -243,7 +252,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
         if (!attemptFailed && !job.stopped) {
           // A crash can end the process without printing any error text.
           if (code !== 0) {
-            onError(`The upscaler exited unexpectedly (exit ${code}).`);
+            onError(describeCrash(code, stderrTail));
           } else if (!fs.existsSync(outFile)) {
             onError("The upscaler finished without creating an output file.");
           }
@@ -266,27 +275,34 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
               );
             }
           }
-          if (payload.copyMetadata && !job.stopped) {
-            logit("🏷️ Copying metadata...");
+          if (!job.stopped) {
             try {
-              await copyMetadata(imagePath, outFile);
-              logit("✅ Metadata copied to: ", outFile);
+              await transferMetadata(
+                imagePath,
+                outFile,
+                payload.copyMetadata,
+              );
             } catch (error) {
               logit("❌ Error copying metadata: ", error);
               mainWindow?.webContents.send(
                 ELECTRON_COMMANDS.METADATA_ERROR,
-                error,
+                String(error),
               );
             }
           }
           finishJob(job);
-          if (job.stopped) return;
+          if (job.stopped) {
+            await discardPartialOutput();
+            return;
+          }
           mainWindow?.webContents.send(
             ELECTRON_COMMANDS.UPSCAYL_DONE,
             outFile,
           );
           showNotification("Upscayl", "Image upscayled successfully!");
+          return;
         }
+        await discardPartialOutput();
       };
 
       upscayl.process.stderr.on("data", onData);

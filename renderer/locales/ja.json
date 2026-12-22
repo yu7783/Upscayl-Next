@@ -69,7 +69,7 @@
     },
     "IMAGE_SCALE": {
       "TITLE": "画像スケール",
-      "DESCRIPTION": "4X以上のスケール（16X Double Upscayl-Nextを除く）は、画像をリサイズするだけで、AIアップスケーリングは行われません。",
+      "DESCRIPTION": "4Xを超えるスケール（16Xのダブルアップスケールを除く）は画像をリサイズするだけで、AIアップスケーリングは行われません。",
       "WARNING": "5X以上は一部のデバイスでパフォーマンスに問題を引き起こす可能性があります！",
       "ADDITIONAL_WARNING": "これにより、一部のデバイスでパフォーマンスに問題が発生する可能性があります！"
     },
@@ -134,8 +134,8 @@
   "APP": {
     "TITLE": "Upscayl-Next",
     "BATCH_MODE": {
-      "TITLE": "バッチUpscayl-Next",
-      "DESCRIPTION": "これにより、フォルダ内のすべてのファイルを一度にUpscayl-Nextできます"
+      "TITLE": "フォルダ一括処理",
+      "DESCRIPTION": "フォルダ内のすべての画像をまとめて高画質化します"
     },
     "FILE_SELECTION": {
       "TITLE": "ステップ 1",
@@ -197,10 +197,10 @@
       }
     },
     "DOUBLE_UPSCAYL-NEXT": {
-      "TITLE": "Double Upscayl-Next",
+      "TITLE": "ダブルアップスケール",
       "BATCH_TITLE": "ダブルアップスケール（2パス）",
       "BATCH_DESCRIPTION": "フォルダ内のすべての画像を2回（2パス）アップスケールします。処理時間が大幅に増加します。",
-      "DESCRIPTION": "このオプションを有効にすると、画像に対して2回Upscayl-Nextを実行します。4X以上のスケールでは、処理時間が大幅に増加し、パフォーマンスに問題が発生する可能性があることに注意してください。"
+      "DESCRIPTION": "有効にすると、画像を続けて2回アップスケールします。4X以上のスケールでは処理時間が大幅に増え、パフォーマンスに問題が出ることがあります。"
     },
     "OUTPUT_PATH_SELECTION": {
       "TITLE": "ステップ 3",
@@ -212,11 +212,11 @@
     },
     "SCALE_SELECTION": {
       "TITLE": "ステップ 4",
-      "FROM_TITLE": "Upscayl-Next元 ",
-      "TO_TITLE": " から ",
+      "FROM_TITLE": "サイズ: ",
+      "TO_TITLE": " → ",
       "NO_OUTPUT_FOLDER_ALERT": "まず出力フォルダを選択してください",
-      "START_BUTTON_TITLE": "Upscayl-Next 🚀",
-      "IN_PROGRESS_BUTTON_TITLE": "Upscayl-Next中 ⏳"
+      "START_BUTTON_TITLE": "アップスケール開始 🚀",
+      "IN_PROGRESS_BUTTON_TITLE": "アップスケール中 ⏳"
     },
     "MORE_OPTIONS_DRAWER": {
       "RESET_BUTTON_TITLE": "画像をリセット",
@@ -238,14 +238,14 @@
       "REMAINING_TITLE": "残り時間: {time}",
       "ESTIMATING_TITLE": "計算中...",
       "REMAINING_FILES_TITLE": "残り {count} ファイル",
-      "BATCH_UPSCAYL_IN_PROGRESS_TITLE": "バッチUpscayl-Next進行中：",
-      "IN_PROGRESS_TITLE": "Upscayl-Nextの魔法をかけています...",
+      "BATCH_UPSCAYL_IN_PROGRESS_TITLE": "フォルダを一括処理中：",
+      "IN_PROGRESS_TITLE": "処理しています...",
       "STOP_BUTTON_TITLE": "停止"
     },
     "RESET_BUTTON_TITLE": "リセット",
     "RIGHT_PANE_INFO": {
-      "SELECT_FOLDER": "Upscayl-Nextするフォルダを選択",
-      "SELECT_IMAGE": "Upscayl-Nextする画像を選択",
+      "SELECT_FOLDER": "アップスケールするフォルダを選択",
+      "SELECT_IMAGE": "アップスケールする画像を選択",
       "SELECT_FOLDER_DESCRIPTION": "フォルダにはPNG、JPG、JPEG、WEBPの画像以外のものが含まれていないことを確認してください。",
       "SELECT_IMAGES_DESCRIPTION": "PNG、JPG、JPEG、またはWEBP画像を選択するか、ドラッグアンドドロップしてください。",
       "PASTE_IMAGE_DESCRIPTION": "Ctrl+V または ⌘+V を押してクリップボードから画像を貼り付けます"
@@ -254,16 +254,16 @@
       "PROCESSING_TITLE": "画像を処理中...",
       "SCALING_CONVERTING_TITLE": "画像をスケールおよび変換中...",
       "WAIT_TITLE": "少々お待ちください...",
-      "SUCCESS_TITLE": "Upscayl-Nextが成功しました！",
+      "SUCCESS_TITLE": "アップスケールが完了しました！",
       "BATCH": {
         "SELECTED_FOLDER_TITLE": "選択されたフォルダ：",
         "DONE_TITLE": "すべて完了しました！",
-        "OPEN_UPSCAYLED_FOLDER_TITLE": "Upscayl-Nextされたフォルダを開く"
+        "OPEN_UPSCAYLED_FOLDER_TITLE": "出力フォルダを開く"
       }
     },
     "SLIDER": {
       "ORIGINAL_TITLE": "オリジナル",
-      "UPSCAYLED_TITLE": "Upscayl-Next後"
+      "UPSCAYLED_TITLE": "アップスケール後"
     },
     "DIALOG_BOX": {
       "CLOSE": "閉じる"
@@ -427,7 +427,8 @@
     "BATCH_VIDEOS_COUNT": "{count}本の動画を選択中",
     "BATCH_VIDEO_START": "{count}本の動画を連続処理",
     "BATCH_VIDEO_DONE_TITLE": "動画バッチ処理が完了しました",
-    "BATCH_VIDEO_SUMMARY": "{total}本中 {succeeded}本のアップスケールが完了"
+    "BATCH_VIDEO_SUMMARY": "{total}本中 {succeeded}本のアップスケールが完了",
+    "TRIM_INVALID": "開始または終了の時刻が正しくありません。秒 または mm:ss で入力してください。"
   },
   "MULTI_MODEL": {
     "TOGGLE_TITLE": "複数モデル比較",

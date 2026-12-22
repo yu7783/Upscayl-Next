@@ -69,9 +69,22 @@ if ($Cuda -eq "") {
   } catch {}
 }
 
+# Running out of space half way leaves a broken environment behind.
+$requiredGb = if ($Cuda -ne "") { 8 } else { 3 }
+if (-not (Test-Path (Join-Path $venv "Lib\site-packages\torch"))) {
+  $drive = Get-PSDrive -Name $root.Substring(0, 1) -ErrorAction SilentlyContinue
+  if ($drive -and $drive.Free -lt $requiredGb * 1GB) {
+    throw "Not enough free disk space on drive $($drive.Name): the AI backend needs about $requiredGb GB."
+  }
+}
+
 if ($Cuda -ne "") {
   Write-Host "Installing CUDA PyTorch from https://download.pytorch.org/whl/$Cuda"
-  & $python -m pip install torch torchvision --index-url "https://download.pytorch.org/whl/$Cuda"
+  # pip keeps an installed CPU build because its version number already matches.
+  $reinstall = @()
+  $installed = & $python -c "from importlib.metadata import distributions as d; print([x.version for x in d() if (x.metadata['Name'] or '').lower() == 'torch'][:1])"
+  if ("$installed" -match "\d" -and "$installed" -notmatch "\+cu") { $reinstall = @("--force-reinstall") }
+  & $python -m pip install torch torchvision @reinstall --index-url "https://download.pytorch.org/whl/$Cuda"
   Assert-LastExitCode "PyTorch could not be installed. Check the internet connection and free disk space; the CUDA build needs about 8 GB including temporary files."
 } else {
   Write-Host "Installing CPU PyTorch (pass -Cuda cu124 for NVIDIA GPUs)"

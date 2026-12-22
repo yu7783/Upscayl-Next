@@ -18,7 +18,7 @@ import { ELECTRON_COMMANDS } from "../../common/electron-commands";
 import { BatchUpscaylPayload } from "../../common/types/types";
 import showNotification from "../utils/show-notification";
 import { MODELS } from "../../common/models-list";
-import { copyMetadata } from "../utils/copy-metadata";
+import { transferMetadata } from "../utils/copy-metadata";
 import { BatchOutput, isBatchImage } from "../../common/batch-output-helpers";
 import decodePath from "../../common/decode-path";
 import getThreadCount from "../../common/thread-count";
@@ -28,6 +28,8 @@ import {
   isVulkanMemoryError,
   VULKAN_MEMORY_ERROR_MESSAGE,
 } from "../../common/vulkan-memory";
+import { describeCrash } from "../utils/run-upscayl";
+import { isUpscalerError } from "../../common/upscaler-output";
 import { runFaceRestore } from "./face-restore";
 
 const countImages = (dir: string): number => {
@@ -131,12 +133,19 @@ const batchUpscayl = async (event, payload: BatchUpscaylPayload) => {
   // CREATE THE OUTPUT DIRECTORY.
   // mkdirSync with recursive:true is already a no-op when the folder exists,
   // so the extra existsSync stat call is redundant.
-  fs.mkdirSync(outputFolderPath, { recursive: true });
-  const outputsBefore = snapshotFolder(outputFolderPath);
-
-  let intermediateDir = doubleUpscale
-    ? createIntermediateDir(outputBasePath)
-    : "";
+  let outputsBefore: Map<string, number>;
+  let intermediateDir = "";
+  try {
+    fs.mkdirSync(outputFolderPath, { recursive: true });
+    outputsBefore = snapshotFolder(outputFolderPath);
+    if (doubleUpscale) intermediateDir = createIntermediateDir(outputBasePath);
+  } catch (error: any) {
+    mainWindow.webContents.send(
+      ELECTRON_COMMANDS.UPSCAYL_ERROR,
+      `Could not write to the output folder: ${error?.message ?? error}`,
+    );
+    return;
+  }
 
   const isDefaultModel = model in MODELS;
 
@@ -180,8 +189,6 @@ const batchUpscayl = async (event, payload: BatchUpscaylPayload) => {
   };
 
   const copyBatchMetadata = async (files: BatchOutput[]) => {
-    if (!payload.copyMetadata || !mainWindow) return;
-    logit("🏷️ Copying metadata...");
     try {
       // Copy in small chunks so a folder with thousands of images still
       // finishes quickly without opening thousands of handles at once.
@@ -194,13 +201,16 @@ const batchUpscayl = async (event, payload: BatchUpscaylPayload) => {
             const outFile = outputFolderPath + slash + output;
             const originalFile = originalInputDir + slash + input;
             try {
-              await copyMetadata(originalFile, outFile);
-              logit("✅ Metadata copied to: ", outFile);
+              await transferMetadata(
+                originalFile,
+                outFile,
+                payload.copyMetadata,
+              );
             } catch (error) {
               logit("❌ Error copying metadata: ", error);
               mainWindow.webContents.send(
                 ELECTRON_COMMANDS.METADATA_ERROR,
-                error,
+                String(error),
               );
             }
           }),
@@ -250,6 +260,7 @@ const batchUpscayl = async (event, payload: BatchUpscaylPayload) => {
     let completed = 0;
     let passFailed = false;
     let retrying = false;
+    let stderrTail = "";
 
     const retryWithSmallerTile = (text: string): boolean => {
       if (!isVulkanMemoryError(text)) return false;
@@ -306,6 +317,7 @@ const batchUpscayl = async (event, payload: BatchUpscaylPayload) => {
     const onData = (data: any) => {
       if (!mainWindow || retrying) return;
       const text = data.toString();
+      stderrTail = (stderrTail + text).slice(-800);
       mainWindow.webContents.send(
         ELECTRON_COMMANDS.FOLDER_UPSCAYL_PROGRESS,
         text,
@@ -316,7 +328,7 @@ const batchUpscayl = async (event, payload: BatchUpscaylPayload) => {
         sendProgress(completed);
       }
       if (retryWithSmallerTile(text)) return;
-      if (text.includes("Error") || text.includes("failed")) {
+      if (isUpscalerError(text)) {
         logit("❌ ", text);
         encounteredError = true;
         onError(text);
@@ -330,7 +342,7 @@ const batchUpscayl = async (event, payload: BatchUpscaylPayload) => {
       // A retried pass is handled by the new process, not this one.
       if (retrying) return;
       // A crash can end the process without printing any error text.
-      if (code !== 0) onError(`The upscaler exited unexpectedly (exit ${code}).`);
+      if (code !== 0) onError(describeCrash(code, stderrTail));
       if (passFailed || failed || job.stopped) {
         cleanupIntermediate();
         finishJob(job);

@@ -19,6 +19,12 @@ const copy = async (from, to) => {
 };
 
 const run = async () => {
+  if (model.startsWith("partial")) {
+    fs.writeFileSync(output, "half an image");
+    if (model === "partial-crash") process.exit(3);
+    setTimeout(() => {}, 60000);
+    return;
+  }
   if (model === "crash") process.exit(3);
   if (fs.statSync(input).isDirectory()) {
     let previous = null;

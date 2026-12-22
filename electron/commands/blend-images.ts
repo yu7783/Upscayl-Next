@@ -11,7 +11,7 @@ import {
   BlendImagesPayload,
   BlendImagesResult,
 } from "../../common/types/types";
-import { copyMetadata } from "../utils/copy-metadata";
+import { transferMetadata } from "../utils/copy-metadata";
 import logit from "../utils/logit";
 import slash from "../utils/slash";
 
@@ -98,12 +98,15 @@ export async function blendImagesFile(
 
   await pipeline.toFile(outputPath);
 
-  if (payload.copyMetadata && payload.sourceMetadataPath) {
-    try {
-      await copyMetadata(decodePath(payload.sourceMetadataPath), outputPath);
-    } catch (err) {
-      logit("⚠️ Could not copy metadata to blended image: ", err);
-    }
+  const copyAll = Boolean(payload.copyMetadata && payload.sourceMetadataPath);
+  try {
+    await transferMetadata(
+      copyAll ? decodePath(payload.sourceMetadataPath!) : pathB,
+      outputPath,
+      copyAll,
+    );
+  } catch (err) {
+    logit("⚠️ Could not copy metadata to blended image: ", err);
   }
 
   logit(

@@ -94,7 +94,7 @@ export const translationAtom = atom((get) => {
 
     // Replace placeholders with parameters, e.g., {name} => John
     return Object.keys(params).reduce(
-      (str, paramKey) => str.replace(`{${paramKey}}`, params[paramKey]),
+      (str, paramKey) => str.replace(`{${paramKey}}`, () => params[paramKey]),
       template,
     );
   };

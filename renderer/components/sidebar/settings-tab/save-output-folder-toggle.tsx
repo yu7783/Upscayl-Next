@@ -26,17 +26,9 @@ export function SaveOutputFolderToggle() {
         type="checkbox"
         className="toggle"
         checked={rememberOutputFolder}
-        onClick={() => {
-          setRememberOutputFolder((oldValue) => {
-            if (oldValue === true) {
-              setOutputPath("");
-            }
-            return !oldValue;
-          });
-          localStorage.setItem(
-            "rememberOutputFolder",
-            JSON.stringify(!rememberOutputFolder),
-          );
+        onChange={() => {
+          if (rememberOutputFolder) setOutputPath("");
+          setRememberOutputFolder(!rememberOutputFolder);
         }}
       />
     </div>

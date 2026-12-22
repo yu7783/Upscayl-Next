@@ -57,7 +57,9 @@ type MainContentProps = {
   selectImageHandler: () => void;
   upscaledImagePath: string;
   multiModelResults: MultiModelResult[];
-  setMultiModelResults: React.Dispatch<React.SetStateAction<MultiModelResult[]>>;
+  setMultiModelResults: React.Dispatch<
+    React.SetStateAction<MultiModelResult[]>
+  >;
   multiModelStopped: boolean;
   roiPreview: RoiUpscaylDonePayload | null;
   onExitRoiPreview: () => void;
@@ -196,6 +198,8 @@ const MainContent = ({
 
   const handleDrop = (e) => {
     e.preventDefault();
+    // Replacing the input would hide the job that is still running.
+    if (progress.length > 0) return;
     if (
       e.dataTransfer.items.length === 0 ||
       e.dataTransfer.files.length === 0
@@ -209,12 +213,15 @@ const MainContent = ({
     }
 
     const type = e.dataTransfer.items[0].type ?? "";
-    const filePath = e.dataTransfer.files[0].path;
+    const filePath = window.electron.getPathForFile(e.dataTransfer.files[0]);
     const extension = e.dataTransfer.files[0].name.split(".").at(-1) ?? "";
     logit("⤵️ Dropped file: ", JSON.stringify({ type, filePath, extension }));
 
     const droppedVideoPaths = Array.from(e.dataTransfer.files)
-      .map((f: any) => ({ path: f.path as string, type: f.type as string }))
+      .map((f: File) => ({
+        path: window.electron.getPathForFile(f),
+        type: f.type,
+      }))
       .filter((f) => f.type?.includes("video") || isVideoPath(f.path))
       .map((f) => f.path);
 
@@ -276,10 +283,11 @@ const MainContent = ({
   };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
-    if (isVideoTab) return;
+    if (isVideoTab || progress.length > 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest?.("input, textarea, [contenteditable]")) return;
     e.preventDefault();
     if (outputPath) {
-      resetImagePaths();
       if (e.clipboardData.files.length) {
         const fileObject = e.clipboardData.files[0];
         const currentDate = new Date(Date.now());
@@ -326,7 +334,9 @@ const MainContent = ({
                   "ERRORS.INVALID_IMAGE_ERROR.CLIPBOARD_DESCRIPTION",
                 ),
               });
+              return;
             }
+            resetImagePaths();
             window.electron.send(ELECTRON_COMMANDS.PASTE_IMAGE, file);
           };
           reader.readAsArrayBuffer(fileObject);
@@ -365,18 +375,20 @@ const MainContent = ({
       });
     };
     window.addEventListener("paste", handlePasteEvent);
-    window.electron.on(
+    const offSuccess = window.electron.on(
       ELECTRON_COMMANDS.PASTE_IMAGE_SAVE_SUCCESS,
       handlePasteImageSaveSuccess,
     );
-    window.electron.on(
+    const offError = window.electron.on(
       ELECTRON_COMMANDS.PASTE_IMAGE_SAVE_ERROR,
       handlePasteImageSaveError,
     );
     return () => {
       window.removeEventListener("paste", handlePasteEvent);
+      if (typeof offSuccess === "function") offSuccess();
+      if (typeof offError === "function") offError();
     };
-  }, [t, outputPath, isVideoTab]);
+  }, [t, outputPath, isVideoTab, progress]);
 
   const showProgressOverlay =
     progress.length > 0 &&
@@ -394,11 +406,13 @@ const MainContent = ({
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
       onDoubleClick={
-        isVideoTab
-          ? selectVideoHandler
-          : batchMode
-            ? selectFolderHandler
-            : selectImageHandler
+        progress.length > 0
+          ? undefined
+          : isVideoTab
+            ? selectVideoHandler
+            : batchMode
+              ? selectFolderHandler
+              : selectImageHandler
       }
     >
       <MacTitlebarDragRegion />

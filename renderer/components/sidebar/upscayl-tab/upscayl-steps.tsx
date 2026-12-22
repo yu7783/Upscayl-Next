@@ -66,7 +66,7 @@ function UpscaylSteps({
   const selectedCompareModels = useAtomValue(selectedCompareModelsAtom);
   const rememberOutputFolder = useAtomValue(rememberOutputFolderAtom);
   const customWidth = useAtomValue(customWidthAtom);
-  const useCustomWidth = useAtomValue(useCustomWidthAtom);
+  const useCustomWidth = useAtomValue(useCustomWidthAtom) && customWidth > 0;
   const [faceRestore, setFaceRestore] = useAtom(faceRestoreAtom);
   const [faceRestoreStrength, setFaceRestoreStrength] = useAtom(
     faceRestoreStrengthAtom,
@@ -99,8 +99,6 @@ function UpscaylSteps({
     if (path !== null) {
       logit("🗂 Setting Output Path: ", path);
       setOutputPath(path);
-    } else {
-      setOutputPath(null);
     }
   };
 
@@ -142,7 +140,14 @@ function UpscaylSteps({
     }
 
     return newDimensions;
-  }, [dimensions.width, dimensions.height, doubleUpscayl, scale]);
+  }, [
+    dimensions.width,
+    dimensions.height,
+    doubleUpscayl,
+    scale,
+    useCustomWidth,
+    customWidth,
+  ]);
 
   const handleStartClick = () => {
     if (progress.length > 0) {
@@ -385,7 +390,7 @@ function UpscaylSteps({
             </div>
           )}
         </div>
-        {!batchMode && !FEATURE_FLAGS.APP_STORE_BUILD && (
+        {!FEATURE_FLAGS.APP_STORE_BUILD && (
           <p className="mb-2 text-sm">
             {!batchMode
               ? t("APP.OUTPUT_PATH_SELECTION.DEFAULT_IMG_PATH")

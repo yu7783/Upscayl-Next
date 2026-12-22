@@ -18,21 +18,18 @@ const CopyMetadataToggle = ({ saveImageAs, setExportType }: CopyMetadataTogglePr
       setShowSuggestModal(true);
     } else {
       setCopyMetadata(!copyMetadata);
-      localStorage.setItem("copyMetadata", (!copyMetadata).toString());
     }
   }, [copyMetadata, saveImageAs, setExportType, setCopyMetadata]);
 
   const handleChangeToJpg = useCallback(() => {
     setShowSuggestModal(false);
     setCopyMetadata(true);
-    localStorage.setItem("copyMetadata", true.toString());
     setExportType("jpg");
   }, [setCopyMetadata, setExportType]);
 
   const handleKeepFormat = useCallback(() => {
     setShowSuggestModal(false);
     setCopyMetadata(true);
-    localStorage.setItem("copyMetadata", true.toString());
   }, [setCopyMetadata]);
 
   return (

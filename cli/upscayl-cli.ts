@@ -15,12 +15,19 @@ import {
   MODEL_CATALOG,
 } from "../common/model-catalog";
 import { mapBatchOutputs } from "../common/batch-output-helpers";
+import { resolveModelRuntime } from "../common/model-runtime";
 import { MODELS } from "../common/models-list";
 import { buildMultiModelOutputPath } from "../common/multi-model-helpers";
+import {
+  closeMetadataTool,
+  transferMetadata,
+} from "../electron/utils/copy-metadata";
 import {
   buildVideoEncodeArgs,
   buildVideoExtractArgs,
   buildVideoOutputFilename,
+  findVideoStream,
+  isEmptyTrimRange,
   parseFrameRate,
   parseTimeInput,
   resolveVideoTrimRange,
@@ -31,9 +38,9 @@ const readPackageVersion = (): string => {
   try {
     const pkgPath = path.resolve(__dirname, "..", "..", "package.json");
     const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
-    return pkg.version || "2.0.2";
+    return pkg.version || "2.0.3";
   } catch {
-    return "2.0.2";
+    return "2.0.3";
   }
 };
 
@@ -78,9 +85,16 @@ const resolveUpscaylBinary = (): string | null => {
   return null;
 };
 
-const runCommand = (bin: string, args: string[]): Promise<void> =>
+const runCommand = (
+  bin: string,
+  args: string[],
+  env?: NodeJS.ProcessEnv,
+): Promise<void> =>
   new Promise((resolve, reject) => {
-    const child = spawn(bin, args, { stdio: ["ignore", "inherit", "inherit"] });
+    const child = spawn(bin, args, {
+      stdio: ["ignore", "inherit", "inherit"],
+      env: env ?? process.env,
+    });
     child.on("error", reject);
     child.on("close", (code) => {
       if (code === 0) resolve();
@@ -114,6 +128,46 @@ const resolveNativeDir = (): string => {
   return packaged && fs.existsSync(packaged)
     ? packaged
     : path.join(resolveRepoRoot(), "native");
+};
+
+/**
+ * Run one upscale with the engine the model needs: upscayl-bin for NCNN models
+ * and the Python worker, which takes the same arguments, for everything else.
+ */
+const runUpscaler = async (
+  bin: string,
+  modelsDir: string,
+  model: string,
+  args: string[],
+): Promise<void> => {
+  const base = path.join(modelsDir, model.replace(/\.(param|bin)$/i, ""));
+  const runtime = resolveModelRuntime(model, {
+    hasNcnnFiles:
+      fs.existsSync(`${base}.param`) && fs.existsSync(`${base}.bin`),
+  });
+  if (runtime === "ncnn") {
+    await runCommand(bin, args);
+    return;
+  }
+  const nativeDir = resolveNativeDir();
+  const python = resolvePython();
+  if (!python) {
+    throw new Error(
+      `The model "${model}" needs the AI backend (see native/README.md), but Python was not found.`,
+    );
+  }
+  await runCommand(
+    python,
+    [path.join(nativeDir, "upscayl_native", "__main__.py"), ...args],
+    { ...process.env, PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8" },
+  );
+};
+
+/** upscayl-bin can report an error and still exit with code 0. */
+const assertCreated = (file: string) => {
+  if (!fs.existsSync(file)) {
+    throw new Error(`No output file was created: ${file}`);
+  }
 };
 
 /** Returns a restore function, or null when GFPGAN is not installed. */
@@ -214,6 +268,14 @@ const buildBinArgs = ({
 };
 
 export async function runCli(argv: string[]): Promise<number> {
+  try {
+    return await runCommandLine(argv);
+  } finally {
+    await closeMetadataTool();
+  }
+}
+
+async function runCommandLine(argv: string[]): Promise<number> {
   const parsed = parseCliArgs(argv);
   const version = readPackageVersion();
 
@@ -344,6 +406,12 @@ export async function runCli(argv: string[]): Promise<number> {
     return 1;
   }
 
+  const finishImage = async (original: string, outFile: string) => {
+    assertCreated(outFile);
+    await restoreFaces?.(outFile);
+    await transferMetadata(original, outFile, false);
+  };
+
   /** Upscale a file or a folder once, or twice with --double. */
   const upscale = async (
     inputPath: string,
@@ -352,8 +420,10 @@ export async function runCli(argv: string[]): Promise<number> {
     intermediatePath: string,
   ) => {
     const runPass = (from: string, to: string) =>
-      runCommand(
+      runUpscaler(
         bin,
+        resolveModelsDir(model),
+        model,
         buildBinArgs({
           inputPath: from,
           outputPath: to,
@@ -386,13 +456,20 @@ export async function runCli(argv: string[]): Promise<number> {
     const outDir = path.resolve(parsed.output);
     fs.mkdirSync(outDir, { recursive: true });
     const baseName = path.parse(inFile).name;
-    const outFile = path.join(
-      outDir,
-      `${baseName}_upscayl_${parsed.customWidth ? `${parsed.customWidth}px_` : `${parsed.scale}x_`}${parsed.model}.${parsed.format}`,
-    );
+    const outFile = buildMultiModelOutputPath({
+      outputDir: outDir,
+      separator: path.sep,
+      fileName: baseName,
+      model: parsed.model,
+      scale: parsed.scale,
+      useCustomWidth: Boolean(parsed.customWidth),
+      customWidth: parsed.customWidth ? String(parsed.customWidth) : "",
+      saveImageAs: parsed.format,
+      doubleUpscale: parsed.doubleUpscale,
+    });
     if (skipExisting(outFile)) return 0;
     await upscale(inFile, outFile, parsed.model, outFile);
-    await restoreFaces?.(outFile);
+    await finishImage(inFile, outFile);
     console.log(`Saved: ${outFile}`);
     return 0;
   }
@@ -438,11 +515,8 @@ export async function runCli(argv: string[]): Promise<number> {
     } finally {
       fs.rmSync(workDir, { recursive: true, force: true });
     }
-    if (restoreFaces) {
-      for (const { output } of pending) {
-        const file = path.join(outDir, output);
-        if (fs.existsSync(file)) await restoreFaces(file);
-      }
+    for (const { input, output } of pending) {
+      await finishImage(path.join(inDir, input), path.join(outDir, output));
     }
     console.log(`Batch upscaled into: ${outDir}`);
     return 0;
@@ -474,7 +548,7 @@ export async function runCli(argv: string[]): Promise<number> {
       console.log(`Running model: ${modelId}...`);
       if (skipExisting(outFile)) continue;
       await upscale(inFile, outFile, modelId, outFile);
-      await restoreFaces?.(outFile);
+      await finishImage(inFile, outFile);
       console.log(`  -> ${outFile}`);
     }
     return 0;
@@ -500,7 +574,11 @@ export async function runCli(argv: string[]): Promise<number> {
       return 1;
     }
     const probeJson = JSON.parse(probe.stdout);
-    const vStream = (probeJson.streams || []).find((s: any) => s.codec_type === "video");
+    const vStream = findVideoStream(probeJson.streams || []);
+    if (!vStream) {
+      console.error(`Error: no video found in ${inVideo}`);
+      return 1;
+    }
     const hasAudio = (probeJson.streams || []).some((s: any) => s.codec_type === "audio");
     const duration = Number(probeJson.format?.duration || 0);
     const { rational: fpsRational } = parseFrameRate({
@@ -508,6 +586,18 @@ export async function runCli(argv: string[]): Promise<number> {
       rFrameRate: vStream?.r_frame_rate,
       duration,
     });
+    if (
+      isEmptyTrimRange({
+        startSeconds: parseTimeInput(parsed.start),
+        endSeconds: parseTimeInput(parsed.end),
+        duration,
+      })
+    ) {
+      console.error(
+        "Error: the time range is empty. --start must be before --end and within the video.",
+      );
+      return 2;
+    }
     const trimRange = resolveVideoTrimRange({
       startSeconds: parseTimeInput(parsed.start),
       endSeconds: parseTimeInput(parsed.end),
@@ -547,8 +637,10 @@ export async function runCli(argv: string[]): Promise<number> {
         }),
       );
       console.log("2/3 Upscaling frames...");
-      await runCommand(
+      await runUpscaler(
         bin,
+        resolveModelsDir(parsed.model),
+        parsed.model,
         buildBinArgs({
           inputPath: rawDir,
           outputPath: upDir,

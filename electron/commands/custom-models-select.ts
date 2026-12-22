@@ -36,11 +36,11 @@ const customModelsSelect = async (event, message) => {
     logit("🚫 Select Custom Models Folder Operation Cancelled");
     return null;
   } else {
-    setSavedCustomModelsPath(folderPaths[0]);
+    const folderPath = folderPaths[0];
 
     if (
-      !folderPaths[0].endsWith(slash + "models") &&
-      !folderPaths[0].endsWith(slash + "models" + slash)
+      !folderPath.endsWith(slash + "models") &&
+      !folderPath.endsWith(slash + "models" + slash)
     ) {
       logit("❌ Invalid Custom Models Folder Detected: Not a 'models' folder");
       const options: MessageBoxOptions = {
@@ -54,7 +54,10 @@ const customModelsSelect = async (event, message) => {
       return null;
     }
 
-    const models = await getModels(savedCustomModelsPath);
+    const models = await getModels(folderPath);
+    if (!models) return null;
+    // Only a usable folder replaces the previous one.
+    setSavedCustomModelsPath(folderPath);
     mainWindow.webContents.send(
       ELECTRON_COMMANDS.CUSTOM_MODEL_FILES_LIST,
       models,

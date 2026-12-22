@@ -1,10 +1,10 @@
-# Self-elevating launcher for the optional HAT/DAT/SUPIR backend.
+# Launcher for the optional HAT/DAT/SUPIR backend.
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 Upscayl-Next contributors.
 #
 # This script is installed with the application and is used by the
-# "Set up AI backend" Start Menu shortcut. It asks Windows for elevation and
-# then runs native/setup.ps1 from the same folder. Keeping the launcher next
+# "Set up AI backend" Start Menu shortcut. It asks Windows for elevation when
+# the folder needs it and then runs native/setup.ps1 from the same folder. Keeping the launcher next
 # to setup.ps1 means the shortcut keeps working after updates.
 
 $ErrorActionPreference = "Stop"
@@ -17,15 +17,26 @@ if (-not (Test-Path -LiteralPath $scriptPath)) {
 }
 
 Write-Host "Upscayl-Next optional AI backend setup" -ForegroundColor Cyan
-Write-Host "The next step asks for administrator permission because the"
-Write-Host "Python virtual environment is created inside the application folder."
+
+# The virtual environment is created inside the application folder. Only
+# installations in protected folders such as Program Files need elevation.
+$probe = Join-Path $PSScriptRoot ".write-test"
+$startOptions = @{}
+try {
+    [IO.File]::WriteAllText($probe, "")
+    Remove-Item -LiteralPath $probe -Force
+} catch {
+    $startOptions.Verb = "RunAs"
+    Write-Host "The next step asks for administrator permission because the"
+    Write-Host "Python virtual environment is created inside the application folder."
+}
 Write-Host ""
 
 try {
-    $process = Start-Process -FilePath "powershell.exe" -Verb RunAs -Wait -PassThru -ArgumentList @(
+    $process = Start-Process -FilePath "powershell.exe" @startOptions -Wait -PassThru -ArgumentList @(
         "-NoProfile",
         "-ExecutionPolicy", "Bypass",
-        "-File", $scriptPath
+        "-File", "`"$scriptPath`""
     )
 
     if ($process.ExitCode -ne 0) {
