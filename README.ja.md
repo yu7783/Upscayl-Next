@@ -17,7 +17,7 @@
 
 ### [⬇️ Windows版をダウンロード](https://github.com/yu7783/Upscayl-Next/releases/latest)
 
-[28秒の紹介映像](docs/media/intro.mp4) · [リリースノート](RELEASE_NOTES_v2.0.1.md) · [不具合を報告](https://github.com/yu7783/Upscayl-Next/issues)
+[28秒の紹介映像](docs/media/intro.mp4) · [リリースノート](RELEASE_NOTES_v2.0.2.md) · [不具合を報告](https://github.com/yu7783/Upscayl-Next/issues)
 
 </div>
 
@@ -77,7 +77,7 @@ LinuxとmacOSの方は、本家の[Upscayl](https://github.com/upscayl/upscayl/r
 ### インストーラー（おすすめ）
 
 1. [最新版のページ](https://github.com/yu7783/Upscayl-Next/releases/latest)を開きます。
-2. **`Upscayl-Next-Installer-2.0.1.exe`** をダウンロードして実行します。
+2. **`Upscayl-Next-Installer-2.0.2.exe`** をダウンロードして実行します。
 3. インストール先とショートカットを選びます。最新版が自動でダウンロードされ、SHA-256で検証されます。
 4. スタートメニューかデスクトップから **Upscayl-Next** を起動します。
 
@@ -87,7 +87,7 @@ LinuxとmacOSの方は、本家の[Upscayl](https://github.com/upscayl/upscayl/r
 
 ### ZIP版
 
-1. 同じページから **`Upscayl-Next-Setup-2.0.1.zip`** をダウンロードします。
+1. 同じページから **`Upscayl-Next-Setup-2.0.2.zip`** をダウンロードします。
 2. 好きなフォルダーに展開し、`Upscayl-Next.exe` を実行します。
 
 ### 更新
@@ -104,14 +104,14 @@ LinuxとmacOSの方は、本家の[Upscayl](https://github.com/upscayl/upscayl/r
 
 | ファイル | SHA-256 | 検査結果 |
 | --- | --- | --- |
-| `Upscayl-Next-Installer-2.0.1.exe` | `bfa510642e1e7d9af71e7907529c982fd8f3771005b98b388efdaf412d3460de` | [VirusTotal](https://www.virustotal.com/gui/file/bfa510642e1e7d9af71e7907529c982fd8f3771005b98b388efdaf412d3460de) |
-| `Upscayl-Next-Setup-2.0.1.exe` | `afb494924d3b3112a09f5e611b46f0f1ca4d35dff93faa4d4a22674fc9115948` | [VirusTotal](https://www.virustotal.com/gui/file/afb494924d3b3112a09f5e611b46f0f1ca4d35dff93faa4d4a22674fc9115948) |
-| `Upscayl-Next-Setup-2.0.1.zip` | `431a24da8ece918bb030e8d50c0b73362f191b830837edf0cd38faf19c0ce926` | [VirusTotal](https://www.virustotal.com/gui/file/431a24da8ece918bb030e8d50c0b73362f191b830837edf0cd38faf19c0ce926) |
+| `Upscayl-Next-Installer-2.0.2.exe` | `05a4d220aa95908fefb39fa96e67821018fb702be4162a372804be4f49d21855` | [VirusTotal](https://www.virustotal.com/gui/file/05a4d220aa95908fefb39fa96e67821018fb702be4162a372804be4f49d21855) |
+| `Upscayl-Next-Setup-2.0.2.exe` | `bb73b9ba67367aafd5c3790dbb1471da0801f4114c747f6baeddb6169ed46c79` | [VirusTotal](https://www.virustotal.com/gui/file/bb73b9ba67367aafd5c3790dbb1471da0801f4114c747f6baeddb6169ed46c79) |
+| `Upscayl-Next-Setup-2.0.2.zip` | `ded647690c3f9519d430e1264d9f3edef9720c11ef6d426062dbe09d4003ed64` | [VirusTotal](https://www.virustotal.com/gui/file/ded647690c3f9519d430e1264d9f3edef9720c11ef6d426062dbe09d4003ed64) |
 
 PowerShellでの確認方法:
 
 ```powershell
-Get-FileHash .\Upscayl-Next-Installer-2.0.1.exe -Algorithm SHA256
+Get-FileHash .\Upscayl-Next-Installer-2.0.2.exe -Algorithm SHA256
 ```
 
 ## 使い方
