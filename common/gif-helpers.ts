@@ -105,6 +105,7 @@ export const buildGifEncodeArgs = ({
   outputFile,
   loop,
   finalDelay,
+  scale = 1,
 }: {
   listFile: string;
   paletteFile: string;
@@ -112,6 +113,8 @@ export const buildGifEncodeArgs = ({
   /** As libvips reports it: 0 = forever, 1 = play once. */
   loop: number;
   finalDelay: number;
+  /** How much larger the frames are than the original ones. */
+  scale?: number;
 }): string[] => [
   "-y",
   "-f",
@@ -123,7 +126,12 @@ export const buildGifEncodeArgs = ({
   "-i",
   paletteFile,
   "-lavfi",
-  "[0:v][1:v]paletteuse=dither=sierra2_4a:diff_mode=rectangle:alpha_threshold=128",
+  // GIF pixels are either visible or not, so enlarged outlines look like stairs.
+  // Rounding the mask first smooths them. This much keeps single pixels alive.
+  (scale > 1
+    ? `[0:v]format=gbrap,gblur=sigma=${(scale * 0.45).toFixed(2)}:planes=8,format=rgba[smooth];[smooth]`
+    : "[0:v]") +
+    "[1:v]paletteuse=dither=sierra2_4a:diff_mode=rectangle:alpha_threshold=128",
   "-fps_mode",
   "passthrough",
   "-loop",

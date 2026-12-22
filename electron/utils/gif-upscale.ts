@@ -122,7 +122,12 @@ export async function upscaleGif({
   }
 
   onEncoding?.(frames.length);
-  const { loop = 0 } = await sharp(input, { animated: true }).metadata();
+  const { loop = 0, width = 0 } = await sharp(input, {
+    animated: true,
+  }).metadata();
+  const upscaled = await sharp(
+    path.join(upscaledDir, frames[0].name),
+  ).metadata();
   const listFile = path.join(workDir, "frames.txt");
   const paletteFile = path.join(workDir, "palette.png");
   fs.writeFileSync(listFile, buildGifConcatList(frames, upscaledDir), "utf8");
@@ -135,6 +140,7 @@ export async function upscaleGif({
       outputFile,
       loop,
       finalDelay: frames[frames.length - 1].delay,
+      scale: width > 0 ? (upscaled.width ?? 0) / width : 1,
     }),
   );
   return { frames: selected, skipped: selected - frames.length };
