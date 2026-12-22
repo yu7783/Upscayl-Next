@@ -64,10 +64,13 @@ const isRegistered = async () => {
 };
 
 /** Bring the menu entries in line with the setting, the path and the language. */
-export async function handleSyncExplorerMenu(
-  _event: unknown,
-  { label, enabled }: { label: string; enabled?: boolean },
-): Promise<ExplorerMenuStatus> {
+async function syncExplorerMenu({
+  label,
+  enabled,
+}: {
+  label: string;
+  enabled?: boolean;
+}): Promise<ExplorerMenuStatus> {
   if (!isSupported()) return { supported: false, enabled: false };
   updateUninstaller();
   if (typeof enabled === "boolean") {
@@ -97,4 +100,16 @@ export async function handleSyncExplorerMenu(
     if (typeof enabled === "boolean") throw error;
   }
   return { supported: true, enabled: wanted };
+}
+
+let queue: Promise<unknown> = Promise.resolve();
+
+/** One request at a time: the last one decides what the menu says. */
+export function handleSyncExplorerMenu(
+  _event: unknown,
+  request: { label: string; enabled?: boolean },
+): Promise<ExplorerMenuStatus> {
+  const result = queue.then(() => syncExplorerMenu(request));
+  queue = result.catch(() => {});
+  return result;
 }

@@ -766,11 +766,15 @@ const Home = () => {
   // The menu text in Explorer follows the language of the app.
   const explorerMenuLabel = t("SETTINGS.EXPLORER_MENU.MENU_LABEL");
   useEffect(() => {
-    window.electron
-      .invoke(ELECTRON_COMMANDS.SYNC_EXPLORER_MENU, {
-        label: explorerMenuLabel,
-      })
-      .catch(() => {});
+    // The saved language is loaded after the first render: wait for the final one.
+    const timer = setTimeout(() => {
+      window.electron
+        .invoke(ELECTRON_COMMANDS.SYNC_EXPLORER_MENU, {
+          label: explorerMenuLabel,
+        })
+        .catch(() => {});
+    }, 1000);
+    return () => clearTimeout(timer);
   }, [explorerMenuLabel]);
 
   // LOADING STATE
