@@ -5,15 +5,18 @@ import os from "os";
 import path from "path";
 import { getMainWindow } from "../main-window";
 import {
-  TrackedChildProcess,
-  childProcesses,
   registerTempDir,
-  removeChildProcess,
   savedCustomModelsPath,
-  setStopped,
-  stopped,
   unregisterTempDir,
 } from "../utils/config-variables";
+import {
+  finishJob,
+  JobContext,
+  startJob,
+  STOPPED_ERROR,
+  TrackedChildProcess,
+} from "../utils/job-context";
+import { writeBufferToStream } from "../utils/stream-write";
 import logit from "../utils/logit";
 import { spawnUpscayl } from "../utils/spawn-upscayl";
 import { getBatchArguments } from "../utils/get-arguments";
@@ -61,6 +64,7 @@ import { checkFfmpegStatus, probeVideoMediaInfo } from "./video-info";
 import {
   discardVideoSession,
   getVideoSessionDir,
+  holdVideoSession,
   loadVideoSessionManifest,
   saveVideoSessionManifest,
 } from "./video-sessions";
@@ -111,34 +115,6 @@ const linkOrCopySync = (src: string, dst: string) => {
   }
 };
 
-const writeBufferToStream = (
-  stream: NodeJS.WritableStream,
-  buffer: Buffer,
-): Promise<void> =>
-  new Promise((resolve, reject) => {
-    const onError = (err: Error) => {
-      cleanup();
-      reject(err);
-    };
-    const onDrain = () => {
-      cleanup();
-      resolve();
-    };
-    const cleanup = () => {
-      stream.removeListener("error", onError);
-      stream.removeListener("drain", onDrain);
-    };
-
-    stream.once("error", onError);
-    const canContinue = stream.write(buffer);
-    if (canContinue) {
-      cleanup();
-      resolve();
-    } else {
-      stream.once("drain", onDrain);
-    }
-  });
-
 const hashFrameBatch = async (
   dir: string,
   frameNames: readonly string[],
@@ -162,6 +138,22 @@ export type VideoJobCallbacks = {
   onWarning?: (message: string) => void;
 };
 
+export async function runVideoUpscaylJob(
+  job: JobContext,
+  payload: VideoUpscaylPayload,
+  callbacks: VideoJobCallbacks = {},
+): Promise<VideoDoneInfo | null> {
+  const releases: Array<() => void> = [];
+  const holdSession = async (sessionId: string) => {
+    releases.push(await holdVideoSession(sessionId));
+  };
+  try {
+    return await processVideo(job, payload, callbacks, holdSession);
+  } finally {
+    releases.forEach((release) => release());
+  }
+}
+
 /**
  * Core reusable video upscaling engine supporting:
  * - Optional trim range (start/end seconds) with synced audio slicing
@@ -172,9 +164,11 @@ export type VideoJobCallbacks = {
  * - AI frame interpolation (2x/4x via RIFE Vulkan or FFmpeg optical-flow MCI)
  * - Double-buffered asynchronous chunk upscaling & encoding
  */
-export async function runVideoUpscaylJob(
+async function processVideo(
+  job: JobContext,
   payload: VideoUpscaylPayload,
-  callbacks: VideoJobCallbacks = {},
+  callbacks: VideoJobCallbacks,
+  holdSession: (sessionId: string) => Promise<void>,
 ): Promise<VideoDoneInfo | null> {
   const startedAt = Date.now();
 
@@ -195,6 +189,9 @@ export async function runVideoUpscaylJob(
   // Load existing manifest when resuming a previously interrupted session
   let manifest: VideoSessionManifest | null = null;
   if (payload.resumeSessionId) {
+    // A stopped run of the same session may still be cleaning up its folder.
+    await holdSession(payload.resumeSessionId);
+    if (job.stopped) return null;
     manifest = loadVideoSessionManifest(payload.resumeSessionId);
     if (!manifest) {
       throw new Error(
@@ -352,14 +349,23 @@ export async function runVideoUpscaylJob(
     ? getVideoSessionDir(sessionId)
     : fs.mkdtempSync(path.join(os.tmpdir(), "upscayl-video-"));
 
-  if (!resumable) {
-    registerTempDir(workRoot);
-  }
+  if (!manifest && resumable) await holdSession(sessionId);
+
+  // Until the manifest exists the session cannot be resumed, so its folder is
+  // as disposable as a plain temporary folder.
+  if (!manifest) registerTempDir(workRoot);
+
+  // RIFE interpolates whole folders of frames, which only the segment pipeline
+  // provides. The direct pipe would play the original frames too fast.
+  const useSegments = resumable || useRife;
+  const saveManifest = (current: VideoSessionManifest) => {
+    if (resumable) saveVideoSessionManifest(current);
+  };
 
   const inputFramesDir = path.join(workRoot, "input");
   const segmentsDir = path.join(workRoot, "segments");
   fs.mkdirSync(inputFramesDir, { recursive: true });
-  if (resumable) {
+  if (useSegments) {
     fs.mkdirSync(segmentsDir, { recursive: true });
   }
 
@@ -455,7 +461,7 @@ export async function runVideoUpscaylJob(
         process: child,
         kill: () => child.kill(),
       };
-      childProcesses.push(tracked);
+      job.track(tracked);
 
       let stderrTail = "";
 
@@ -475,14 +481,14 @@ export async function runVideoUpscaylJob(
       });
 
       child.on("error", (err) => {
-        removeChildProcess(tracked);
+        job.untrack(tracked);
         reject(new Error(`Failed to launch FFmpeg: ${err.message}`));
       });
 
       child.on("close", (code) => {
-        removeChildProcess(tracked);
-        if (stopped) {
-          reject(new Error("__STOPPED__"));
+        job.untrack(tracked);
+        if (job.stopped) {
+          reject(new Error(STOPPED_ERROR));
           return;
         }
         if (code !== 0) {
@@ -521,7 +527,7 @@ export async function runVideoUpscaylJob(
     try {
       return await runExtractPass(true);
     } catch (err: any) {
-      if (stopped || err?.message === "__STOPPED__") throw err;
+      if (job.stopped) throw err;
       logit(
         "⚠️ Hardware-accelerated frame decode failed; falling back to software decode: ",
         err?.message ?? err,
@@ -549,8 +555,8 @@ export async function runVideoUpscaylJob(
       }
 
       const attempt = (currentTileSize: number, isRetry: boolean) => {
-        if (stopped) {
-          reject(new Error("__STOPPED__"));
+        if (job.stopped) {
+          reject(new Error(STOPPED_ERROR));
           return;
         }
 
@@ -587,7 +593,7 @@ export async function runVideoUpscaylJob(
         );
 
         const tracked: TrackedChildProcess = upscayl;
-        childProcesses.push(tracked);
+        job.track(tracked);
 
         let uniqueDone = 0;
         let retrying = false;
@@ -606,7 +612,7 @@ export async function runVideoUpscaylJob(
           activeTileSize = fallbackTileSize;
           vramConstrained = true;
           retrying = true;
-          removeChildProcess(tracked);
+          job.untrack(tracked);
           upscayl.kill();
           logit(
             `⚠️ Vulkan memory allocation failed on video chunk ${chunkIndex}/${totalChunks}. Retrying with tile size ${fallbackTileSize}px...`,
@@ -615,8 +621,8 @@ export async function runVideoUpscaylJob(
             `The GPU ran out of memory (vkAllocateMemory failed). Retrying video chunk ${chunkIndex}/${totalChunks} with tile size ${fallbackTileSize}px...`,
           );
           setTimeout(() => {
-            if (stopped) {
-              reject(new Error("__STOPPED__"));
+            if (job.stopped) {
+              reject(new Error(STOPPED_ERROR));
               return;
             }
             attempt(fallbackTileSize, true);
@@ -652,7 +658,7 @@ export async function runVideoUpscaylJob(
 
           if (text.includes("Error") || text.includes("failed")) {
             settled = true;
-            removeChildProcess(tracked);
+            job.untrack(tracked);
             upscayl.kill();
             reject(
               new Error(
@@ -668,16 +674,16 @@ export async function runVideoUpscaylJob(
           if (retrying || settled) return;
           if (retryWithSmallerTile(String(err))) return;
           settled = true;
-          removeChildProcess(tracked);
+          job.untrack(tracked);
           reject(new Error(`Upscaler process error: ${err.message}`));
         });
 
         upscayl.process.on("close", (code) => {
-          removeChildProcess(tracked);
+          job.untrack(tracked);
           if (retrying || settled) return;
-          if (stopped) {
+          if (job.stopped) {
             settled = true;
-            reject(new Error("__STOPPED__"));
+            reject(new Error(STOPPED_ERROR));
             return;
           }
           if (code !== 0) {
@@ -726,20 +732,20 @@ export async function runVideoUpscaylJob(
         process: child,
         kill: () => child.kill(),
       };
-      childProcesses.push(tracked);
+      job.track(tracked);
 
       let stderrTail = "";
       child.stderr.on("data", (d) => {
         stderrTail = (stderrTail + d.toString()).slice(-STDERR_TAIL_LIMIT);
       });
       child.on("error", (err) => {
-        removeChildProcess(tracked);
+        job.untrack(tracked);
         reject(new Error(`RIFE interpolation failed to start: ${err.message}`));
       });
       child.on("close", (code) => {
-        removeChildProcess(tracked);
-        if (stopped) {
-          reject(new Error("__STOPPED__"));
+        job.untrack(tracked);
+        if (job.stopped) {
+          reject(new Error(STOPPED_ERROR));
           return;
         }
         if (code !== 0) {
@@ -768,20 +774,20 @@ export async function runVideoUpscaylJob(
         process: child,
         kill: () => child.kill(),
       };
-      childProcesses.push(tracked);
+      job.track(tracked);
 
       let stderrTail = "";
       child.stderr.on("data", (d) => {
         stderrTail = (stderrTail + d.toString()).slice(-STDERR_TAIL_LIMIT);
       });
       child.on("error", (err) => {
-        removeChildProcess(tracked);
+        job.untrack(tracked);
         reject(new Error(`${errorLabel}: ${err.message}`));
       });
       child.on("close", (code) => {
-        removeChildProcess(tracked);
-        if (stopped) {
-          reject(new Error("__STOPPED__"));
+        job.untrack(tracked);
+        if (job.stopped) {
+          reject(new Error(STOPPED_ERROR));
           return;
         }
         if (code !== 0) {
@@ -797,8 +803,24 @@ export async function runVideoUpscaylJob(
       });
     });
 
-  let activeEncoder: ChildProcessWithoutNullStreams | null = null;
-  let activeEncoderTracked: TrackedChildProcess | null = null;
+  let pendingSegmentPromise: Promise<void> = Promise.resolve();
+
+  /**
+   * Send one frame to an encoder. If the encoder is gone, report why FFmpeg
+   * exited instead of the closed pipe that is only the consequence.
+   */
+  const sendFrame = async (
+    encoder: ChildProcessWithoutNullStreams,
+    encoderClosed: Promise<void>,
+    frame: Buffer,
+  ) => {
+    try {
+      await writeBufferToStream(encoder.stdin, frame);
+    } catch (error) {
+      await encoderClosed;
+      if (!job.stopped) throw error;
+    }
+  };
 
   try {
     // Stage 1: Extract CFR frames (skipped if resuming an existing session)
@@ -813,15 +835,13 @@ export async function runVideoUpscaylJob(
       );
     } else {
       totalFrames = await extractFrames();
-      if (stopped) {
-        if (resumable) discardVideoSession(sessionId);
-        cleanupWorkRoot(true);
-        return null;
+      if (job.stopped) {
+        throw new Error(STOPPED_ERROR);
       }
       chunkSize = computeOptimalChunkSize(totalFrames, intermediateFormat);
       const initialChunks = computeChunkRanges(totalFrames, chunkSize);
 
-      if (resumable) {
+      if (useSegments) {
         manifest = {
           sessionId,
           inputVideo,
@@ -858,7 +878,8 @@ export async function runVideoUpscaylJob(
           createdAt: Date.now(),
           updatedAt: Date.now(),
         };
-        saveVideoSessionManifest(manifest);
+        saveManifest(manifest);
+        if (resumable) unregisterTempDir(workRoot);
       }
     }
 
@@ -871,7 +892,7 @@ export async function runVideoUpscaylJob(
     // Each chunk encodes asynchronously into segments/seg_XXXXX.<container>
     // while chunk N+1 upscales on GPU. Completed chunks are saved to manifest.
     // -------------------------------------------------------------------------
-    if (resumable && manifest) {
+    if (useSegments && manifest) {
       let completedFramesCount = 0;
       for (const r of chunks) {
         if (completedSet.has(r.chunkIndex)) {
@@ -879,7 +900,6 @@ export async function runVideoUpscaylJob(
         }
       }
 
-      let pendingSegmentPromise: Promise<void> = Promise.resolve();
       let segmentError: Error | null = null;
 
       const encodeChunkSegment = async (
@@ -924,15 +944,25 @@ export async function runVideoUpscaylJob(
               );
               idx += 1;
             }
-            pipeSequence = await runRifeOnChunk(
-              materializedDir,
-              rifeOutDir,
-              plan.emitOrder.length,
-            );
-            framesToPipeDir = rifeOutDir;
-            await fs.promises
-              .rm(materializedDir, { recursive: true, force: true })
-              .catch(() => {});
+            if (plan.emitOrder.length === 1) {
+              // RIFE needs two frames. Hold the only frame instead.
+              framesToPipeDir = materializedDir;
+              pipeSequence = new Array(frameInterpolation).fill(
+                frameFileName(1, frameExt),
+              );
+            } else {
+              pipeSequence = await runRifeOnChunk(
+                materializedDir,
+                rifeOutDir,
+                plan.emitOrder.length,
+              );
+              framesToPipeDir = rifeOutDir;
+            }
+            if (framesToPipeDir !== materializedDir) {
+              await fs.promises
+                .rm(materializedDir, { recursive: true, force: true })
+                .catch(() => {});
+            }
           }
 
           const segEncodeArgs = buildVideoEncodeArgs({
@@ -950,19 +980,20 @@ export async function runVideoUpscaylJob(
             intermediateFormat,
             hardwareEncoder: selectedHwEncoder,
             ffmpegInterpolateFps: useFfmpegMci ? targetOutputFpsRational : null,
+            interpolatedFrameCount: plan.emitOrder.length * frameInterpolation,
             segmentOnly: true,
           });
 
           const segEncoder = spawn(ffmpegBin, segEncodeArgs, {
             windowsHide: true,
           });
-          activeEncoder = segEncoder;
+          // Write errors are handled per frame in sendFrame.
+          segEncoder.stdin.on("error", () => {});
           const trackedSeg: TrackedChildProcess = {
             process: segEncoder,
             kill: () => segEncoder.kill(),
           };
-          activeEncoderTracked = trackedSeg;
-          childProcesses.push(trackedSeg);
+          job.track(trackedSeg);
 
           let segStderr = "";
           const segClosePromise = new Promise<void>((resolve, reject) => {
@@ -971,8 +1002,8 @@ export async function runVideoUpscaylJob(
             });
             segEncoder.on("error", (err) => reject(err));
             segEncoder.on("close", (code) => {
-              removeChildProcess(trackedSeg);
-              if (stopped) {
+              job.untrack(trackedSeg);
+              if (job.stopped) {
                 resolve();
                 return;
               }
@@ -991,16 +1022,16 @@ export async function runVideoUpscaylJob(
 
           if (pipeSequence) {
             for (const fName of pipeSequence) {
-              if (stopped) break;
+              if (job.stopped) break;
               const buf = await fs.promises.readFile(
                 path.join(framesToPipeDir, fName),
               );
-              await writeBufferToStream(segEncoder.stdin, buf);
+              await sendFrame(segEncoder, segClosePromise, buf);
             }
           } else {
             const uniqueCache = new Map<string, Buffer>();
             for (const entry of plan.emitOrder) {
-              if (stopped) break;
+              if (job.stopped) break;
               const srcName = entry.sourceFrame!;
               let buf = uniqueCache.get(srcName);
               if (!buf) {
@@ -1013,12 +1044,12 @@ export async function runVideoUpscaylJob(
                 buf = await fs.promises.readFile(filePath);
                 uniqueCache.set(srcName, buf);
               }
-              await writeBufferToStream(segEncoder.stdin, buf);
+              await sendFrame(segEncoder, segClosePromise, buf);
             }
             uniqueCache.clear();
           }
 
-          if (stopped) {
+          if (job.stopped) {
             try {
               segEncoder.stdin.destroy();
               segEncoder.kill();
@@ -1042,7 +1073,7 @@ export async function runVideoUpscaylJob(
             );
             manifest!.skippedDuplicateFrames = totalSkippedDuplicates;
             manifest!.updatedAt = Date.now();
-            saveVideoSessionManifest(manifest!);
+            saveManifest(manifest!);
 
             emitProgress("upscaling", afterCompletedFrames / totalFrames, {
               message: `Upscaling frames... ${afterCompletedFrames}/${totalFrames}`,
@@ -1056,9 +1087,11 @@ export async function runVideoUpscaylJob(
           await fs.promises
             .rm(chunkOutDir, { recursive: true, force: true })
             .catch(() => {});
-          await fs.promises
-            .rm(rifeOutDir, { recursive: true, force: true })
-            .catch(() => {});
+          for (const dir of [rifeOutDir, materializedDir]) {
+            await fs.promises
+              .rm(dir, { recursive: true, force: true })
+              .catch(() => {});
+          }
         } catch (err: any) {
           await fs.promises
             .rm(chunkOutDir, { recursive: true, force: true })
@@ -1070,7 +1103,7 @@ export async function runVideoUpscaylJob(
       };
 
       for (const range of chunks) {
-        if (stopped) break;
+        if (job.stopped) break;
         if (segmentError) throw segmentError;
 
         // Skip chunks already completed in a previous run
@@ -1144,7 +1177,7 @@ export async function runVideoUpscaylJob(
           .rm(chunkInDir, { recursive: true, force: true })
           .catch(() => {});
 
-        if (stopped) {
+        if (job.stopped) {
           await fs.promises
             .rm(chunkOutDir, { recursive: true, force: true })
             .catch(() => {});
@@ -1172,7 +1205,11 @@ export async function runVideoUpscaylJob(
       await pendingSegmentPromise;
       if (segmentError) throw segmentError;
 
-      if (stopped) {
+      if (job.stopped) {
+        if (!resumable) {
+          cleanupWorkRoot(true);
+          return null;
+        }
         logit(
           `⏸️ Video session ${sessionId} paused at ${manifest.completedChunks.length}/${manifest.totalChunks} chunks (resumable).`,
         );
@@ -1217,13 +1254,14 @@ export async function runVideoUpscaylJob(
         "FFmpeg failed while finalizing the upscaled video",
       );
 
-      discardVideoSession(sessionId);
+      if (resumable) discardVideoSession(sessionId);
+      else cleanupWorkRoot(false);
     } else {
       // -----------------------------------------------------------------------
       // MODE B: Direct Streaming Pipe Pipeline (non-resumable fast path)
       // -----------------------------------------------------------------------
       const encodeArgs = buildVideoEncodeArgs({
-        fpsRational: useRife ? targetOutputFpsRational : mediaInfo.fpsRational,
+        fpsRational: mediaInfo.fpsRational,
         inputVideo,
         outputFile,
         codec: encodingProfile.codec,
@@ -1237,18 +1275,19 @@ export async function runVideoUpscaylJob(
         trimStartSeconds: trimRange?.start ?? null,
         trimDurationSeconds: trimRange?.duration ?? null,
         ffmpegInterpolateFps: useFfmpegMci ? targetOutputFpsRational : null,
+        interpolatedFrameCount: totalFrames * frameInterpolation,
       });
 
       const spawnedEncoder = spawn(ffmpegBin, encodeArgs, {
         windowsHide: true,
       });
-      activeEncoder = spawnedEncoder;
+      // Write errors are handled per frame in sendFrame.
+      spawnedEncoder.stdin.on("error", () => {});
       const trackedEncoder: TrackedChildProcess = {
         process: spawnedEncoder,
         kill: () => spawnedEncoder.kill(),
       };
-      activeEncoderTracked = trackedEncoder;
-      childProcesses.push(trackedEncoder);
+      job.track(trackedEncoder);
 
       let encoderStderrTail = "";
       let encoderFailed: Error | null = null;
@@ -1266,8 +1305,8 @@ export async function runVideoUpscaylJob(
           reject(encoderFailed);
         });
         spawnedEncoder.on("close", (code) => {
-          removeChildProcess(trackedEncoder);
-          if (stopped) {
+          job.untrack(trackedEncoder);
+          if (job.stopped) {
             resolve();
             return;
           }
@@ -1300,7 +1339,7 @@ export async function runVideoUpscaylJob(
         try {
           const uniqueCache = new Map<string, Buffer>();
           for (const entry of plan.emitOrder) {
-            if (stopped) break;
+            if (job.stopped) break;
             if (encoderFailed) throw encoderFailed;
             let buf: Buffer;
             if (entry.reusePreviousChunk) {
@@ -1322,13 +1361,13 @@ export async function runVideoUpscaylJob(
               buf = cached;
               lastPipedUpscaledBuffer = cached;
             }
-            await writeBufferToStream(spawnedEncoder.stdin, buf);
+            await sendFrame(spawnedEncoder, encoderClosePromise, buf);
           }
           uniqueCache.clear();
           await fs.promises
             .rm(chunkOutDir, { recursive: true, force: true })
             .catch(() => {});
-          if (!stopped) {
+          if (!job.stopped) {
             emitProgress("upscaling", afterCompletedFrames / totalFrames, {
               message: `Upscaling frames... ${afterCompletedFrames}/${totalFrames}`,
               completedFrames: afterCompletedFrames,
@@ -1347,7 +1386,7 @@ export async function runVideoUpscaylJob(
       };
 
       for (const range of chunks) {
-        if (stopped) break;
+        if (job.stopped) break;
         if (encoderFailed) throw encoderFailed;
         if (pipeError) throw pipeError;
 
@@ -1411,7 +1450,7 @@ export async function runVideoUpscaylJob(
           .rm(chunkInDir, { recursive: true, force: true })
           .catch(() => {});
 
-        if (stopped) {
+        if (job.stopped) {
           await fs.promises
             .rm(chunkOutDir, { recursive: true, force: true })
             .catch(() => {});
@@ -1438,7 +1477,7 @@ export async function runVideoUpscaylJob(
       await pendingPipePromise;
       if (pipeError) throw pipeError;
 
-      if (stopped) {
+      if (job.stopped) {
         try {
           spawnedEncoder.stdin.destroy();
           spawnedEncoder.kill();
@@ -1458,7 +1497,7 @@ export async function runVideoUpscaylJob(
       spawnedEncoder.stdin.end();
       await encoderClosePromise;
 
-      if (stopped) {
+      if (job.stopped) {
         cleanupWorkRoot(true);
         return null;
       }
@@ -1509,19 +1548,17 @@ export async function runVideoUpscaylJob(
     logit("💯 Video upscaling complete: ", JSON.stringify(doneInfo));
     return doneInfo;
   } catch (error: any) {
-    if (activeEncoder && !activeEncoder.killed) {
-      try {
-        activeEncoder.stdin.destroy();
-        activeEncoder.kill();
-      } catch {}
-    }
-    if (activeEncoderTracked) {
-      removeChildProcess(activeEncoderTracked);
-    }
+    job.killChildren();
+    // The background encoder uses the same folder. Let it wind down first.
+    await pendingSegmentPromise.catch(() => {});
     if (!resumable) {
       cleanupWorkRoot(true);
+    } else if (!manifest) {
+      // Nothing to resume yet: do not leave the extracted frames behind.
+      discardVideoSession(sessionId);
+      unregisterTempDir(workRoot);
     }
-    if (stopped || error?.message === "__STOPPED__") {
+    if (job.stopped) {
       return null;
     }
     throw error;
@@ -1532,12 +1569,12 @@ const videoUpscayl = async (_event, payload: VideoUpscaylPayload) => {
   const mainWindow = getMainWindow();
   if (!mainWindow) return;
 
-  setStopped(false);
+  const job = startJob("interactive");
 
   try {
-    const doneInfo = await runVideoUpscaylJob(payload, {
+    const doneInfo = await runVideoUpscaylJob(job, payload, {
       onProgress: (info, overallFraction) => {
-        if (!mainWindow || mainWindow.isDestroyed()) return;
+        if (job.stopped || mainWindow.isDestroyed()) return;
         mainWindow.webContents.send(
           ELECTRON_COMMANDS.UPSCAYL_VIDEO_PROGRESS_INFO,
           info,
@@ -1554,6 +1591,7 @@ const videoUpscayl = async (_event, payload: VideoUpscaylPayload) => {
       },
     });
 
+    if (job.superseded) return;
     mainWindow.setProgressBar(-1);
     if (!doneInfo) {
       return;
@@ -1569,6 +1607,8 @@ const videoUpscayl = async (_event, payload: VideoUpscaylPayload) => {
         : `Video upscaling failed: ${error}`;
     logit("❌ Video upscaling failed: ", message);
     mainWindow.webContents.send(ELECTRON_COMMANDS.UPSCAYL_ERROR, message);
+  } finally {
+    finishJob(job);
   }
 };
 

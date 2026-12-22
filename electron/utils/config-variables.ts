@@ -4,7 +4,6 @@
  */
 
 import fs from "fs";
-import { ChildProcessWithoutNullStreams } from "child_process";
 import { getMainWindow } from "../main-window";
 import logit from "./logit";
 
@@ -36,21 +35,6 @@ export function setSavedCustomModelsPath(value: string | undefined): void {
   savedCustomModelsPath = value;
   logit("📁 Updating Custom Models Folder Path: ", savedCustomModelsPath);
 }
-
-/**
- * The stopped variable to stop the batch upscayl process.
- */
-export let stopped = false;
-
-/**
- * The child processes array to store the spawned upscayl processes.
- */
-export type TrackedChildProcess = {
-  process: ChildProcessWithoutNullStreams;
-  kill: () => boolean;
-};
-
-export let childProcesses: TrackedChildProcess[] = [];
 
 /**
  * Temporary working directories created by active pipelines (e.g. video frames)
@@ -85,34 +69,6 @@ export let turnOffNotifications: boolean = false;
 export function setTurnOffNotifications(value: boolean): void {
   turnOffNotifications = value;
   logit("🔕 Updating Turn Off Notifications: ", turnOffNotifications);
-}
-
-// SETTERS
-export function setStopped(value: boolean): void {
-  stopped = value;
-  logit("🛑 Updating Stopped: ", stopped);
-}
-
-export function setChildProcesses(value: TrackedChildProcess): void {
-  childProcesses.push(value);
-  logit(
-    "👶 Updating Child Processes: ",
-    JSON.stringify({
-      binary: value.process.spawnfile,
-      args: value.process.spawnargs,
-    }),
-  );
-}
-
-export function removeChildProcess(value: TrackedChildProcess): void {
-  const idx = childProcesses.indexOf(value);
-  if (idx >= 0) {
-    childProcesses.splice(idx, 1);
-  }
-}
-
-export function clearChildProcesses(): void {
-  childProcesses.length = 0;
 }
 
 // LOCAL STORAGE

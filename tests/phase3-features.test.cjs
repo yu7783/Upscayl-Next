@@ -35,6 +35,7 @@ test("MODEL_CATALOG provides valid downloadable model entries and tag/query filt
     assert.ok(entry.files.length >= 1);
     for (const f of entry.files) {
       assert.ok(f.filename && f.url.startsWith("https://"));
+      assert.match(f.sha256, /^[0-9a-f]{64}$/);
     }
   }
   const tags = getCatalogTags(MODEL_CATALOG);
@@ -45,9 +46,9 @@ test("MODEL_CATALOG provides valid downloadable model entries and tag/query filt
   assert.ok(anime.length >= 2);
   assert.ok(anime.every((e) => e.tags.includes("anime")));
 
-  const ultrasharp = filterModelCatalog(MODEL_CATALOG, { query: "ultrasharp" });
-  assert.equal(ultrasharp.length, 1);
-  assert.equal(ultrasharp[0].id, "4x-UltraSharp");
+  const nomos = filterModelCatalog(MODEL_CATALOG, { query: "nomos" });
+  assert.equal(nomos.length, 1);
+  assert.equal(nomos[0].id, "4xNomos8kSC");
 });
 
 test("job-queue-helpers handles enqueue, reorder, pick, update, remove, clear, and summary cleanly", () => {
@@ -163,13 +164,13 @@ test("compiled CLI executes --help, models --search, and blend end-to-end", asyn
     encoding: "utf8",
   });
   assert.equal(helpRun.status, 0);
-  assert.ok(helpRun.stdout.includes("Upscayl-Next CLI v2.0.0 (Sirius)"));
+  assert.ok(helpRun.stdout.includes("Upscayl-Next CLI v2.0.1 (Sirius)"));
 
   const versionRun = spawnSync(process.execPath, [cliEntry, "--version"], {
     encoding: "utf8",
   });
   assert.equal(versionRun.status, 0);
-  assert.ok(versionRun.stdout.includes("v2.0.0 (Sirius)"));
+  assert.ok(versionRun.stdout.includes("v2.0.1 (Sirius)"));
 
   const badRun = spawnSync(process.execPath, [cliEntry, "unknowncmd"], {
     encoding: "utf8",
@@ -182,7 +183,7 @@ test("compiled CLI executes --help, models --search, and blend end-to-end", asyn
     { encoding: "utf8" },
   );
   assert.equal(modelsRun.status, 0);
-  assert.ok(modelsRun.stdout.includes("4x-AnimeSharp"));
+  assert.ok(modelsRun.stdout.includes("4xHFA2k"));
 
   // Real Sharp blend via CLI
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "upscayl-cli-test-"));

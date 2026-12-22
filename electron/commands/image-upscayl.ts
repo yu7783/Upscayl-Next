@@ -3,11 +3,9 @@ import { modelsPath } from "../utils/get-resource-paths";
 import { ELECTRON_COMMANDS } from "../../common/electron-commands";
 import {
   savedCustomModelsPath,
-  setChildProcesses,
-  setStopped,
-  stopped,
 } from "../utils/config-variables";
 import { getSingleImageArguments } from "../utils/get-arguments";
+import { finishJob, startJob } from "../utils/job-context";
 import logit from "../utils/logit";
 import slash from "../utils/slash";
 import { spawnUpscayl } from "../utils/spawn-upscayl";
@@ -101,6 +99,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
         ELECTRON_COMMANDS.UPSCAYL_ERROR,
         "The filename exceeds the maximum path length allowed by Windows. Please shorten the filename or choose a different save location.",
       );
+      return;
     } else {
       mainWindow.webContents.send(
         ELECTRON_COMMANDS.UPSCAYL_WARNING,
@@ -133,7 +132,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
         tileSize,
       }),
     );
-    setStopped(false);
+    const job = startJob("interactive");
     let failed = false;
     let memoryRetries = 0;
     const MAX_MEMORY_RETRIES = 6;
@@ -144,7 +143,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
      * upscale can still complete instead of failing outright.
      */
     const startAttempt = (currentTileSize: number) => {
-      if (stopped || !mainWindow) return;
+      if (job.stopped || !mainWindow) return;
       let attemptFailed = false;
       let retrying = false;
 
@@ -171,7 +170,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
         logit,
       );
 
-      setChildProcesses(upscayl);
+      job.track(upscayl);
 
       const retryWithSmallerTile = (text: string): boolean => {
         if (!isVulkanMemoryError(text)) return false;
@@ -215,8 +214,6 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
         );
         if (retryWithSmallerTile(text)) return;
         if (text.includes("Error") || text.includes("failed")) {
-          upscayl.kill();
-          attemptFailed = true;
           onError(text);
         } else if (text.includes("Resizing")) {
           mainWindow?.webContents.send(
@@ -225,7 +222,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
         }
       };
       const onError = (data: string | Buffer) => {
-        if (!mainWindow || retrying) return;
+        if (!mainWindow || retrying || failed || job.stopped) return;
         const text = data.toString();
         mainWindow.setProgressBar(-1);
         // Process-level errors can also report a Vulkan allocation failure.
@@ -237,18 +234,28 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
           isVulkanMemoryError(text) ? VULKAN_MEMORY_ERROR_MESSAGE : text,
         );
         upscayl.kill();
+        finishJob(job);
         return;
       };
-      const onClose = async () => {
+      const onClose = async (code: number | null) => {
         // A retried attempt is handled by the new process, not this one.
         if (retrying) return;
-        if (!failed && !attemptFailed && !stopped) {
+        if (!attemptFailed && !job.stopped) {
+          // A crash can end the process without printing any error text.
+          if (code !== 0) {
+            onError(`The upscaler exited unexpectedly (exit ${code}).`);
+          } else if (!fs.existsSync(outFile)) {
+            onError("The upscaler finished without creating an output file.");
+          }
+        }
+        if (!failed && !attemptFailed && !job.stopped) {
           logit("💯 Done upscaling");
           // Free up memory
           upscayl.kill();
           mainWindow?.setProgressBar(-1);
           if (payload.faceRestore && fs.existsSync(outFile)) {
             const fr = await runFaceRestore(
+              job,
               outFile,
               payload.faceRestoreStrength,
             );
@@ -259,7 +266,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
               );
             }
           }
-          if (payload.copyMetadata) {
+          if (payload.copyMetadata && !job.stopped) {
             logit("🏷️ Copying metadata...");
             try {
               await copyMetadata(imagePath, outFile);
@@ -272,6 +279,8 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
               );
             }
           }
+          finishJob(job);
+          if (job.stopped) return;
           mainWindow?.webContents.send(
             ELECTRON_COMMANDS.UPSCAYL_DONE,
             outFile,

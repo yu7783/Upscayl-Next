@@ -20,11 +20,20 @@ const os = require("os");
 const https = require("https");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
+const {
+  APP_EXE_NAME,
+  FILE_LIST_NAME,
+  INSTALL_INFO_NAME,
+  UNINSTALL_KEY,
+  UNINSTALLER_NAME,
+  buildUninstallerScript,
+  listRelativeFiles,
+  mergeFileLists,
+  resolveInstallTarget,
+} = require("./install-files");
 
 const REPO = "yu7783/Upscayl-Next";
 const RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`;
-const APP_EXE_NAME = "Upscayl-Next.exe";
-const UNINSTALL_KEY = "Upscayl-Next";
 const LOG_PATH = path.join(os.tmpdir(), "upscayl-next-installer.log");
 
 let mainWindow = null;
@@ -661,30 +670,20 @@ async function createShortcuts(installDir, options, tempDir) {
   }
 }
 
-function buildUninstallerScript(installDir) {
-  const escapedDir = escapePowerShell(installDir);
-  return [
-    "$ErrorActionPreference = 'SilentlyContinue'",
-    `$installDir = '${escapedDir}'`,
-    "$desktop = [Environment]::GetFolderPath('Desktop')",
-    "$startMenu = [Environment]::GetFolderPath('StartMenu')",
-    "Remove-Item -LiteralPath (Join-Path $desktop 'Upscayl-Next.lnk') -Force",
-    "Remove-Item -LiteralPath (Join-Path (Join-Path $startMenu 'Programs') 'Upscayl-Next.lnk') -Force",
-    `Remove-Item -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${UNINSTALL_KEY}' -Recurse -Force`,
-    "$tempScript = Join-Path $env:TEMP 'upscayl-next-remove.ps1'",
-    "$removeLines = @(",
-    "  'Start-Sleep -Seconds 2',",
-    `  "Remove-Item -LiteralPath '$installDir' -Recurse -Force -ErrorAction SilentlyContinue",`,
-    '  "Remove-Item -LiteralPath $tempScript -Force -ErrorAction SilentlyContinue"',
-    ")",
-    '$removeLines -join "`r`n" | Set-Content -LiteralPath $tempScript -Encoding UTF8',
-    "Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File', $tempScript) -WindowStyle Hidden",
-  ].join("\r\n");
+function recordInstalledFiles(installDir, files) {
+  const listPath = path.join(installDir, FILE_LIST_NAME);
+  const previous = fs.existsSync(listPath)
+    ? fs.readFileSync(listPath, "utf8")
+    : "";
+  fs.writeFileSync(
+    listPath,
+    "\uFEFF" + mergeFileLists(previous, files).join("\r\n") + "\r\n",
+    "utf8",
+  );
 }
 
-
 async function writeUninstaller(installDir, version, tempDir) {
-  const uninstallPath = path.join(installDir, "uninstall.ps1");
+  const uninstallPath = path.join(installDir, UNINSTALLER_NAME);
   fs.writeFileSync(
     uninstallPath,
     "\uFEFF" + buildUninstallerScript(installDir),
@@ -782,7 +781,10 @@ function validateInstallDir(directory) {
 }
 
 async function installApp(options) {
-  const installDir = validateInstallDir(options.installDir);
+  const installDir = resolveInstallTarget(
+    validateInstallDir(options.installDir),
+    { fs },
+  );
   if (!options.acceptLicense) {
     const message =
       "Please accept the AGPL-3.0 license and the credits before installing.";
@@ -808,20 +810,23 @@ async function installApp(options) {
       );
     });
 
-    if (release.checksums) {
-      sendProgress("verify", "Verifying the download...");
-      const checksumsPath = path.join(tempDir, "SHA256SUMS.txt");
-      await downloadFile(release.checksums.url, checksumsPath, () => {});
-      await verifySha256(zipPath, checksumsPath, release.zip.name);
-    } else {
-      sendLog("Warning: the release has no SHA-256 checksums; verification was skipped.");
+    if (!release.checksums) {
+      throw new Error(
+        "The release has no SHA-256 checksums, so the download cannot be verified. Please try again later.",
+      );
     }
+    sendProgress("verify", "Verifying the download...");
+    const checksumsPath = path.join(tempDir, "SHA256SUMS.txt");
+    await downloadFile(release.checksums.url, checksumsPath, () => {});
+    await verifySha256(zipPath, checksumsPath, release.zip.name);
 
     sendProgress("extract", "Extracting the application files...");
     const staging = await extractZip(zipPath, path.join(tempDir, "app"));
 
     sendProgress("copy", "Installing Upscayl-Next...");
     ensureDirectory(installDir);
+    // Recorded first: an interrupted copy can then still be uninstalled.
+    recordInstalledFiles(installDir, listRelativeFiles(staging, { fs }));
     copyTree(staging, installDir);
     sendLog(`Installed application files to ${installDir}`);
 
@@ -840,7 +845,7 @@ async function installApp(options) {
       source: release.htmlUrl,
     };
     fs.writeFileSync(
-      path.join(installDir, "install.json"),
+      path.join(installDir, INSTALL_INFO_NAME),
       JSON.stringify(manifest, null, 2),
       "utf8",
     );
@@ -896,7 +901,7 @@ ipcMain.handle("installer:selectFolder", async (_event, currentPath) => {
     properties: ["openDirectory", "createDirectory"],
   });
   if (result.canceled || result.filePaths.length === 0) return null;
-  return result.filePaths[0];
+  return resolveInstallTarget(result.filePaths[0], { fs });
 });
 
 ipcMain.handle("installer:startInstall", async (_event, options) => {

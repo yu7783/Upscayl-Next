@@ -1,13 +1,14 @@
 import fs from "fs";
 import os from "os";
-import path from "path";
 import { getMainWindow } from "../main-window";
 import {
-  childProcesses,
-  savedCustomModelsPath,
-  setStopped,
-  stopped,
-} from "../utils/config-variables";
+  createIntermediateDir,
+  listNewBatchOutputs,
+  removeIntermediateDir,
+  snapshotFolder,
+} from "../utils/batch-files";
+import { savedCustomModelsPath } from "../utils/config-variables";
+import { finishJob, startJob } from "../utils/job-context";
 import logit from "../utils/logit";
 import { spawnUpscayl } from "../utils/spawn-upscayl";
 import { getBatchArguments } from "../utils/get-arguments";
@@ -18,7 +19,7 @@ import { BatchUpscaylPayload } from "../../common/types/types";
 import showNotification from "../utils/show-notification";
 import { MODELS } from "../../common/models-list";
 import { copyMetadata } from "../utils/copy-metadata";
-import { imageFormats } from "../../common/image-formats";
+import { BatchOutput, isBatchImage } from "../../common/batch-output-helpers";
 import decodePath from "../../common/decode-path";
 import getThreadCount from "../../common/thread-count";
 import countOccurrences from "../../common/count-occurrences";
@@ -34,15 +35,9 @@ const countImages = (dir: string): number => {
     // withFileTypes returns Dirent objects straight from the directory read.
     // Using dirent.isFile() avoids one statSync syscall per entry, which is a
     // measurable win on Windows and network drives with large folders.
-    return fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => {
-      if (!entry.isFile()) return false;
-      // Avoid split(".") here: it allocates an array per entry. A single
-      // lastIndexOf gives the same extension for the "a.b.c" case.
-      const dot = entry.name.lastIndexOf(".");
-      if (dot < 0 || dot === entry.name.length - 1) return false;
-      const extension = entry.name.slice(dot + 1).toLowerCase();
-      return (imageFormats as readonly string[]).includes(extension);
-    }).length;
+    return fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && isBatchImage(entry.name)).length;
   } catch {
     return 0;
   }
@@ -137,33 +132,15 @@ const batchUpscayl = async (event, payload: BatchUpscaylPayload) => {
   // mkdirSync with recursive:true is already a no-op when the folder exists,
   // so the extra existsSync stat call is redundant.
   fs.mkdirSync(outputFolderPath, { recursive: true });
+  const outputsBefore = snapshotFolder(outputFolderPath);
 
-  // TEMPORARY FOLDER FOR THE FIRST PASS OF A DOUBLE UPSCALE.
-  // Prefer a hidden folder next to the output so both passes read and write on
-  // the same volume. Copying every intermediate image to the system temp drive
-  // and back doubles the disk I/O and slows large batches down.
-  let intermediateDir = "";
-  if (doubleUpscale) {
-    try {
-      const tempBase = path.join(outputBasePath, ".upscayl-tmp");
-      fs.mkdirSync(tempBase, { recursive: true });
-      intermediateDir = fs.mkdtempSync(path.join(tempBase, "batch-double-"));
-      logit("🗂 Using temporary folder for double pass: ", intermediateDir);
-    } catch (error) {
-      // Fall back to the system temp folder if the output volume is read-only.
-      intermediateDir = fs.mkdtempSync(
-        path.join(os.tmpdir(), "upscayl-batch-double-"),
-      );
-      logit(
-        "🗂 Output volume is not writable, using system temporary folder: ",
-        intermediateDir,
-      );
-    }
-  }
+  let intermediateDir = doubleUpscale
+    ? createIntermediateDir(outputBasePath)
+    : "";
 
   const isDefaultModel = model in MODELS;
 
-  setStopped(false);
+  const job = startJob("interactive");
   let failed = false;
   let encounteredError = false;
   let pass = 0;
@@ -171,13 +148,8 @@ const batchUpscayl = async (event, payload: BatchUpscaylPayload) => {
   const MAX_MEMORY_RETRIES = 6;
 
   const cleanupIntermediate = () => {
-    if (!intermediateDir) return;
-    try {
-      fs.rmSync(intermediateDir, { recursive: true, force: true });
-      logit("🧹 Removed temporary folder");
-    } catch (error) {
-      logit("⚠️ Could not remove temporary folder: ", error);
-    }
+    removeIntermediateDir(intermediateDir);
+    intermediateDir = "";
   };
 
   const sendProgress = (completed: number) => {
@@ -207,26 +179,20 @@ const batchUpscayl = async (event, payload: BatchUpscaylPayload) => {
     }
   };
 
-  const copyBatchMetadata = async () => {
+  const copyBatchMetadata = async (files: BatchOutput[]) => {
     if (!payload.copyMetadata || !mainWindow) return;
     logit("🏷️ Copying metadata...");
     try {
-      // withFileTypes avoids one statSync per entry. Copy in small chunks so a
-      // folder with thousands of images still finishes quickly without opening
-      // thousands of handles at once.
-      const files = fs
-        .readdirSync(outputFolderPath, { withFileTypes: true })
-        .filter((entry) => entry.isFile())
-        .map((entry) => entry.name);
-
+      // Copy in small chunks so a folder with thousands of images still
+      // finishes quickly without opening thousands of handles at once.
       const CONCURRENCY = 8;
       for (let i = 0; i < files.length; i += CONCURRENCY) {
+        if (job.stopped) return;
         const chunk = files.slice(i, i + CONCURRENCY);
         await Promise.all(
-          chunk.map(async (file) => {
-            const outFile = outputFolderPath + slash + file;
-            const originalFile = originalInputDir + slash + file;
-            if (!fs.existsSync(originalFile)) return;
+          chunk.map(async ({ input, output }) => {
+            const outFile = outputFolderPath + slash + output;
+            const originalFile = originalInputDir + slash + input;
             try {
               await copyMetadata(originalFile, outFile);
               logit("✅ Metadata copied to: ", outFile);
@@ -246,7 +212,7 @@ const batchUpscayl = async (event, payload: BatchUpscaylPayload) => {
   };
 
   const runPass = (currentTileSize: number = tileSize, isRetry = false) => {
-    if (!mainWindow || stopped) return;
+    if (!mainWindow || job.stopped) return;
     if (!isRetry) pass += 1;
 
     const passInputDir = pass === 1 ? originalInputDir : intermediateDir;
@@ -279,7 +245,7 @@ const batchUpscayl = async (event, payload: BatchUpscaylPayload) => {
       logit,
     );
 
-    childProcesses.push(upscayl);
+    job.track(upscayl);
 
     let completed = 0;
     let passFailed = false;
@@ -308,7 +274,7 @@ const batchUpscayl = async (event, payload: BatchUpscaylPayload) => {
       // Give the driver a moment to release the failed allocation. Re-run the
       // same pass so already finished images in earlier passes are kept.
       setTimeout(() => {
-        if (stopped) {
+        if (job.stopped) {
           cleanupIntermediate();
           return;
         }
@@ -318,7 +284,7 @@ const batchUpscayl = async (event, payload: BatchUpscaylPayload) => {
     };
 
     const onError = (data: any) => {
-      if (!mainWindow || retrying) return;
+      if (!mainWindow || retrying || passFailed || job.stopped) return;
       const text = data.toString();
       mainWindow.setProgressBar(-1);
       mainWindow.webContents.send(
@@ -359,12 +325,15 @@ const batchUpscayl = async (event, payload: BatchUpscaylPayload) => {
       }
     };
 
-    const onClose = async () => {
+    const onClose = async (code: number | null) => {
       if (!mainWindow) return;
       // A retried pass is handled by the new process, not this one.
       if (retrying) return;
-      if (passFailed || failed || stopped || upscayl.process.killed) {
+      // A crash can end the process without printing any error text.
+      if (code !== 0) onError(`The upscaler exited unexpectedly (exit ${code}).`);
+      if (passFailed || failed || job.stopped) {
         cleanupIntermediate();
+        finishJob(job);
         return;
       }
 
@@ -376,21 +345,23 @@ const batchUpscayl = async (event, payload: BatchUpscaylPayload) => {
         return;
       }
 
+      const newOutputs = listNewBatchOutputs(
+        originalInputDir,
+        outputFolderPath,
+        saveImageAs,
+        outputsBefore,
+      );
+
       if (payload.faceRestore) {
         try {
-          const outFiles = fs
-            .readdirSync(outputFolderPath, { withFileTypes: true })
-            .filter((entry) => entry.isFile())
-            .map((entry) => outputFolderPath + slash + entry.name);
-          let warned = false;
-          for (const outImg of outFiles) {
-            if (stopped) break;
+          for (const { output } of newOutputs) {
+            if (job.stopped) break;
             const fr = await runFaceRestore(
-              outImg,
+              job,
+              outputFolderPath + slash + output,
               payload.faceRestoreStrength,
             );
-            if (!fr.applied && fr.warning && !warned) {
-              warned = true;
+            if (!fr.applied && fr.warning) {
               mainWindow.webContents.send(
                 ELECTRON_COMMANDS.UPSCAYL_WARNING,
                 fr.warning,
@@ -403,8 +374,10 @@ const batchUpscayl = async (event, payload: BatchUpscaylPayload) => {
         }
       }
 
-      await copyBatchMetadata();
+      await copyBatchMetadata(newOutputs);
       cleanupIntermediate();
+      finishJob(job);
+      if (job.stopped) return;
       mainWindow.setProgressBar(-1);
       mainWindow.webContents.send(
         ELECTRON_COMMANDS.FOLDER_UPSCAYL_DONE,

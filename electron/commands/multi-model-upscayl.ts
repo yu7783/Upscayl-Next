@@ -16,20 +16,8 @@ import {
   MultiModelResult,
   MultiModelUpscaylPayload,
 } from "../../common/types/types";
-import {
-  getFallbackTileSize,
-  isVulkanMemoryError,
-  VULKAN_MEMORY_ERROR_MESSAGE,
-} from "../../common/vulkan-memory";
 import { getMainWindow } from "../main-window";
-import {
-  TrackedChildProcess,
-  childProcesses,
-  removeChildProcess,
-  savedCustomModelsPath,
-  setStopped,
-  stopped,
-} from "../utils/config-variables";
+import { savedCustomModelsPath } from "../utils/config-variables";
 import { copyMetadata } from "../utils/copy-metadata";
 import {
   getDoubleUpscaleArguments,
@@ -38,22 +26,12 @@ import {
 } from "../utils/get-arguments";
 import { getPlatform } from "../utils/get-device-specs";
 import { modelsPath } from "../utils/get-resource-paths";
+import { finishJob, startJob } from "../utils/job-context";
 import logit from "../utils/logit";
+import { runUpscayl, runWithTileRetry } from "../utils/run-upscayl";
 import showNotification from "../utils/show-notification";
 import slash from "../utils/slash";
-import { spawnUpscayl } from "../utils/spawn-upscayl";
 import { runFaceRestore } from "./face-restore";
-
-const MAX_MEMORY_RETRIES = 6;
-const STDERR_TAIL_LIMIT = 800;
-
-const extractLastLine = (stderrTail: string): string => {
-  const lines = stderrTail
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  return lines.slice(-2).join(" | ");
-};
 
 const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
   const mainWindow = getMainWindow();
@@ -114,7 +92,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
   const totalPasses = doubleUpscale ? 2 : 1;
   const threads = payload.threads?.trim() || undefined;
 
-  setStopped(false);
+  const job = startJob("interactive");
 
   const results: MultiModelResult[] = [];
 
@@ -125,7 +103,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
     passPercent: number,
     completedModels: number,
   ) => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (job.stopped || mainWindow.isDestroyed()) return;
     const overallFraction = calculateMultiModelProgress({
       modelIndex,
       totalModels: models.length,
@@ -156,92 +134,6 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
     mainWindow.setProgressBar(overallFraction);
   };
 
-  const runProcess = (
-    args: string[],
-    modelIndex: number,
-    modelId: string,
-    pass: number,
-    completedModels: number,
-  ): Promise<void> =>
-    new Promise((resolve, reject) => {
-      if (stopped) {
-        reject(new Error("__STOPPED__"));
-        return;
-      }
-
-      const upscayl = spawnUpscayl(args, logit);
-      const tracked: TrackedChildProcess = upscayl;
-      childProcesses.push(tracked);
-
-      let stderrTail = "";
-      let settled = false;
-
-      upscayl.process.stderr.on("data", (data: Buffer) => {
-        if (settled) return;
-        const text = data.toString();
-        stderrTail = (stderrTail + text).slice(-STDERR_TAIL_LIMIT);
-        logit(`[${modelId}]`, text);
-
-        const match = text.match(/(\d+(?:\.\d+)?)%/);
-        if (match) {
-          const pct = parseFloat(match[1]);
-          if (Number.isFinite(pct)) {
-            emitProgress(modelIndex, modelId, pass, pct, completedModels);
-          }
-        }
-
-        if (isVulkanMemoryError(stderrTail)) {
-          settled = true;
-          removeChildProcess(tracked);
-          upscayl.kill();
-          reject(new Error("__VULKAN_OOM__"));
-          return;
-        }
-
-        if (text.includes("Error") || text.includes("failed")) {
-          settled = true;
-          removeChildProcess(tracked);
-          upscayl.kill();
-          reject(new Error(extractLastLine(stderrTail) || text.trim()));
-        }
-      });
-
-      upscayl.process.on("error", (err) => {
-        if (settled) return;
-        settled = true;
-        removeChildProcess(tracked);
-        if (isVulkanMemoryError(String(err))) {
-          reject(new Error("__VULKAN_OOM__"));
-        } else {
-          reject(err);
-        }
-      });
-
-      upscayl.process.on("close", (code) => {
-        removeChildProcess(tracked);
-        if (settled) return;
-        settled = true;
-        if (stopped) {
-          reject(new Error("__STOPPED__"));
-          return;
-        }
-        if (code !== 0) {
-          if (isVulkanMemoryError(stderrTail)) {
-            reject(new Error("__VULKAN_OOM__"));
-          } else {
-            const detail = extractLastLine(stderrTail);
-            reject(
-              new Error(
-                `Model "${modelId}" failed (exit ${code}).${detail ? ` ${detail}` : ""}`,
-              ),
-            );
-          }
-          return;
-        }
-        resolve();
-      });
-    });
-
   const runModelWithRetry = async (
     modelIndex: number,
     modelId: string,
@@ -253,111 +145,70 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
       ? modelsPath
       : (savedCustomModelsPath ?? modelsPath);
 
-    let currentTileSize = tileSize;
-    let retries = 0;
+    const runPass = (args: string[], pass: number) =>
+      runUpscayl({
+        job,
+        args,
+        label: modelId,
+        onPercent: (percent) =>
+          emitProgress(modelIndex, modelId, pass, percent, completedModels),
+      });
 
-    while (true) {
-      if (stopped) {
-        throw new Error("__STOPPED__");
-      }
-
-      try {
+    await runWithTileRetry(
+      job,
+      tileSize,
+      async (currentTileSize) => {
         emitProgress(modelIndex, modelId, 1, 0, completedModels);
+        const common = {
+          outFile,
+          modelsPath: resolvedModelsPath,
+          model: modelId,
+          scale,
+          gpuId,
+          saveImageAs,
+          customWidth,
+          tileSize: currentTileSize,
+          threads,
+        };
 
-        if (doubleUpscale) {
-          await runProcess(
-            getDoubleUpscaleArguments({
-              inputDir,
-              fullfileName: fileNameWithExt,
-              outFile,
-              modelsPath: resolvedModelsPath,
-              model: modelId,
-              scale,
-              gpuId,
-              saveImageAs,
-              customWidth,
-              tileSize: currentTileSize,
-              threads,
-            }),
-            modelIndex,
-            modelId,
-            1,
-            completedModels,
-          );
-
-          if (stopped) throw new Error("__STOPPED__");
-
-          emitProgress(modelIndex, modelId, 2, 0, completedModels);
-          await runProcess(
-            getDoubleUpscaleSecondPassArguments({
-              outFile,
-              modelsPath: resolvedModelsPath,
-              model: modelId,
-              gpuId,
-              saveImageAs,
-              scale,
-              customWidth,
-              compression,
-              tileSize: currentTileSize,
-              ttaMode,
-              threads,
-            }),
-            modelIndex,
-            modelId,
-            2,
-            completedModels,
-          );
-        } else {
-          await runProcess(
+        if (!doubleUpscale) {
+          await runPass(
             getSingleImageArguments({
+              ...common,
               inputDir,
               fileNameWithExt,
-              outFile,
-              modelsPath: resolvedModelsPath,
-              model: modelId,
-              scale,
-              gpuId,
-              saveImageAs,
-              customWidth,
               compression,
-              tileSize: currentTileSize,
               ttaMode,
-              threads,
             }),
-            modelIndex,
-            modelId,
             1,
-            completedModels,
           );
+          return;
         }
 
-        return;
-      } catch (err: any) {
-        if (err?.message === "__STOPPED__" || stopped) {
-          throw new Error("__STOPPED__");
-        }
-
-        if (err?.message === "__VULKAN_OOM__") {
-          const fallbackTileSize = getFallbackTileSize(currentTileSize);
-          if (fallbackTileSize !== null && retries < MAX_MEMORY_RETRIES) {
-            retries += 1;
-            currentTileSize = fallbackTileSize;
-            logit(
-              `⚠️ Vulkan memory allocation failed for ${modelId}. Retrying with tile size ${fallbackTileSize}px...`,
-            );
-            mainWindow.webContents.send(
-              ELECTRON_COMMANDS.UPSCAYL_WARNING,
-              `The GPU ran out of memory on "${modelId}". Retrying with a smaller tile size (${fallbackTileSize}px)...`,
-            );
-            await new Promise((r) => setTimeout(r, 750));
-            continue;
-          }
-          throw new Error(VULKAN_MEMORY_ERROR_MESSAGE);
-        }
-
-        throw err;
-      }
-    }
+        await runPass(
+          getDoubleUpscaleArguments({
+            ...common,
+            inputDir,
+            fullfileName: fileNameWithExt,
+          }),
+          1,
+        );
+        emitProgress(modelIndex, modelId, 2, 0, completedModels);
+        await runPass(
+          getDoubleUpscaleSecondPassArguments({
+            ...common,
+            compression,
+            ttaMode,
+          }),
+          2,
+        );
+      },
+      (smallerTileSize) =>
+        mainWindow.webContents.send(
+          ELECTRON_COMMANDS.UPSCAYL_WARNING,
+          `The GPU ran out of memory on "${modelId}". Retrying with a smaller tile size (${smallerTileSize}px)...`,
+        ),
+    );
   };
 
   logit(
@@ -366,7 +217,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
   );
 
   for (let i = 0; i < models.length; i += 1) {
-    if (stopped) break;
+    if (job.stopped) break;
 
     const modelId = models[i];
     const outFile = buildMultiModelOutputPath({
@@ -421,7 +272,11 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
       await runModelWithRetry(i, modelId, outFile, i);
 
       if (payload.faceRestore && fs.existsSync(outFile)) {
-        const fr = await runFaceRestore(outFile, payload.faceRestoreStrength);
+        const fr = await runFaceRestore(
+          job,
+          outFile,
+          payload.faceRestoreStrength,
+        );
         if (!fr.applied && fr.warning) {
           mainWindow.webContents.send(
             ELECTRON_COMMANDS.UPSCAYL_WARNING,
@@ -442,6 +297,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
         }
       }
 
+      if (job.stopped) break;
       emitProgress(i, modelId, totalPasses, 100, i + 1);
 
       const result: MultiModelResult = {
@@ -459,7 +315,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
         `✅ Finished model ${i + 1}/${models.length} (${modelId}) in ${result.durationMs}ms`,
       );
     } catch (err: any) {
-      if (stopped || err?.message === "__STOPPED__") {
+      if (job.stopped) {
         logit(`🛑 Stopped during model ${modelId}`);
         break;
       }
@@ -483,12 +339,15 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
     }
   }
 
+  finishJob(job);
+  // A newer run already owns the progress bar and the result view.
+  if (job.superseded) return;
   mainWindow.setProgressBar(-1);
 
   const succeededCount = results.filter((r) => r.status === "done").length;
   const donePayload: MultiModelDonePayload = {
     results,
-    stopped,
+    stopped: job.stopped,
   };
 
   mainWindow.webContents.send(
@@ -496,7 +355,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
     donePayload,
   );
 
-  if (!stopped) {
+  if (!job.stopped) {
     if (succeededCount > 0) {
       showNotification(
         "Upscayl-Next",

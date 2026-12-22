@@ -51,3 +51,12 @@ upscayl-next blend --a original.jpg --b upscaled.png -o ./out --alpha 75 -f png
 ```bash
 upscayl-next models --search anime
 ```
+
+## Existing files and extra passes
+
+- `image`, `batch` and `compare` skip results that already exist. Add
+  `--overwrite` to create them again.
+- `--double` (two passes) and `--face-restore` work with `image`, `batch` and
+  `compare`. `video` and `blend` reject both options with exit code 2.
+- `--face-restore` needs GFPGAN from the optional Python backend, see
+  [native/README.md](../native/README.md).

@@ -33,6 +33,7 @@
       "TITLE": "เพิ่มโมเดลเอง",
       "BUTTON_FOLDER": "เลือกโฟลเดอร์",
       "DESCRIPTION": "คุณสามารถเพิ่มโมเดลของคุณเองง่าย ๆ ดูรายละเอียดเพิ่มเติม:",
+      "SUPPORTED_FORMATS": "รูปแบบที่รองรับ: NCNN (.param + .bin), ONNX (.onnx), PyTorch (.pth, .pt, .ckpt, .safetensors).",
       "LINK_TITLE": "คลังข้อมูลโมเดลที่กำหนดเอง"
     },
     "CUSTOM_INPUT_RESOLUTION": {

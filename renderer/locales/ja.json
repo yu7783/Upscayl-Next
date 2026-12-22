@@ -27,7 +27,7 @@
     },
     "IMAGE_COMPRESSION": {
       "TITLE": "画像圧縮",
-      "DESCRIPTION": "PNG圧縮は非可逆的であるため、ファイルサイズが大幅に削減されることはなく、高い圧縮値はパフォーマンスに影響を与える可能性があります。JPGおよびWebP圧縮は可逆的です。"
+      "DESCRIPTION": "PNG圧縮は可逆であるため、ファイルサイズが大幅に削減されることはなく、高い圧縮値はパフォーマンスに影響を与える可能性があります。JPGおよびWebP圧縮は非可逆です。"
     },
     "CUSTOM_MODELS": {
       "TITLE": "カスタムモデルを追加",
@@ -536,6 +536,7 @@
     "ADDED_TOAST": "ジョブキューに追加しました: {label}",
     "START_BUTTON": "キュー開始",
     "PAUSE_BUTTON": "現在ジョブ後に一時停止",
+    "CANCEL_BUTTON": "中止",
     "CLEAR_BUTTON": "完了済みを消去",
     "EMPTY_STATE": "キューにジョブがありません。画像タブまたは動画タブの「+ キュー追加」から連続処理を予約できます。",
     "STATUS_PENDING": "待機中",

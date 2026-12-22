@@ -1,6 +1,8 @@
 import fs from "fs";
 import os from "os";
 import path, { parse } from "path";
+import { isBatchImage } from "../../common/batch-output-helpers";
+import countOccurrences from "../../common/count-occurrences";
 import decodePath from "../../common/decode-path";
 import { ELECTRON_COMMANDS } from "../../common/electron-commands";
 import getDirectoryFromPath from "../../common/get-directory-from-path";
@@ -31,19 +33,14 @@ import {
   MultiModelUpscaylPayload,
   VideoUpscaylPayload,
 } from "../../common/types/types";
-import {
-  getFallbackTileSize,
-  isVulkanMemoryError,
-  VULKAN_MEMORY_ERROR_MESSAGE,
-} from "../../common/vulkan-memory";
 import { getMainWindow } from "../main-window";
 import {
-  childProcesses,
-  removeChildProcess,
-  savedCustomModelsPath,
-  setStopped,
-  stopped,
-} from "../utils/config-variables";
+  createIntermediateDir,
+  listNewBatchOutputs,
+  removeIntermediateDir,
+  snapshotFolder,
+} from "../utils/batch-files";
+import { savedCustomModelsPath } from "../utils/config-variables";
 import { copyMetadata } from "../utils/copy-metadata";
 import {
   getBatchArguments,
@@ -52,10 +49,17 @@ import {
   getSingleImageArguments,
 } from "../utils/get-arguments";
 import { modelsPath } from "../utils/get-resource-paths";
+import {
+  finishJob,
+  JobContext,
+  startJob,
+  STOPPED_ERROR,
+  stopJobs,
+} from "../utils/job-context";
 import logit from "../utils/logit";
+import { runUpscayl, runWithTileRetry } from "../utils/run-upscayl";
 import showNotification from "../utils/show-notification";
 import slash from "../utils/slash";
-import { spawnUpscayl } from "../utils/spawn-upscayl";
 import { runFaceRestore } from "./face-restore";
 import { runVideoUpscaylJob } from "./video-upscayl";
 
@@ -75,91 +79,16 @@ const broadcastQueue = () => {
   mainWindow.webContents.send(ELECTRON_COMMANDS.QUEUE_UPDATE, getSnapshot());
 };
 
-const runBinaryPromise = (
-  args: string[],
-  onPercent: (pct: number) => void,
-): Promise<void> =>
-  new Promise((resolve, reject) => {
-    if (stopped) {
-      reject(new Error("__STOPPED__"));
-      return;
-    }
-    const tracked = spawnUpscayl(args, logit);
-    childProcesses.push(tracked);
-    let stderrTail = "";
-    let settled = false;
-
-    tracked.process.stderr.on("data", (buf: Buffer) => {
-      if (settled) return;
-      const text = buf.toString();
-      stderrTail = (stderrTail + text).slice(-800);
-      const match = text.match(/(\d+(?:\.\d+)?)%/);
-      if (match) {
-        const pct = parseFloat(match[1]);
-        if (Number.isFinite(pct)) onPercent(pct);
-      }
-      if (isVulkanMemoryError(stderrTail)) {
-        settled = true;
-        removeChildProcess(tracked);
-        tracked.kill();
-        reject(new Error("__VULKAN_OOM__"));
-      }
-    });
-
-    tracked.process.on("error", (err) => {
-      if (settled) return;
-      settled = true;
-      removeChildProcess(tracked);
-      reject(err);
-    });
-
-    tracked.process.on("close", (code) => {
-      removeChildProcess(tracked);
-      if (settled) return;
-      settled = true;
-      if (stopped) {
-        reject(new Error("__STOPPED__"));
-        return;
-      }
-      if (code !== 0) {
-        if (isVulkanMemoryError(stderrTail)) {
-          reject(new Error("__VULKAN_OOM__"));
-        } else {
-          reject(new Error(stderrTail.trim() || `Exit code ${code}`));
-        }
-        return;
-      }
-      resolve();
-    });
-  });
-
-async function runWithTileRetry(
-  initialTileSize: number,
-  runner: (tileSize: number) => Promise<void>,
-): Promise<void> {
-  let tile = initialTileSize;
-  let retries = 0;
-  while (true) {
-    try {
-      await runner(tile);
-      return;
-    } catch (err: any) {
-      if (err?.message === "__VULKAN_OOM__") {
-        const next = getFallbackTileSize(tile);
-        if (next !== null && retries < 6) {
-          retries += 1;
-          tile = next;
-          await new Promise((r) => setTimeout(r, 600));
-          continue;
-        }
-        throw new Error(VULKAN_MEMORY_ERROR_MESSAGE);
-      }
-      throw err;
-    }
+const assertOutput = (outFile: string) => {
+  if (!fs.existsSync(outFile)) {
+    throw new Error("The upscaler finished without creating an output file.");
   }
-}
+};
 
-async function executeJob(job: QueueJob): Promise<string> {
+async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
+  const run = (args: string[], onPercent: (percent: number) => void) =>
+    runUpscayl({ job: context, args, label: job.label, onPercent });
+
   const updateProgress = (percent: number) => {
     queueJobs = updateQueueJob(queueJobs, job.id, {
       progress: Math.max(0, Math.min(100, Math.round(percent))),
@@ -169,11 +98,11 @@ async function executeJob(job: QueueJob): Promise<string> {
 
   if (job.type === "video") {
     const payload = job.payload as VideoUpscaylPayload;
-    const doneInfo = await runVideoUpscaylJob(payload, {
+    const doneInfo = await runVideoUpscaylJob(context, payload, {
       onProgress: (info) => updateProgress(info.percent),
     });
     if (!doneInfo) {
-      throw new Error(stopped ? "__STOPPED__" : "Video upscale did not produce output.");
+      throw new Error(context.stopped ? STOPPED_ERROR : "Video upscale did not produce output.");
     }
     return doneInfo.outputPath;
   }
@@ -190,14 +119,25 @@ async function executeJob(job: QueueJob): Promise<string> {
     const outFile = `${outputDir}${slash}${fileName}_upscayl_${
       useCustomWidth ? `${customWidth}px_` : `${payload.scale}x_`
     }${payload.model}.${payload.saveImageAs}`;
+
+    // Same rule as the main button: only a single pass reuses existing files.
+    if (
+      job.type === "image" &&
+      !(payload as ImageUpscaylPayload).overwrite &&
+      fs.existsSync(outFile)
+    ) {
+      logit("✅ Already upscayled at: ", outFile);
+      return outFile;
+    }
+
     const resolvedModels =
       payload.model in MODELS
         ? modelsPath
         : (savedCustomModelsPath ?? modelsPath);
 
-    await runWithTileRetry(payload.tileSize, async (tileSize) => {
+    await runWithTileRetry(context, payload.tileSize, async (tileSize) => {
       if (job.type === "double") {
-        await runBinaryPromise(
+        await run(
           getDoubleUpscaleArguments({
             inputDir,
             fullfileName: fileNameWithExt,
@@ -213,7 +153,7 @@ async function executeJob(job: QueueJob): Promise<string> {
           }),
           (pct) => updateProgress(pct * 0.5),
         );
-        await runBinaryPromise(
+        await run(
           getDoubleUpscaleSecondPassArguments({
             outFile,
             modelsPath: resolvedModels,
@@ -230,7 +170,7 @@ async function executeJob(job: QueueJob): Promise<string> {
           (pct) => updateProgress(50 + pct * 0.5),
         );
       } else {
-        await runBinaryPromise(
+        await run(
           getSingleImageArguments({
             inputDir,
             fileNameWithExt,
@@ -250,11 +190,12 @@ async function executeJob(job: QueueJob): Promise<string> {
         );
       }
     });
+    assertOutput(outFile);
 
     if (payload.faceRestore && fs.existsSync(outFile)) {
-      await runFaceRestore(outFile, payload.faceRestoreStrength);
+      await runFaceRestore(context, outFile, payload.faceRestoreStrength);
     }
-    if (payload.copyMetadata && fs.existsSync(outFile)) {
+    if (payload.copyMetadata && !context.stopped && fs.existsSync(outFile)) {
       try {
         await copyMetadata(imagePath, outFile);
       } catch {}
@@ -274,7 +215,7 @@ async function executeJob(job: QueueJob): Promise<string> {
     const customWidth = useCustomWidth ? payload.customWidth : "";
 
     for (let i = 0; i < models.length; i += 1) {
-      if (stopped) throw new Error("__STOPPED__");
+      context.throwIfStopped();
       const modelId = models[i];
       const outFile = buildMultiModelOutputPath({
         outputDir,
@@ -287,12 +228,17 @@ async function executeJob(job: QueueJob): Promise<string> {
         saveImageAs: payload.saveImageAs,
         doubleUpscale: payload.doubleUpscale === true,
       });
+      if (!payload.overwrite && fs.existsSync(outFile)) {
+        logit("✅ Reusing existing output: ", outFile);
+        updateProgress(((i + 1) / models.length) * 100);
+        continue;
+      }
       const resolvedModels =
         modelId in MODELS ? modelsPath : (savedCustomModelsPath ?? modelsPath);
 
-      await runWithTileRetry(payload.tileSize, async (tileSize) => {
+      await runWithTileRetry(context, payload.tileSize, async (tileSize) => {
         if (payload.doubleUpscale) {
-          await runBinaryPromise(
+          await run(
             getDoubleUpscaleArguments({
               inputDir,
               fullfileName: fileNameWithExt,
@@ -309,7 +255,7 @@ async function executeJob(job: QueueJob): Promise<string> {
             (pct) =>
               updateProgress(((i + (pct / 100) * 0.5) / models.length) * 100),
           );
-          await runBinaryPromise(
+          await run(
             getDoubleUpscaleSecondPassArguments({
               outFile,
               modelsPath: resolvedModels,
@@ -329,7 +275,7 @@ async function executeJob(job: QueueJob): Promise<string> {
               ),
           );
         } else {
-          await runBinaryPromise(
+          await run(
             getSingleImageArguments({
               inputDir,
               fileNameWithExt,
@@ -349,11 +295,12 @@ async function executeJob(job: QueueJob): Promise<string> {
           );
         }
       });
+      assertOutput(outFile);
 
       if (payload.faceRestore && fs.existsSync(outFile)) {
-        await runFaceRestore(outFile, payload.faceRestoreStrength);
+        await runFaceRestore(context, outFile, payload.faceRestoreStrength);
       }
-      if (payload.copyMetadata && fs.existsSync(outFile)) {
+      if (payload.copyMetadata && !context.stopped && fs.existsSync(outFile)) {
         try {
           await copyMetadata(imagePath, outFile);
         } catch {}
@@ -377,53 +324,72 @@ async function executeJob(job: QueueJob): Promise<string> {
   fs.mkdirSync(outputFolderPath, { recursive: true });
   const resolvedModels =
     payload.model in MODELS ? modelsPath : (savedCustomModelsPath ?? modelsPath);
+  const outputsBefore = snapshotFolder(outputFolderPath);
+  const totalImages = fs
+    .readdirSync(inputDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && isBatchImage(entry.name)).length;
   const threads =
     payload.threads?.trim() ||
-    getThreadCount({ totalImages: 10, cpuCount: os.cpus().length });
+    getThreadCount({ totalImages, cpuCount: os.cpus().length });
+  const totalPasses = payload.doubleUpscale ? 2 : 1;
+  const intermediateDir = payload.doubleUpscale
+    ? createIntermediateDir(outputBase)
+    : "";
 
-  await runWithTileRetry(payload.tileSize, async (tileSize) => {
-    await runBinaryPromise(
-      getBatchArguments({
-        inputDir,
-        outputDir: outputFolderPath,
-        modelsPath: resolvedModels,
-        model: payload.model,
-        gpuId: payload.gpuId,
-        saveImageAs: payload.saveImageAs,
-        scale: payload.scale,
-        customWidth,
-        compression: payload.compression,
-        tileSize,
-        ttaMode: payload.ttaMode,
-        threads,
-      }),
-      updateProgress,
-    );
-  });
+  try {
+    for (let pass = 1; pass <= totalPasses; pass += 1) {
+      await runWithTileRetry(context, payload.tileSize, async (tileSize) => {
+        let completed = 0;
+        await runUpscayl({
+          job: context,
+          label: job.label,
+          args: getBatchArguments({
+            inputDir: pass === 1 ? inputDir : intermediateDir,
+            outputDir: pass === totalPasses ? outputFolderPath : intermediateDir,
+            modelsPath: resolvedModels,
+            model: payload.model,
+            gpuId: payload.gpuId,
+            saveImageAs: payload.saveImageAs,
+            scale: payload.scale,
+            customWidth,
+            compression: payload.compression,
+            tileSize,
+            ttaMode: payload.ttaMode,
+            threads,
+          }),
+          onText: (text) => {
+            const finished = countOccurrences(text, "Successful");
+            if (finished === 0 || totalImages === 0) return;
+            completed = Math.min(totalImages, completed + finished);
+            updateProgress(
+              ((pass - 1 + completed / totalImages) / totalPasses) * 100,
+            );
+          },
+        });
+      });
+    }
+  } finally {
+    removeIntermediateDir(intermediateDir);
+  }
 
-  if (payload.faceRestore || payload.copyMetadata) {
-    try {
-      const files = fs
-        .readdirSync(outputFolderPath, { withFileTypes: true })
-        .filter((e) => e.isFile())
-        .map((e) => e.name);
-      for (const file of files) {
-        if (stopped) break;
-        const outFile = path.join(outputFolderPath, file);
-        if (payload.faceRestore) {
-          await runFaceRestore(outFile, payload.faceRestoreStrength);
-        }
-        if (payload.copyMetadata) {
-          const orig = path.join(inputDir, file);
-          if (fs.existsSync(orig)) {
-            try {
-              await copyMetadata(orig, outFile);
-            } catch {}
-          }
-        }
+  const newOutputs = listNewBatchOutputs(
+    inputDir,
+    outputFolderPath,
+    payload.saveImageAs,
+    outputsBefore,
+  );
+  for (const { input, output } of newOutputs) {
+    context.throwIfStopped();
+    const outFile = path.join(outputFolderPath, output);
+    if (payload.faceRestore) {
+      await runFaceRestore(context, outFile, payload.faceRestoreStrength);
+    }
+    if (payload.copyMetadata && !context.stopped) {
+      try {
+        await copyMetadata(path.join(inputDir, input), outFile);
+      } catch (error) {
+        logit("⚠️ Could not copy metadata in queued batch job: ", error);
       }
-    } catch (err) {
-      logit("⚠️ Post-processing warning in queued batch job: ", err);
     }
   }
 
@@ -434,7 +400,6 @@ async function processQueueLoop(): Promise<void> {
   if (queueRunning) return;
   queueRunning = true;
   queuePaused = false;
-  setStopped(false);
   broadcastQueue();
 
   let completedInRun = 0;
@@ -452,8 +417,10 @@ async function processQueueLoop(): Promise<void> {
       broadcastQueue();
       logit(`📋 Queue starting [${next.type}]: ${next.label}`);
 
+      const context = startJob("queue");
       try {
-        const outputPath = await executeJob(next);
+        const outputPath = await executeJob(next, context);
+        context.throwIfStopped();
         queueJobs = updateQueueJob(queueJobs, next.id, {
           status: "done",
           progress: 100,
@@ -463,7 +430,7 @@ async function processQueueLoop(): Promise<void> {
         completedInRun += 1;
         logit(`✅ Queue finished: ${next.label}`);
       } catch (err: any) {
-        const isStopped = stopped || err?.message === "__STOPPED__";
+        const isStopped = context.stopped;
         queueJobs = updateQueueJob(queueJobs, next.id, {
           status: isStopped ? "cancelled" : "error",
           finishedAt: Date.now(),
@@ -472,10 +439,8 @@ async function processQueueLoop(): Promise<void> {
             : err?.message ?? String(err),
         });
         logit(`❌ Queue job failed (${next.label}): `, err?.message ?? err);
-        if (isStopped) {
-          queuePaused = true;
-          break;
-        }
+      } finally {
+        finishJob(context);
       }
 
       broadcastQueue();
@@ -547,6 +512,14 @@ export async function handleQueueClear(): Promise<QueueSnapshot> {
 export async function handleQueueStart(): Promise<QueueSnapshot> {
   queuePaused = false;
   processQueueLoop();
+  return getSnapshot();
+}
+
+/** Cancel the running job and leave the remaining jobs paused. */
+export async function handleQueueCancel(): Promise<QueueSnapshot> {
+  if (queueRunning) queuePaused = true;
+  stopJobs("queue");
+  broadcastQueue();
   return getSnapshot();
 }
 

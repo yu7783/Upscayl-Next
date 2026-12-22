@@ -77,7 +77,9 @@ def restore_with_gfpgan(
         bg_upsampler=None,
     )
 
-    img = cv2.imread(input_path, cv2.IMREAD_UNCHANGED)
+    # cv2.imread/imwrite cannot open non-ASCII paths on Windows, so NumPy and
+    # Python do the file access.
+    img = cv2.imdecode(np.fromfile(input_path, dtype=np.uint8), cv2.IMREAD_UNCHANGED)
     if img is None:
         raise RuntimeError(f"Could not read image: {input_path}")
 
@@ -111,7 +113,10 @@ def restore_with_gfpgan(
             [restored[:, :, 0], restored[:, :, 1], restored[:, :, 2], alpha_channel]
         )
 
-    cv2.imwrite(output_path, restored)
+    encoded_ok, encoded = cv2.imencode(Path(output_path).suffix or ".png", restored)
+    if not encoded_ok:
+        raise RuntimeError(f"Could not encode image: {output_path}")
+    Path(output_path).write_bytes(encoded.tobytes())
 
 
 def main() -> int:
@@ -129,7 +134,7 @@ def main() -> int:
         print(
             json.dumps(
                 {
-                    "available": len(engines) > 0,
+                    "available": "gfpgan" in engines,
                     "engines": engines,
                     "python": sys.executable,
                 }

@@ -81,7 +81,7 @@ import Header from "../header";
 import { ChevronLeftIcon } from "../icons/original-icons";
 import { logAtom } from "@/atoms/log-atom";
 import { ELECTRON_COMMANDS } from "@common/electron-commands";
-import { resolveUpscaylMode } from "@common/resolve-upscayl-mode";
+import { getQueueJobType, resolveUpscaylMode } from "@common/resolve-upscayl-mode";
 import useUpscaylVersion from "../hooks/use-upscayl-version";
 import useTranslation from "../hooks/use-translation";
 import UpscaylLogo from "./upscayl-logo";
@@ -698,7 +698,7 @@ const Sidebar = ({
     const snap: QueueSnapshot = await window.electron.invoke(
       ELECTRON_COMMANDS.QUEUE_ADD,
       {
-        type: mode,
+        type: getQueueJobType(mode),
         label,
         detail,
         payload,

@@ -6,7 +6,7 @@ import {
   BatchVideoUpscaylPayload,
 } from "../../common/types/types";
 import { getMainWindow } from "../main-window";
-import { setStopped, stopped } from "../utils/config-variables";
+import { finishJob, startJob } from "../utils/job-context";
 import logit from "../utils/logit";
 import showNotification from "../utils/show-notification";
 import { runVideoUpscaylJob } from "./video-upscayl";
@@ -31,17 +31,17 @@ const batchVideoUpscayl = async (_event, payload: BatchVideoUpscaylPayload) => {
     return;
   }
 
-  setStopped(false);
+  const job = startJob("interactive");
 
   const results: BatchVideoItemResult[] = [];
   logit(`🎬 Starting Batch Video Upscale (${videoPaths.length} videos)`);
 
   for (let i = 0; i < videoPaths.length; i += 1) {
-    if (stopped) break;
+    if (job.stopped) break;
     const videoPath = videoPaths[i];
 
     const emitBatchProgress = (videoProgress: any, itemFraction: number) => {
-      if (!mainWindow || mainWindow.isDestroyed()) return;
+      if (job.stopped || mainWindow.isDestroyed()) return;
       const overallFraction = (i + itemFraction) / videoPaths.length;
       const info: BatchVideoProgressInfo = {
         videoIndex: i + 1,
@@ -66,6 +66,7 @@ const batchVideoUpscayl = async (_event, payload: BatchVideoUpscaylPayload) => {
 
     try {
       const doneInfo = await runVideoUpscaylJob(
+        job,
         {
           ...payload,
           videoPath,
@@ -79,7 +80,7 @@ const batchVideoUpscayl = async (_event, payload: BatchVideoUpscaylPayload) => {
         },
       );
 
-      if (stopped || !doneInfo) {
+      if (job.stopped || !doneInfo) {
         break;
       }
 
@@ -89,7 +90,7 @@ const batchVideoUpscayl = async (_event, payload: BatchVideoUpscaylPayload) => {
         doneInfo,
       });
     } catch (error: any) {
-      if (stopped) break;
+      if (job.stopped) break;
       const errMsg = error instanceof Error ? error.message : String(error);
       logit(`❌ Batch video failed (${videoPath}): `, errMsg);
       results.push({
@@ -100,15 +101,18 @@ const batchVideoUpscayl = async (_event, payload: BatchVideoUpscaylPayload) => {
     }
   }
 
+  finishJob(job);
+  // A newer run already owns the progress bar and the result view.
+  if (job.superseded) return;
   mainWindow.setProgressBar(-1);
 
   const donePayload: BatchVideoDonePayload = {
     results,
-    stopped,
+    stopped: job.stopped,
   };
   mainWindow.webContents.send(ELECTRON_COMMANDS.BATCH_VIDEO_DONE, donePayload);
 
-  if (!stopped) {
+  if (!job.stopped) {
     const succeeded = results.filter((r) => r.status === "done").length;
     showNotification(
       "Upscayl-Next",

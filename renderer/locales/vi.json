@@ -33,6 +33,7 @@
       "TITLE": "THÊM MÔ HÌNH TÙY CHỈNH",
       "BUTTON_FOLDER": "Chọn thư mục",
       "DESCRIPTION": "Bạn có thể thêm mô hình của riêng mình một cách dễ dàng. Để biết thêm chi tiết:",
+      "SUPPORTED_FORMATS": "Định dạng được hỗ trợ: NCNN (.param + .bin), ONNX (.onnx), PyTorch (.pth, .pt, .ckpt, .safetensors).",
       "LINK_TITLE": "Kho lưu trữ Mô hình Tùy chỉnh"
     },
     "CUSTOM_INPUT_RESOLUTION": {

@@ -69,7 +69,9 @@ def _window(length: int, ramp: int) -> np.ndarray:
     weights = np.ones(length, dtype=np.float32)
     ramp = max(0, min(ramp, length // 2))
     if ramp > 0:
-        rising = np.linspace(0.0, 1.0, ramp, dtype=np.float32)
+        # Never use a weight of 0: border pixels are covered by one tile only
+        # and would turn black after dividing by the summed weights.
+        rising = np.linspace(0.0, 1.0, ramp + 2, dtype=np.float32)[1:-1]
         weights[:ramp] = rising
         weights[-ramp:] = rising[::-1]
     return weights

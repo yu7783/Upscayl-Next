@@ -1,36 +1,50 @@
-const Ajv = require("ajv");
-const path = require("path");
 const fs = require("fs");
+const path = require("path");
+const Ajv = require("ajv");
 const { generateSchema } = require("./generate-schema");
 
-const ajv = new Ajv();
+// These languages must be complete. Other languages may miss newer texts: the
+// app shows the English text for them.
+const COMPLETE_LANGUAGES = ["ja.json"];
+
+const localesDir = path.join(__dirname, "..", "renderer", "locales");
+const readLocale = (file) =>
+  JSON.parse(fs.readFileSync(path.join(localesDir, file), "utf-8"));
+
+const countTexts = (value) =>
+  typeof value === "object" && value !== null
+    ? Object.values(value).reduce((sum, item) => sum + countTexts(item), 0)
+    : 1;
 
 console.log("Validating language files...");
 
-// Load the base language file (en.json)
-const enJsonPath = path.join(__dirname, "..", "renderer", "locales", "en.json");
-const enJson = JSON.parse(fs.readFileSync(enJsonPath, "utf-8"));
+const base = readLocale("en.json");
+const validate = new Ajv({ allErrors: true }).compile(generateSchema(base));
+let failed = false;
 
-// Generate the schema for en.json
-const enSchema = generateSchema(enJson);
-const validate = ajv.compile(enSchema);
+for (const file of fs.readdirSync(localesDir).sort()) {
+  if (!file.endsWith(".json") || file === "en.json") continue;
 
-// Validate other language files
-const localesDir = path.join(__dirname, "..", "renderer", "locales");
-const languageFiles = fs
-  .readdirSync(localesDir)
-  .filter((file) => file !== "en.json");
+  const errors = validate(readLocale(file)) ? [] : validate.errors;
+  const missing = errors.filter((error) => error.keyword === "required");
+  const invalid = errors.filter((error) => error.keyword !== "required");
 
-languageFiles.forEach((file) => {
-  const filePath = path.join(localesDir, file);
-  const jsonData = JSON.parse(fs.readFileSync(filePath, "utf-8"));
-
-  const valid = validate(jsonData);
-
-  if (!valid) {
+  if (invalid.length > 0 || (missing.length > 0 && COMPLETE_LANGUAGES.includes(file))) {
+    failed = true;
     console.error(`Errors in ${file}:`);
-    console.error(validate.errors);
+    console.error(errors.map((error) => `  ${error.dataPath} ${error.message}`).join("\n"));
+  } else if (missing.length > 0) {
+    const count = missing.reduce((sum, error) => {
+      const parent = error.dataPath
+        .split(".")
+        .filter(Boolean)
+        .reduce((value, key) => value[key], base);
+      return sum + countTexts(parent[error.params.missingProperty]);
+    }, 0);
+    console.warn(`${file}: ${count} texts are not translated and appear in English.`);
   } else {
     console.log(`${file} is valid.`);
   }
-});
+}
+
+if (failed) process.exitCode = 1;

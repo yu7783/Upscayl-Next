@@ -566,6 +566,7 @@ export function buildVideoEncodeArgs({
   trimStartSeconds = null,
   trimDurationSeconds = null,
   ffmpegInterpolateFps = null,
+  interpolatedFrameCount = null,
   segmentOnly = false,
 }: {
   fpsRational: string;
@@ -583,6 +584,8 @@ export function buildVideoEncodeArgs({
   trimStartSeconds?: number | null;
   trimDurationSeconds?: number | null;
   ffmpegInterpolateFps?: string | null;
+  /** Exact number of frames the interpolated output must have. */
+  interpolatedFrameCount?: number | null;
   segmentOnly?: boolean;
 }): string[] {
   const profile = resolveVideoEncodingProfile({ codec, container, quality });
@@ -633,11 +636,18 @@ export function buildVideoEncodeArgs({
 
   const filters = ["pad=ceil(iw/2)*2:ceil(ih/2)*2"];
   if (ffmpegInterpolateFps) {
+    // minterpolate drops the frames after the last input it can look ahead
+    // to. Holding the last frame gives it that lookahead; `-frames:v` below
+    // removes the surplus so the video keeps its length and stays in sync.
+    filters.push("tpad=stop_mode=clone:stop=4");
     filters.push(
       `minterpolate=fps=${ffmpegInterpolateFps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1`,
     );
   }
   args.push("-vf", filters.join(","));
+  if (ffmpegInterpolateFps && interpolatedFrameCount) {
+    args.push("-frames:v", String(interpolatedFrameCount));
+  }
 
   if (hardwareEncoder && profile.codec !== "vp9") {
     args.push(...getHardwareEncoderArgs(hardwareEncoder, profile.quality));

@@ -198,6 +198,17 @@ const JobQueueDrawer = ({
                         📂
                       </button>
                     )}
+                    {job.status === "running" && (
+                      <button
+                        type="button"
+                        className="btn btn-error btn-outline btn-xs"
+                        onClick={() =>
+                          invokeQueue(ELECTRON_COMMANDS.QUEUE_CANCEL)
+                        }
+                      >
+                        ■ {t("JOB_QUEUE.CANCEL_BUTTON")}
+                      </button>
+                    )}
                     {job.status !== "running" && (
                       <button
                         type="button"

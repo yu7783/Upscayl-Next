@@ -1,6 +1,6 @@
-# Upscayl-Next v1.3.1 Release Manifest
+# Upscayl-Next v2.0.1 Release Manifest
 
-This file lists every artifact and source file required for the GitHub `v1.3.1`
+This file lists every artifact and source file required for the GitHub `v2.0.1`
 release. App artifacts are generated into `dist/`; the custom installer is
 generated into `installer/dist/`.
 
@@ -8,10 +8,10 @@ generated into `installer/dist/`.
 
 | File | Purpose |
 | --- | --- |
-| `Upscayl-Next-Installer-1.3.1.exe` | Custom modern Electron downloader (recommended) |
-| `Upscayl-Next-Setup-1.3.1.exe` | Legacy NSIS installer / auto-update fallback |
-| `Upscayl-Next-Setup-1.3.1.exe.blockmap` | Electron auto-update block map |
-| `Upscayl-Next-Setup-1.3.1.zip` | Portable ZIP package downloaded by the custom installer |
+| `Upscayl-Next-Installer-2.0.1.exe` | Custom modern Electron downloader (recommended) |
+| `Upscayl-Next-Setup-2.0.1.exe` | Legacy NSIS installer / auto-update fallback |
+| `Upscayl-Next-Setup-2.0.1.exe.blockmap` | Electron auto-update block map |
+| `Upscayl-Next-Setup-2.0.1.zip` | Portable ZIP package downloaded by the custom installer |
 | `latest.yml` | electron-updater feed metadata |
 | `SHA256SUMS.txt` | Checksums for the assets above |
 
@@ -84,6 +84,7 @@ generated into `installer/dist/`.
 - `installer/package.json`
 - `installer/package-lock.json`
 - `installer/main.js`
+- `installer/install-files.js`
 - `installer/preload.js`
 - `installer/renderer/index.html`
 - `installer/renderer/styles.css`
@@ -115,6 +116,7 @@ generated into `installer/dist/`.
 - `RELEASE_NOTES_v1.2.6.md`
 - `RELEASE_NOTES_v1.3.0.md`
 - `RELEASE_NOTES_v1.3.1.md`
+- `RELEASE_NOTES_v2.0.1.md`
 
 ## Build and verification
 
@@ -130,15 +132,17 @@ npm run installer-app
 
 # 4. Verify checksums
 Get-Content dist/SHA256SUMS.txt
-Get-FileHash dist/Upscayl-Next-Setup-1.3.1.exe -Algorithm SHA256
-Get-FileHash installer/dist/Upscayl-Next-Installer-1.3.1.exe -Algorithm SHA256
+Get-FileHash dist/Upscayl-Next-Setup-2.0.1.exe -Algorithm SHA256
+Get-FileHash installer/dist/Upscayl-Next-Installer-2.0.1.exe -Algorithm SHA256
 ```
 
-## Release checklist
+## Release steps
 
-- [x] Version set to `1.3.1` in `package.json`, `package-lock.json`, `installer/package.json`, and `installer/package-lock.json`
-- [x] Video upscaling pipeline accelerated (GPU HW encoding, fast JPEG intermediate, hwaccel decode, double-buffered async chunks, lossless frame deduplication, GPU-optimal thread split)
-- [x] Unit test suite (`npm test`) and Next.js production build (`npm run build`) verified
-- [x] `README.md` and `RELEASE_NOTES_v1.3.1.md` updated
-- [x] GitHub Release `v1.3.1` published with Windows assets
-  (https://github.com/yu7783/Upscayl-Next/releases/tag/v1.3.1)
+1. Set the version in `package.json`, `package-lock.json`, `installer/package.json`
+   and `installer/package-lock.json`.
+2. Run `npm test` and `npm run build`, and update `README.md` and the release notes.
+3. Run the workflow **Build for Windows** on the release branch with the new tag.
+   It tests, builds, writes `SHA256SUMS.txt`, creates a **draft** release from
+   `RELEASE_NOTES_<tag>.md` if there is none, and uploads the assets. A draft stays
+   invisible to the updater and the downloader.
+4. Check the assets, then publish the draft.

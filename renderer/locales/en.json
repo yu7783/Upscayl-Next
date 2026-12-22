@@ -536,6 +536,7 @@
     "ADDED_TOAST": "Added to job queue: {label}",
     "START_BUTTON": "Start Queue",
     "PAUSE_BUTTON": "Pause After Current",
+    "CANCEL_BUTTON": "Cancel",
     "CLEAR_BUTTON": "Clear Finished",
     "EMPTY_STATE": "No jobs in queue. Use \"+ Queue\" in Image or Video tabs to schedule background runs.",
     "STATUS_PENDING": "Queued",

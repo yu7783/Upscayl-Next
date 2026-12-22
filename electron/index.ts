@@ -14,6 +14,7 @@ import batchVideoUpscayl from "./commands/batch-video-upscayl";
 import {
   handleDiscardVideoSession,
   handleListVideoSessions,
+  removeOrphanedVideoSessions,
 } from "./commands/video-sessions";
 import { handleCheckFfmpeg, handleGetVideoInfo } from "./commands/video-info";
 import multiModelUpscayl from "./commands/multi-model-upscayl";
@@ -28,6 +29,7 @@ import {
 } from "./commands/model-manager";
 import {
   handleQueueAdd,
+  handleQueueCancel,
   handleQueueClear,
   handleQueueGet,
   handleQueuePause,
@@ -49,6 +51,7 @@ import { FEATURE_FLAGS } from "../common/feature-flags";
 import settings from "electron-settings";
 import pasteImage from "./commands/paste-image";
 import { cleanupAllTempDirs } from "./utils/config-variables";
+import { stopAllJobs } from "./utils/job-context";
 import path from "path";
 
 // INITIALIZATION
@@ -90,6 +93,7 @@ app.on("ready", async () => {
   });
 
   createMainWindow();
+  removeOrphanedVideoSessions();
 
   log.info(
     "🆙 Upscayl-Next version:",
@@ -119,6 +123,7 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", () => {
+  stopAllJobs();
   cleanupAllTempDirs();
 });
 
@@ -201,6 +206,7 @@ ipcMain.handle(ELECTRON_COMMANDS.QUEUE_REORDER, handleQueueReorder);
 ipcMain.handle(ELECTRON_COMMANDS.QUEUE_CLEAR, handleQueueClear);
 ipcMain.handle(ELECTRON_COMMANDS.QUEUE_START, handleQueueStart);
 ipcMain.handle(ELECTRON_COMMANDS.QUEUE_PAUSE, handleQueuePause);
+ipcMain.handle(ELECTRON_COMMANDS.QUEUE_CANCEL, handleQueueCancel);
 
 ipcMain.on(ELECTRON_COMMANDS.UPSCAYL_VIDEO, videoUpscayl);
 

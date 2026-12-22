@@ -67,6 +67,7 @@ const ELECTRON_COMMANDS = {
   QUEUE_CLEAR: "Job Queue Clear Finished",
   QUEUE_START: "Job Queue Start",
   QUEUE_PAUSE: "Job Queue Pause",
+  QUEUE_CANCEL: "Job Queue Cancel Running Job",
   QUEUE_REORDER: "Job Queue Reorder Job",
   QUEUE_UPDATE: "Job Queue State Update",
 } as const;

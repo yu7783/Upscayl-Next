@@ -6,6 +6,7 @@ import {
   getPythonExecutable,
   nativeBackendRoot,
 } from "../utils/get-native-backend";
+import { JobContext } from "../utils/job-context";
 import logit from "../utils/logit";
 
 const faceRestoreScript = path.join(
@@ -14,7 +15,25 @@ const faceRestoreScript = path.join(
   "face_restore.py",
 );
 
+let availableStatus: FaceRestoreStatus | null = null;
+
+/**
+ * Probing starts Python synchronously. Remember a positive answer so a batch
+ * does not block the main process once per image.
+ */
 export function checkFaceRestoreStatus(): FaceRestoreStatus {
+  if (
+    availableStatus?.pythonPath &&
+    fs.existsSync(availableStatus.pythonPath)
+  ) {
+    return availableStatus;
+  }
+  const status = probeFaceRestoreStatus();
+  availableStatus = status.available ? status : null;
+  return status;
+}
+
+function probeFaceRestoreStatus(): FaceRestoreStatus {
   const pythonPath = getPythonExecutable();
   if (!pythonPath) {
     return {
@@ -73,9 +92,11 @@ export async function handleCheckFaceRestore(): Promise<FaceRestoreStatus> {
  * a failed restoration never corrupts the upscaled output.
  */
 export async function runFaceRestore(
+  job: JobContext,
   imagePath: string,
   strengthPercent = 70,
 ): Promise<{ applied: boolean; warning?: string }> {
+  if (job.stopped) return { applied: false };
   const status = checkFaceRestoreStatus();
   if (!status.available || !status.pythonPath) {
     return {
@@ -107,6 +128,7 @@ export async function runFaceRestore(
       ],
       { windowsHide: true },
     );
+    job.track({ process: child, kill: () => child.kill() });
 
     let stderr = "";
     child.stderr.on("data", (chunk: Buffer) => {
@@ -124,7 +146,7 @@ export async function runFaceRestore(
     });
 
     child.on("close", (code) => {
-      if (code === 0 && fs.existsSync(tmpOut)) {
+      if (code === 0 && !job.stopped && fs.existsSync(tmpOut)) {
         try {
           fs.renameSync(tmpOut, imagePath);
           logit(`✨ Face restoration applied (${Math.round(weight * 100)}%): `, imagePath);
@@ -148,6 +170,10 @@ export async function runFaceRestore(
       try {
         if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut);
       } catch {}
+      if (job.stopped) {
+        resolve({ applied: false });
+        return;
+      }
       resolve({
         applied: false,
         warning: `Face restoration skipped: ${stderr.trim() || `exit code ${code}`}`,

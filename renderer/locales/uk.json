@@ -33,6 +33,7 @@
       "TITLE": "ДОДАТИ ВЛАСНІ МОДЕЛІ",
       "BUTTON_FOLDER": "Обрати теку",
       "DESCRIPTION": "Ви можете легко додати власні моделі. Для детальнішої інформації:",
+      "SUPPORTED_FORMATS": "Підтримувані формати: NCNN (.param + .bin), ONNX (.onnx), PyTorch (.pth, .pt, .ckpt, .safetensors).",
       "LINK_TITLE": "Репозиторій користувацьких моделей"
     },
     "CUSTOM_INPUT_RESOLUTION": {

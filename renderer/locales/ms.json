@@ -33,6 +33,7 @@
       "TITLE": "TAMBAH MODEL KHAS",
       "BUTTON_FOLDER": "Pilih Folder",
       "DESCRIPTION": "Anda boleh menambah model anda sendiri dengan mudah. Untuk maklumat lanjut:",
+      "SUPPORTED_FORMATS": "Format yang disokong: NCNN (.param + .bin), ONNX (.onnx), PyTorch (.pth, .pt, .ckpt, .safetensors).",
       "LINK_TITLE": "Repositori Model Khas"
     },
     "CUSTOM_INPUT_RESOLUTION": {

@@ -33,6 +33,7 @@
       "TITLE": "أضف نموذجًا مخصصًا",
       "BUTTON_FOLDER": "اختر مجلد",
       "DESCRIPTION": "يمكنك اضافة نماذجك بسهولة, للمزيد من المعلومات:",
+      "SUPPORTED_FORMATS": "الصيغ المدعومة: NCNN (.param + .bin), ONNX (.onnx), PyTorch (.pth, .pt, .ckpt, .safetensors).",
       "LINK_TITLE": "مستودع لنموذج مخصص"
     },
     "CUSTOM_INPUT_RESOLUTION": {

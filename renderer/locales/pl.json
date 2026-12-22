@@ -33,6 +33,7 @@
       "TITLE": "DODAJ NIESTANDARDOWE MODELE",
       "BUTTON_FOLDER": "Wybierz Folder",
       "DESCRIPTION": "Możesz dodać łatwo niestandardowe modele. Więcej szczegółów:",
+      "SUPPORTED_FORMATS": "Obsługiwane formaty: NCNN (.param + .bin), ONNX (.onnx), PyTorch (.pth, .pt, .ckpt, .safetensors).",
       "LINK_TITLE": "Repozytorium modeli niestandardowych"
     },
     "CUSTOM_INPUT_RESOLUTION": {

@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 
 const {
+  getQueueJobType,
   resolveUpscaylMode,
 } = require("../export/common/resolve-upscayl-mode.js");
 const decodePath = require("../export/common/decode-path.js").default;
@@ -104,4 +105,11 @@ test("a literal percent in a raw Windows path does not throw", () => {
 
 test("an encoded percent sign is still decoded", () => {
   assert.equal(decodePath("D:\\50%25 off\\a.png"), "D:\\50% off\\a.png");
+});
+
+test("a single image is queued under the type the queue understands", () => {
+  assert.equal(getQueueJobType("single"), "image");
+  for (const mode of ["double", "batch", "multi-model"]) {
+    assert.equal(getQueueJobType(mode), mode);
+  }
 });

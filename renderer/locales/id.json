@@ -33,6 +33,7 @@
       "TITLE": "TAMBAHKAN MODEL KUSTOM",
       "BUTTON_FOLDER": "Pilih Folder",
       "DESCRIPTION": "Anda dapat menambahkan model Anda sendiri dengan mudah. Untuk detail lebih lanjut:",
+      "SUPPORTED_FORMATS": "Format yang didukung: NCNN (.param + .bin), ONNX (.onnx), PyTorch (.pth, .pt, .ckpt, .safetensors).",
       "LINK_TITLE": "Repositori Model Kustom"
     },
     "CUSTOM_INPUT_RESOLUTION": {

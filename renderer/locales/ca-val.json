@@ -33,6 +33,7 @@
       "TITLE": "AFIG MODELS PERSONALITZATS",
       "BUTTON_FOLDER": "Selecciona carpeta",
       "DESCRIPTION": "Podeu afegir els vostres propis models fàcilment. Per a més detalls:",
+      "SUPPORTED_FORMATS": "Formats compatibles: NCNN (.param + .bin), ONNX (.onnx), PyTorch (.pth, .pt, .ckpt, .safetensors).",
       "LINK_TITLE": "Repositori de models personalitzats"
     },
     "CUSTOM_INPUT_RESOLUTION": {

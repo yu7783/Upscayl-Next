@@ -1,3 +1,5 @@
+import type { QueueJobType } from "./job-queue-helpers";
+
 export type UpscaylMode =
   | "batch"
   | "multi-model"
@@ -40,4 +42,11 @@ export function resolveUpscaylMode({
   }
 
   return doubleUpscayl ? "double" : "single";
+}
+
+/** The queue calls a single image job "image". */
+export function getQueueJobType(
+  mode: Exclude<UpscaylMode, "invalid">,
+): QueueJobType {
+  return mode === "single" ? "image" : mode;
 }

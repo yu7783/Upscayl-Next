@@ -33,6 +33,7 @@
       "TITLE": "ÖZEL MODELLER EKLE",
       "BUTTON_FOLDER": "Klasör Seçin",
       "DESCRIPTION": "Kendi modellerini zahmetsizce ekleyebilirsin. Detaylar için:",
+      "SUPPORTED_FORMATS": "Desteklenen biçimler: NCNN (.param + .bin), ONNX (.onnx), PyTorch (.pth, .pt, .ckpt, .safetensors).",
       "LINK_TITLE": "Özel Model Deposu"
     },
     "CUSTOM_INPUT_RESOLUTION": {

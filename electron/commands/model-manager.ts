@@ -1,5 +1,5 @@
+import crypto from "crypto";
 import fs from "fs";
-import http from "http";
 import https from "https";
 import path from "path";
 import { app } from "electron";
@@ -65,12 +65,16 @@ async function refreshRendererCustomModels(modelsDir: string): Promise<void> {
 function downloadFileWithRedirects(
   url: string,
   destPath: string,
+  sha256: string,
   onProgress: (downloaded: number, total: number) => void,
   redirectsLeft = MAX_REDIRECTS,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
-    const client = url.startsWith("http://") ? http : https;
-    const req = client.get(
+    if (!url.startsWith("https://")) {
+      reject(new Error(`Refusing to download over an insecure link: ${url}`));
+      return;
+    }
+    const req = https.get(
       url,
       {
         headers: {
@@ -90,6 +94,7 @@ function downloadFileWithRedirects(
           downloadFileWithRedirects(
             nextUrl,
             destPath,
+            sha256,
             onProgress,
             redirectsLeft - 1,
           )
@@ -106,6 +111,7 @@ function downloadFileWithRedirects(
 
         const total = parseInt(res.headers["content-length"] || "0", 10) || 0;
         let downloaded = 0;
+        const hash = crypto.createHash("sha256");
         const tmpPath = `${destPath}.download.tmp`;
         const fileStream = fs.createWriteStream(tmpPath);
         const cleanupTmp = () => {
@@ -116,6 +122,7 @@ function downloadFileWithRedirects(
 
         res.on("data", (chunk: Buffer) => {
           downloaded += chunk.length;
+          hash.update(chunk);
           onProgress(downloaded, total);
         });
 
@@ -130,6 +137,11 @@ function downloadFileWithRedirects(
         fileStream.on("finish", () => {
           fileStream.close(() => {
             try {
+              if (hash.digest("hex") !== sha256) {
+                throw new Error(
+                  `The downloaded file is damaged or was modified: ${path.basename(destPath)}. Please try again.`,
+                );
+              }
               fs.renameSync(tmpPath, destPath);
               resolve();
             } catch (err) {
@@ -192,6 +204,7 @@ export async function handleModelManagerInstall(
       await downloadFileWithRedirects(
         file.url,
         dest,
+        file.sha256,
         (downloadedBytes, totalBytes) => {
           if (!mainWindow || mainWindow.isDestroyed()) return;
           const fileFraction =

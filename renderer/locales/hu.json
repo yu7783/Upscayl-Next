@@ -33,6 +33,7 @@
       "TITLE": "SAJÁT MODELL HOZZÁADÁSA",
       "BUTTON_FOLDER": "Mappa kiválasztása",
       "DESCRIPTION": "Könnyedén hozzáadhatod a saját modelled. További információért:",
+      "SUPPORTED_FORMATS": "Támogatott formátumok: NCNN (.param + .bin), ONNX (.onnx), PyTorch (.pth, .pt, .ckpt, .safetensors).",
       "LINK_TITLE": "Egyéni modellek tárhelye"
     },
     "CUSTOM_INPUT_RESOLUTION": {

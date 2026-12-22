@@ -2,10 +2,7 @@ import fs from "fs";
 import { parse } from "path";
 import { getMainWindow } from "../main-window";
 import {
-  childProcesses,
   savedCustomModelsPath,
-  setStopped,
-  stopped,
 } from "../utils/config-variables";
 import slash from "../utils/slash";
 import { spawnUpscayl } from "../utils/spawn-upscayl";
@@ -14,6 +11,7 @@ import {
   getDoubleUpscaleSecondPassArguments,
 } from "../utils/get-arguments";
 import { modelsPath } from "../utils/get-resource-paths";
+import { finishJob, startJob } from "../utils/job-context";
 import logit from "../utils/logit";
 import { ELECTRON_COMMANDS } from "../../common/electron-commands";
 import { DoubleUpscaylPayload } from "../../common/types/types";
@@ -109,7 +107,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
     saveImageAs;
 
   // UPSCALE
-  setStopped(false);
+  const job = startJob("interactive");
   let memoryRetries = 0;
   const MAX_MEMORY_RETRIES = 6;
 
@@ -119,7 +117,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
    * second pass is never upscaled again from a corrupt intermediate file.
    */
   const startFlow = (currentTileSize: number) => {
-    if (stopped || !mainWindow) return;
+    if (job.stopped || !mainWindow) return;
     let failed = false;
     let failed2 = false;
     let retrying = false;
@@ -147,7 +145,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
 
     let upscayl2: ReturnType<typeof spawnUpscayl> | undefined;
 
-    childProcesses.push(upscayl);
+    job.track(upscayl);
 
     const retryWithSmallerTile = (text: string): boolean => {
       if (!isVulkanMemoryError(text)) return false;
@@ -177,7 +175,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
 
     // SECOND PASS FUNCTIONS
     const onError2 = (data: string | Buffer) => {
-      if (!mainWindow || retrying) return;
+      if (!mainWindow || retrying || failed2 || job.stopped) return;
       const text = data.toString();
       mainWindow.setProgressBar(-1);
       // SEND UPSCAYL PROGRESS TO RENDERER
@@ -196,6 +194,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
       );
       showNotification("Upscayl Failure", "Failed to upscale image!");
       upscayl2?.kill();
+      finishJob(job);
       return;
     };
 
@@ -212,24 +211,29 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
       // IF PROGRESS HAS ERROR, UPSCAYL FAILED
       if (retryWithSmallerTile(text)) return;
       if (text.includes("Error") || text.includes("failed")) {
-        upscayl2?.kill();
-        failed2 = true;
         onError2(text);
       } else if (text.includes("Resizing")) {
         mainWindow.webContents.send(ELECTRON_COMMANDS.SCALING_AND_CONVERTING);
       }
     };
 
-    const onClose2 = async () => {
+    const onClose2 = async (code: number | null) => {
       if (!mainWindow) return;
       // A retried flow is handled by the new process, not this one.
       if (retrying) return;
-      if (!failed2 && !stopped) {
+      if (code !== 0) {
+        onError2(`The upscaler exited unexpectedly (exit ${code}).`);
+      }
+      if (!failed2 && !job.stopped) {
         logit("💯 Done upscaling");
 
         mainWindow.setProgressBar(-1);
         if (payload.faceRestore && fs.existsSync(outFile)) {
-          const fr = await runFaceRestore(outFile, payload.faceRestoreStrength);
+          const fr = await runFaceRestore(
+            job,
+            outFile,
+            payload.faceRestoreStrength,
+          );
           if (!fr.applied && fr.warning) {
             mainWindow.webContents.send(
               ELECTRON_COMMANDS.UPSCAYL_WARNING,
@@ -237,7 +241,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
             );
           }
         }
-        if (payload.copyMetadata) {
+        if (payload.copyMetadata && !job.stopped) {
           logit("🏷️ Copying metadata...");
           try {
             await copyMetadata(imagePath, outFile);
@@ -250,6 +254,8 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
             );
           }
         }
+        finishJob(job);
+        if (job.stopped) return;
         mainWindow.webContents.send(
           ELECTRON_COMMANDS.DOUBLE_UPSCAYL_DONE,
           outFile,
@@ -260,7 +266,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
 
     // FIRST PASS FUNCTIONS
     const onError = (data: string | Buffer) => {
-      if (!mainWindow || retrying) return;
+      if (!mainWindow || retrying || failed || job.stopped) return;
       const text = data.toString();
       mainWindow.setProgressBar(-1);
       // SEND UPSCAYL PROGRESS TO RENDERER
@@ -279,6 +285,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
       );
       showNotification("Upscayl Failure", "Failed to upscale image!");
       upscayl.kill();
+      finishJob(job);
       return;
     };
 
@@ -295,19 +302,23 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
       // IF PROGRESS HAS ERROR, UPSCAYL FAILED
       if (retryWithSmallerTile(text)) return;
       if (text.includes("Error") || text.includes("failed")) {
-        upscayl.kill();
-        failed = true;
         onError(text);
       } else if (text.includes("Resizing")) {
         mainWindow.webContents.send(ELECTRON_COMMANDS.SCALING_AND_CONVERTING);
       }
     };
 
-    const onClose = () => {
+    const onClose = (code: number | null) => {
       // A retried flow is handled by the new process, not this one.
       if (retrying) return;
+      // A crash can end the process without printing any error text.
+      if (code !== 0) {
+        onError(`The upscaler exited unexpectedly (exit ${code}).`);
+      } else if (!failed && !fs.existsSync(outFile)) {
+        onError("The upscaler finished without creating an output file.");
+      }
       // IF NOT FAILED
-      if (!failed && !stopped) {
+      if (!failed && !job.stopped) {
         mainWindow.setProgressBar(0.5);
         mainWindow.webContents.send(ELECTRON_COMMANDS.UPSCAYL_PASS_INFO, {
           pass: 2,
@@ -340,7 +351,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
         );
         upscayl2 = secondPass;
         logit("🚀 Upscaling Second Pass");
-        childProcesses.push(secondPass);
+        job.track(secondPass);
         secondPass.process.stderr.on("data", onData2);
         secondPass.process.on("error", onError2);
         secondPass.process.on("close", onClose2);

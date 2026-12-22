@@ -14,6 +14,7 @@ import {
   filterModelCatalog,
   MODEL_CATALOG,
 } from "../common/model-catalog";
+import { mapBatchOutputs } from "../common/batch-output-helpers";
 import { MODELS } from "../common/models-list";
 import { buildMultiModelOutputPath } from "../common/multi-model-helpers";
 import {
@@ -30,9 +31,9 @@ const readPackageVersion = (): string => {
   try {
     const pkgPath = path.resolve(__dirname, "..", "..", "package.json");
     const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
-    return pkg.version || "2.0.0";
+    return pkg.version || "2.0.1";
   } catch {
-    return "2.0.0";
+    return "2.0.1";
   }
 };
 
@@ -86,6 +87,70 @@ const runCommand = (bin: string, args: string[]): Promise<void> =>
       else reject(new Error(`${path.basename(bin)} exited with code ${code}`));
     });
   });
+
+/** Same lookup order as the app: explicit path, bundled venv, then PATH. */
+const resolvePython = (): string | null => {
+  const venvPython =
+    process.platform === "win32"
+      ? path.join(".venv", "Scripts", "python.exe")
+      : path.join(".venv", "bin", "python");
+  const explicit = process.env.UPSCAYL_PYTHON?.trim();
+  if (explicit) return explicit;
+  const local = path.join(resolveNativeDir(), venvPython);
+  if (fs.existsSync(local)) return local;
+  const commands =
+    process.platform === "win32" ? ["python", "py"] : ["python3", "python"];
+  return (
+    commands.find(
+      (command) => spawnSync(command, ["--version"], { timeout: 10000 }).status === 0,
+    ) ?? null
+  );
+};
+
+const resolveNativeDir = (): string => {
+  const packaged = process.resourcesPath
+    ? path.join(process.resourcesPath, "native")
+    : "";
+  return packaged && fs.existsSync(packaged)
+    ? packaged
+    : path.join(resolveRepoRoot(), "native");
+};
+
+/** Returns a restore function, or null when GFPGAN is not installed. */
+const createFaceRestorer = (
+  strengthPercent: number,
+): ((file: string) => Promise<void>) | null => {
+  const python = resolvePython();
+  const script = path.join(resolveNativeDir(), "upscayl_native", "face_restore.py");
+  if (!python || !fs.existsSync(script)) return null;
+  const check = spawnSync(python, [script, "--check"], {
+    encoding: "utf8",
+    timeout: 30000,
+  });
+  try {
+    if (!JSON.parse(check.stdout).available) return null;
+  } catch {
+    return null;
+  }
+  return async (file) => {
+    const { dir, name, ext } = path.parse(file);
+    const temp = path.join(dir, `${name}.__facerestore__${ext}`);
+    try {
+      await runCommand(python, [
+        script,
+        "--input",
+        file,
+        "--output",
+        temp,
+        "--strength",
+        (strengthPercent / 100).toFixed(2),
+      ]);
+      fs.renameSync(temp, file);
+    } finally {
+      fs.rmSync(temp, { force: true });
+    }
+  };
+};
 
 const buildBinArgs = ({
   inputPath,
@@ -159,6 +224,25 @@ export async function runCli(argv: string[]): Promise<number> {
     return 2;
   }
 
+  if (parsed.command === "video" || parsed.command === "blend") {
+    const unsupported = [
+      parsed.faceRestore ? "--face-restore" : "",
+      parsed.doubleUpscale ? "--double" : "",
+    ].filter(Boolean);
+    if (unsupported.length > 0) {
+      console.error(
+        `Error: ${unsupported.join(" and ")} cannot be used with "${parsed.command}".`,
+      );
+      return 2;
+    }
+  }
+
+  const skipExisting = (file: string): boolean => {
+    if (parsed.overwrite || !fs.existsSync(file)) return false;
+    console.log(`Skipped, already exists (use --overwrite): ${file}`);
+    return true;
+  };
+
   if (parsed.command === "help") {
     console.log(formatCliHelp(version));
     return 0;
@@ -220,6 +304,7 @@ export async function runCli(argv: string[]): Promise<number> {
       alphaPercent: percent,
       saveImageAs: parsed.format,
     });
+    if (skipExisting(outFile)) return 0;
     let pipeline = sharp(Buffer.from(outBuf), {
       raw: { width: metaB.width, height: metaB.height, channels: 4 },
     });
@@ -249,6 +334,49 @@ export async function runCli(argv: string[]): Promise<number> {
       ? resolveBundledModelsDir()
       : parsed.customModelsDir || resolveBundledModelsDir();
 
+  const restoreFaces = parsed.faceRestore
+    ? createFaceRestorer(parsed.faceStrength)
+    : undefined;
+  if (restoreFaces === null) {
+    console.error(
+      "Error: --face-restore needs GFPGAN. Run `npm run native:setup` first (see native/README.md).",
+    );
+    return 1;
+  }
+
+  /** Upscale a file or a folder once, or twice with --double. */
+  const upscale = async (
+    inputPath: string,
+    outputPath: string,
+    model: string,
+    intermediatePath: string,
+  ) => {
+    const runPass = (from: string, to: string) =>
+      runCommand(
+        bin,
+        buildBinArgs({
+          inputPath: from,
+          outputPath: to,
+          modelsDir: resolveModelsDir(model),
+          model,
+          scale: parsed.scale,
+          format: parsed.format,
+          compression: parsed.compression,
+          tileSize: parsed.tileSize,
+          gpuId: parsed.gpuId,
+          threads: parsed.threads,
+          tta: parsed.tta,
+          customWidth: parsed.customWidth,
+        }),
+      );
+    if (!parsed.doubleUpscale) {
+      await runPass(inputPath, outputPath);
+      return;
+    }
+    await runPass(inputPath, intermediatePath);
+    await runPass(intermediatePath, outputPath);
+  };
+
   if (parsed.command === "image") {
     if (!parsed.input || !parsed.output) {
       console.error("Usage: upscayl-next image -i <file> -o <outputDir> [options]");
@@ -262,40 +390,9 @@ export async function runCli(argv: string[]): Promise<number> {
       outDir,
       `${baseName}_upscayl_${parsed.customWidth ? `${parsed.customWidth}px_` : `${parsed.scale}x_`}${parsed.model}.${parsed.format}`,
     );
-    const args = buildBinArgs({
-      inputPath: inFile,
-      outputPath: outFile,
-      modelsDir: resolveModelsDir(parsed.model),
-      model: parsed.model,
-      scale: parsed.scale,
-      format: parsed.format,
-      compression: parsed.compression,
-      tileSize: parsed.tileSize,
-      gpuId: parsed.gpuId,
-      threads: parsed.threads,
-      tta: parsed.tta,
-      customWidth: parsed.customWidth,
-    });
-    await runCommand(bin, args);
-    if (parsed.doubleUpscale) {
-      await runCommand(
-        bin,
-        buildBinArgs({
-          inputPath: outFile,
-          outputPath: outFile,
-          modelsDir: resolveModelsDir(parsed.model),
-          model: parsed.model,
-          scale: parsed.scale,
-          format: parsed.format,
-          compression: parsed.compression,
-          tileSize: parsed.tileSize,
-          gpuId: parsed.gpuId,
-          threads: parsed.threads,
-          tta: parsed.tta,
-          customWidth: parsed.customWidth,
-        }),
-      );
-    }
+    if (skipExisting(outFile)) return 0;
+    await upscale(inFile, outFile, parsed.model, outFile);
+    await restoreFaces?.(outFile);
     console.log(`Saved: ${outFile}`);
     return 0;
   }
@@ -308,21 +405,45 @@ export async function runCli(argv: string[]): Promise<number> {
     const inDir = path.resolve(parsed.input);
     const outDir = path.resolve(parsed.output);
     fs.mkdirSync(outDir, { recursive: true });
-    const args = buildBinArgs({
-      inputPath: inDir,
-      outputPath: outDir,
-      modelsDir: resolveModelsDir(parsed.model),
-      model: parsed.model,
-      scale: parsed.scale,
-      format: parsed.format,
-      compression: parsed.compression,
-      tileSize: parsed.tileSize,
-      gpuId: parsed.gpuId,
-      threads: parsed.threads,
-      tta: parsed.tta,
-      customWidth: parsed.customWidth,
-    });
-    await runCommand(bin, args);
+    const images = mapBatchOutputs(
+      fs
+        .readdirSync(inDir, { withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => entry.name),
+      parsed.format,
+    );
+    const pending = images.filter(
+      ({ output }) => !skipExisting(path.join(outDir, output)),
+    );
+    if (images.length > 0 && pending.length === 0) return 0;
+
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "upscayl-cli-batch-"));
+    try {
+      // The binary always processes a whole folder. Give it one that holds only
+      // the pending images, named after their outputs.
+      let source = inDir;
+      if (pending.length < images.length) {
+        source = path.join(workDir, "in");
+        fs.mkdirSync(source);
+        for (const { input, output } of pending) {
+          fs.copyFileSync(
+            path.join(inDir, input),
+            path.join(source, path.parse(output).name + path.extname(input)),
+          );
+        }
+      }
+      const intermediate = path.join(workDir, "pass1");
+      fs.mkdirSync(intermediate);
+      await upscale(source, outDir, parsed.model, intermediate);
+    } finally {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    }
+    if (restoreFaces) {
+      for (const { output } of pending) {
+        const file = path.join(outDir, output);
+        if (fs.existsSync(file)) await restoreFaces(file);
+      }
+    }
     console.log(`Batch upscaled into: ${outDir}`);
     return 0;
   }
@@ -351,23 +472,9 @@ export async function runCli(argv: string[]): Promise<number> {
         doubleUpscale: parsed.doubleUpscale,
       });
       console.log(`Running model: ${modelId}...`);
-      await runCommand(
-        bin,
-        buildBinArgs({
-          inputPath: inFile,
-          outputPath: outFile,
-          modelsDir: resolveModelsDir(modelId),
-          model: modelId,
-          scale: parsed.scale,
-          format: parsed.format,
-          compression: parsed.compression,
-          tileSize: parsed.tileSize,
-          gpuId: parsed.gpuId,
-          threads: parsed.threads,
-          tta: parsed.tta,
-          customWidth: parsed.customWidth,
-        }),
-      );
+      if (skipExisting(outFile)) continue;
+      await upscale(inFile, outFile, modelId, outFile);
+      await restoreFaces?.(outFile);
       console.log(`  -> ${outFile}`);
     }
     return 0;
@@ -406,6 +513,21 @@ export async function runCli(argv: string[]): Promise<number> {
       endSeconds: parseTimeInput(parsed.end),
       duration,
     });
+    const outFile = path.join(
+      outDir,
+      buildVideoOutputFilename({
+        inputName: path.parse(inVideo).name,
+        model: parsed.model,
+        scale: parsed.scale,
+        useCustomWidth: Boolean(parsed.customWidth),
+        customWidth: parsed.customWidth ? String(parsed.customWidth) : "",
+        codec: parsed.codec,
+        container: parsed.container,
+        trimRange,
+        interpolationFactor: parsed.fpsMult,
+      }),
+    );
+    if (skipExisting(outFile)) return 0;
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "upscayl-cli-vid-"));
     try {
       const rawDir = path.join(tempDir, "raw");
@@ -442,18 +564,6 @@ export async function runCli(argv: string[]): Promise<number> {
           customWidth: parsed.customWidth,
         }),
       );
-      const outName = buildVideoOutputFilename({
-        inputName: path.parse(inVideo).name,
-        model: parsed.model,
-        scale: parsed.scale,
-        useCustomWidth: Boolean(parsed.customWidth),
-        customWidth: parsed.customWidth ? String(parsed.customWidth) : "",
-        codec: parsed.codec,
-        container: parsed.container,
-        trimRange,
-        interpolationFactor: parsed.fpsMult,
-      });
-      const outFile = path.join(outDir, outName);
       console.log("3/3 Encoding video...");
       await runCommand(
         ffmpeg,
@@ -473,6 +583,7 @@ export async function runCli(argv: string[]): Promise<number> {
           trimDurationSeconds: trimRange?.duration ?? null,
           ffmpegInterpolateFps:
             parsed.fpsMult > 1 ? scaleRationalFps(fpsRational, parsed.fpsMult) : null,
+          interpolatedFrameCount: fs.readdirSync(rawDir).length * parsed.fpsMult,
         }),
       );
       console.log(`Video saved: ${outFile}`);

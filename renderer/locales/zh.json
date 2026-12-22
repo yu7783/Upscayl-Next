@@ -33,6 +33,7 @@
       "TITLE": "添加自定义模型",
       "BUTTON_FOLDER": "选择文件夹",
       "DESCRIPTION": "你可以轻松添加自己的模型,详情请见",
+      "SUPPORTED_FORMATS": "支持的格式: NCNN (.param + .bin), ONNX (.onnx), PyTorch (.pth, .pt, .ckpt, .safetensors).",
       "LINK_TITLE": "我们的官方自定义模型库"
     },
     "CUSTOM_INPUT_RESOLUTION": {

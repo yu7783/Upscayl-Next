@@ -19,6 +19,51 @@ export function getVideoSessionDir(sessionId: string): string {
   return path.join(getVideoSessionsRoot(), safeId);
 }
 
+const heldSessions = new Map<string, Promise<void>>();
+
+/**
+ * Wait until nobody works in the session folder, then reserve it.
+ * Resuming right after a stop would otherwise share the folder with the old
+ * run while that run is still deleting its temporary chunks.
+ */
+export async function holdVideoSession(sessionId: string): Promise<() => void> {
+  while (heldSessions.has(sessionId)) {
+    await heldSessions.get(sessionId);
+  }
+  let resolveHold: () => void = () => {};
+  heldSessions.set(
+    sessionId,
+    new Promise<void>((resolve) => {
+      resolveHold = resolve;
+    }),
+  );
+  return () => {
+    heldSessions.delete(sessionId);
+    resolveHold();
+  };
+}
+
+const ORPHAN_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Delete session folders without a manifest. They were left behind when a run
+ * ended while extracting frames, cannot be resumed and are never listed.
+ */
+export function removeOrphanedVideoSessions(now = Date.now()): void {
+  try {
+    const root = getVideoSessionsRoot();
+    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+      const createdAt = Number(entry.name.match(/^vid_(\d+)_[0-9a-f]+$/)?.[1]);
+      if (!entry.isDirectory() || !createdAt) continue;
+      if (now - createdAt < ORPHAN_MAX_AGE_MS) continue;
+      if (fs.existsSync(path.join(root, entry.name, MANIFEST_FILENAME))) continue;
+      discardVideoSession(entry.name);
+    }
+  } catch (error) {
+    logit("⚠️ Failed to clean up old video sessions:", error);
+  }
+}
+
 export function saveVideoSessionManifest(manifest: VideoSessionManifest): void {
   const dir = getVideoSessionDir(manifest.sessionId);
   fs.mkdirSync(dir, { recursive: true });
@@ -84,4 +129,11 @@ export const handleListVideoSessions = async (): Promise<
 export const handleDiscardVideoSession = async (
   _event: any,
   sessionId: string,
-): Promise<boolean> => discardVideoSession(sessionId);
+): Promise<boolean> => {
+  const release = await holdVideoSession(sessionId);
+  try {
+    return discardVideoSession(sessionId);
+  } finally {
+    release();
+  }
+};

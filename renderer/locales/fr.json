@@ -33,6 +33,7 @@
       "TITLE": "AJOUTER DES MODÈLES PERSONNALISÉS",
       "BUTTON_FOLDER": "Sélectionner un dossier",
       "DESCRIPTION": "Vous pouvez ajouter vos propres modèles facilement. Pour plus de détails :",
+      "SUPPORTED_FORMATS": "Formats pris en charge: NCNN (.param + .bin), ONNX (.onnx), PyTorch (.pth, .pt, .ckpt, .safetensors).",
       "LINK_TITLE": "Répertoire des modèles personnalisés"
     },
     "CUSTOM_INPUT_RESOLUTION": {

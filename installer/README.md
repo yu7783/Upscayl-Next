@@ -8,9 +8,11 @@ modern animated UI.
 - Fetches the latest GitHub release for `yu7783/Upscayl-Next`.
 - Downloads the portable ZIP package and verifies its SHA-256 checksum.
 - Extracts the package into a user-writable folder
-  (`%LOCALAPPDATA%\Programs\Upscayl-Next` by default).
+  (`%LOCALAPPDATA%\Programs\Upscayl-Next` by default). Any other chosen folder
+  gets an `Upscayl-Next` subfolder.
 - Creates desktop and Start Menu shortcuts.
-- Registers an uninstaller in Windows Settings → Apps.
+- Registers an uninstaller in Windows Settings → Apps. It removes only the files
+  recorded in `uninstall-files.txt` during installation, never the whole folder.
 - Optionally installs the HAT/DAT/SUPIR Python backend (`native/setup.ps1`).
 - Shows a dark, animated UI with download speed, ETA, progress ring and a
   completion animation.

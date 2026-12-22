@@ -1,68 +1,50 @@
-# name of your github action
-name: Deploy Release
-# this will help you specify where to run
+# Unsigned Linux and macOS test packages. Official releases are Windows only and
+# are built by build-windows.yml, so nothing is published from here.
+name: Build for Linux and macOS
+
 on:
-  push:
-    tags:
-      - "v*" # this will run the action when you push a tag that starts with v
   workflow_dispatch:
-# this is where the magic happens, each job happens in parallel btw
+
+permissions:
+  contents: read
+
 jobs:
-  linux:
-    runs-on: ubuntu-20.04
-    steps:
-      - uses: actions/checkout@v3
-
-      - uses: actions/setup-node@v3.5.0
-        with:
-          node-version: 18
-
-      - name: Install Modules and Publish build
-        run: |
-          sudo apt-get install elfutils -y
-          sudo apt install rpm
-          npm install -g node-gyp
-          npm install
-          rm -rf node_modules/sharp
-          SHARP_IGNORE_GLOBAL_LIBVIPS=1 npm install --arch=x64 --platform=linux --libc=glibc --build-from-source sharp
-          GH_TOKEN=${{ secrets.GITHUB_TOKEN }} npm run publish-linux-app
-
-  macos:
-    runs-on: macos-13
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            args: --linux AppImage deb rpm zip
+          - os: macos-15
+            args: --mac dmg zip --arm64
+    runs-on: ${{ matrix.os }}
     env:
-      CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-      CSC_LINK: ${{ secrets.CSC_LINK }}
-      APPLEID: ${{ secrets.APPLEID }}
-      APPLEIDPASS: ${{ secrets.APPLEIDPASS }}
-      TEAMID: ${{ secrets.TEAMID }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      PROVISION_PROFILE: ${{ secrets.PROVISION_PROFILE }}
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-node@v3.5.0
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
         with:
-          node-version: 18
-      - name: Install Modules and Publish build
+          node-version: 22
+
+      - name: Install packaging tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y elfutils rpm
+
+      - name: Install, test and package
         run: |
-          npm install
-          rm -rf node_modules/sharp
-          echo -n "$PROVISION_PROFILE" | base64 --decode > embedded.provisionprofile
-          npm install --platform=darwin --arch=x64 sharp
-          npm rebuild --platform=darwin --arch=arm64 sharp
-          npm run publish-mac-universal-app
+          npm ci
+          npm test
+          npm run build
+          npx electron-builder ${{ matrix.args }} --publish never
 
-  windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v3
-
-      - uses: actions/setup-node@v3.5.0
+      - uses: actions/upload-artifact@v4
         with:
-          node-version: 18
-
-      - name: Install Modules and Publish build
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          npm install
-          npm run publish-win-app
+          name: ${{ runner.os }}-build
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.rpm
+            dist/*.dmg
+            dist/*.zip

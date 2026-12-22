@@ -238,7 +238,7 @@ const VideoWorkspace = ({
         </button>
 
         <p className="badge badge-primary text-sm">
-          Upscayl-Next {version ? (version.startsWith("v") ? version : `v${version}`) : "v2.0.0"} · Sirius
+          Upscayl-Next {version ? (version.startsWith("v") ? version : `v${version}`) : "v2.0.1"} · Sirius
         </p>
       </div>
     );

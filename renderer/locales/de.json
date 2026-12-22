@@ -33,6 +33,7 @@
       "TITLE": "EIGENE MODELLE HINZUFÜGEN",
       "BUTTON_FOLDER": "Ordner auswählen",
       "DESCRIPTION": "Du kannst ganz einfach deine eigenen Modelle hinzufügen. Mehr Infos findest du hier:",
+      "SUPPORTED_FORMATS": "Unterstützte Formate: NCNN (.param + .bin), ONNX (.onnx), PyTorch (.pth, .pt, .ckpt, .safetensors).",
       "LINK_TITLE": "Repository für eigene Modelle"
     },
     "CUSTOM_INPUT_RESOLUTION": {
