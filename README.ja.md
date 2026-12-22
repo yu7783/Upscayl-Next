@@ -13,15 +13,17 @@
 
 [English](README.md) · **日本語**
 
-<img src="docs/media/demo-ja.gif" width="800" alt="アプリの比較スライダー。小さな猫の写真がくっきりする様子">
+[<img src="docs/media/preview-ja.webp" width="800" alt="紹介映像のプレビュー。クリックすると音付きで再生できます">](https://yu7783.github.io/Upscayl-Next/ja/#video)
 
 ### [⬇️ Windows版をダウンロード](https://github.com/yu7783/Upscayl-Next/releases/latest)
 
-[28秒の紹介映像](docs/media/intro.mp4) · [リリースノート](RELEASE_NOTES_v2.0.3.md) · [不具合を報告](https://github.com/yu7783/Upscayl-Next/issues)
+[▶ 音付きで見る（36秒）](https://yu7783.github.io/Upscayl-Next/ja/#video) · [紹介サイト](https://yu7783.github.io/Upscayl-Next/ja/) · [リリースノート](RELEASE_NOTES_v2.0.3.md) · [不具合を報告](https://github.com/yu7783/Upscayl-Next/issues)
 
 </div>
 
 ## 違いを見る
+
+<img src="docs/media/demo-ja.gif" width="800" alt="アプリの比較スライダー。小さな猫の写真がくっきりする様子">
 
 ### 写真
 
@@ -38,10 +40,6 @@
 <img src="docs/media/anime-video.gif" width="640" alt="アニメ調の動画。左が240×160、右が960×640">
 
 どれも、このアプリのモデルで実際に処理した結果で、修正は加えていません。写真は「Upscayl-Nextスタンダード」、イラストは「デジタルアート」、動画は `realesr-animevideov3-x4`（📦 モデルカタログから無料で入手）を使いました。左側は、小さな元画像をAIなしで拡大したものです。
-
-### 紹介映像
-
-[<img src="docs/media/intro.jpg" width="640" alt="紹介映像を再生">](docs/media/intro.mp4)
 
 ## できること
 
@@ -171,4 +169,4 @@ Vulkan対応のGPUが必要です。
 本プロジェクトは、Nayam Amarshe氏とTGS963氏による [Upscayl](https://github.com/upscayl/upscayl) の派生版です。
 モデルや協力者のクレジットは[英語版README](README.md#license-and-credits)にあります。
 
-このREADMEの素材: 写真「Chelsea」はStefan van der Walt氏、「Coffee」はRachel Michetti氏（どちらもCC0、scikit-imageより）。アニメ調の絵は本プロジェクト用に制作しました。
+このREADMEの素材: 写真「Chelsea」はStefan van der Walt氏、「Coffee」はRachel Michetti氏、映像内のロケットの写真はSpaceX（いずれもCC0、scikit-imageより）。アニメ調の絵は本プロジェクト用に制作しました。

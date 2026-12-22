@@ -13,15 +13,17 @@
 
 **English** · [日本語](README.ja.md)
 
-<img src="docs/media/demo-en.gif" width="800" alt="Dragging the before/after slider in the app: a small photo of a cat becomes sharp">
+[<img src="docs/media/preview-en.webp" width="800" alt="Preview of the intro video. Click to play it with sound">](https://yu7783.github.io/Upscayl-Next/#video)
 
 ### [⬇️ Download for Windows](https://github.com/yu7783/Upscayl-Next/releases/latest)
 
-[Watch the 28-second intro](docs/media/intro.mp4) · [Release notes](RELEASE_NOTES_v2.0.3.md) · [Report an issue](https://github.com/yu7783/Upscayl-Next/issues)
+[▶ Watch with sound (36 s)](https://yu7783.github.io/Upscayl-Next/#video) · [Website](https://yu7783.github.io/Upscayl-Next/) · [Release notes](RELEASE_NOTES_v2.0.3.md) · [Report an issue](https://github.com/yu7783/Upscayl-Next/issues)
 
 </div>
 
 ## See the difference
+
+<img src="docs/media/demo-en.gif" width="800" alt="Dragging the before/after slider in the app: a small photo of a cat becomes sharp">
 
 ### Photos
 
@@ -38,10 +40,6 @@
 <img src="docs/media/anime-video.gif" width="640" alt="Anime-style video, 240×160 on the left and 960×640 on the right">
 
 These are real, unedited results of the models in this app: Upscayl-Next Standard for the photos, Digital Art for the illustration and `realesr-animevideov3-x4` (free in the 📦 model catalog) for the video. The left side is the small original, enlarged without AI.
-
-### Intro video
-
-[<img src="docs/media/intro.jpg" width="640" alt="Play the intro video">](docs/media/intro.mp4)
 
 ## What it does
 
@@ -198,7 +196,7 @@ Additional credits:
 - @NicKoehler for the logo
 
 Media in this README: photos "Chelsea" by Stefan van der Walt and "Coffee" by
-Rachel Michetti (both CC0, from scikit-image). The anime-style artwork was made
+Rachel Michetti, and in the video a rocket photo by SpaceX (all CC0, from scikit-image). The anime-style artwork was made
 for this project.
 
 <div align="center">
