@@ -359,6 +359,9 @@ export function scaleRationalFps(
   return `${30 * factor}/1`;
 }
 
+/** Model folder shipped with the rife-ncnn-vulkan 20221029 release. */
+export const RIFE_MODEL = "rife-v4.6";
+
 /**
  * Build CLI arguments for `rife-ncnn-vulkan` to AI-interpolate a directory of
  * frames to `targetFrameCount`.
@@ -385,6 +388,10 @@ export function buildRifeArgs({
     String(Math.max(2, Math.round(targetFrameCount))),
     "-f",
     `frame_%08d.${format}`,
+    // Only the v4 models accept a custom frame count (-n). The default model
+    // of rife-ncnn-vulkan is rife-v2.3, which exits with an error.
+    "-m",
+    RIFE_MODEL,
   ];
   if (gpuId && gpuId.trim().length > 0) {
     args.push("-g", gpuId.trim());

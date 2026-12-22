@@ -346,7 +346,7 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
   return result;
 }
 
-export function formatCliHelp(version = "2.0.1"): string {
+export function formatCliHelp(version = "2.0.2"): string {
   return `Upscayl-Next CLI v${version} (Sirius)
 
 Usage:

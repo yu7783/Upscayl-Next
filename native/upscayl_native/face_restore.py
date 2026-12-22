@@ -58,7 +58,16 @@ def restore_with_gfpgan(
     import numpy as np
     from gfpgan import GFPGANer
 
-    weight_path = model_path
+    input_path = os.path.abspath(input_path)
+    output_path = os.path.abspath(output_path)
+    weight_path = os.path.abspath(model_path) if model_path else None
+
+    # GFPGANer stores its face detection models in "gfpgan/weights" below the
+    # working directory. That may be the installation folder or read-only.
+    cache_dir = Path.home() / ".cache" / "upscayl-next"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    os.chdir(cache_dir)
+
     if not weight_path:
         default_dir = Path.home() / ".cache" / "upscayl-next" / "gfpgan"
         default_dir.mkdir(parents=True, exist_ok=True)

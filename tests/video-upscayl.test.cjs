@@ -386,6 +386,8 @@ test("buildRifeArgs builds proper rife-ncnn-vulkan command flags", () => {
   assert.ok(args.includes("0"));
   assert.ok(args.includes("-f"));
   assert.ok(args.includes("frame_%08d.jpg"));
+  // -n only works with the v4 models; the default rife-v2.3 rejects it.
+  assert.match(args[args.indexOf("-m") + 1], /^rife-v4/);
 });
 
 test("buildVideoExtractArgs adds fast -ss and -t when trim range is specified", () => {

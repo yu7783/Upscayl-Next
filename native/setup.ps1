@@ -14,6 +14,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# The progress bar of Windows PowerShell 5.1 slows Invoke-WebRequest down a lot.
+$ProgressPreference = "SilentlyContinue"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $venv = Join-Path $root ".venv"
 
@@ -35,6 +37,11 @@ function Find-CompatiblePython {
     }
   }
   return $null
+}
+
+# A failing pip does not stop PowerShell, so every required step is checked.
+function Assert-LastExitCode($message) {
+  if ($LASTEXITCODE -ne 0) { throw "$message (exit code $LASTEXITCODE)" }
 }
 
 $pythonLauncher = Find-CompatiblePython
@@ -65,18 +72,22 @@ if ($Cuda -eq "") {
 if ($Cuda -ne "") {
   Write-Host "Installing CUDA PyTorch from https://download.pytorch.org/whl/$Cuda"
   & $python -m pip install torch torchvision --index-url "https://download.pytorch.org/whl/$Cuda"
+  Assert-LastExitCode "PyTorch could not be installed. Check the internet connection and free disk space; the CUDA build needs about 8 GB including temporary files."
 } else {
   Write-Host "Installing CPU PyTorch (pass -Cuda cu124 for NVIDIA GPUs)"
   & $python -m pip install torch torchvision
+  Assert-LastExitCode "PyTorch could not be installed. Check the internet connection and free disk space."
 }
 
 & $python -m pip install -r (Join-Path $root "requirements.txt")
+Assert-LastExitCode "The AI backend packages could not be installed."
 
 $faceReq = Join-Path $root "requirements-face.txt"
 if (Test-Path $faceReq) {
   Write-Host "Installing face restoration packages (GFPGAN / OpenCV)..."
   try {
     & $python -m pip install -r $faceReq
+    Assert-LastExitCode "pip failed"
   } catch {
     Write-Warning "Face restoration packages (GFPGAN) could not be installed automatically: $_"
   }
@@ -88,7 +99,9 @@ try {
   New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
   $weightFile = Join-Path $cacheDir "GFPGANv1.4.pth"
   if (-not (Test-Path $weightFile)) {
-    Invoke-WebRequest -Uri "https://github.com/TencentARC/GFPGAN/releases/download/v1.3.0/GFPGANv1.4.pth" -OutFile $weightFile -UseBasicParsing
+    # Renamed when complete, so an interrupted download is not mistaken for the model.
+    Invoke-WebRequest -Uri "https://github.com/TencentARC/GFPGAN/releases/download/v1.3.0/GFPGANv1.4.pth" -OutFile "$weightFile.part" -UseBasicParsing
+    Move-Item -LiteralPath "$weightFile.part" -Destination $weightFile -Force
   }
 } catch {
   Write-Warning "Could not pre-download GFPGANv1.4.pth (will download on first use): $_"
@@ -96,6 +109,7 @@ try {
 
 Write-Host "Verifying installation..."
 & $python -c "import torch, spandrel, onnxruntime; print('torch', torch.__version__, 'cuda', torch.cuda.is_available()); print('spandrel', spandrel.__version__); print('onnxruntime', onnxruntime.__version__)"
+Assert-LastExitCode "The AI backend was installed but does not start."
 & $python (Join-Path $root "upscayl_native\face_restore.py") --check
 
 Write-Host ""

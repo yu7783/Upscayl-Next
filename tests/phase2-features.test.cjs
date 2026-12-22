@@ -141,7 +141,7 @@ test("native face_restore.py --check returns valid readiness JSON", () => {
     "upscayl_native",
     "face_restore.py",
   );
-  const probe = spawnSync("python3", [scriptPath, "--check"], {
+  const probe = spawnSync(process.platform === "win32" ? "python" : "python3", [scriptPath, "--check"], {
     encoding: "utf8",
     timeout: 10000,
   });

@@ -34,8 +34,8 @@ body {
     radial-gradient(circle at 90% 100%, #2a0f3d 0%, transparent 42%),
     linear-gradient(135deg, var(--bg) 0%, var(--bg-2) 100%);
   color: var(--text);
-  font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system,
-    BlinkMacSystemFont, sans-serif;
+  font-family: "Segoe UI Variable", "Segoe UI", "Yu Gothic UI", "Meiryo",
+    "Microsoft YaHei UI", "Malgun Gothic", system-ui, sans-serif;
   overflow: hidden;
   user-select: none;
 }
@@ -435,7 +435,8 @@ button {
   font-weight: 700;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(12, 10, 22, 0.8);
-  transition: all 240ms ease;
+  transition: background 240ms ease, border-color 240ms ease,
+    box-shadow 240ms ease;
   z-index: 1;
 }
 
@@ -547,7 +548,6 @@ button {
   opacity: 0;
   visibility: hidden;
   transform: translateY(14px) scale(0.99);
-  transition: opacity 280ms ease, transform 280ms ease, visibility 280ms;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgba(139, 92, 246, 0.45) transparent;
@@ -557,6 +557,50 @@ button {
   opacity: 1;
   visibility: visible;
   transform: translateY(0) scale(1);
+  /* Only the incoming panel fades, so two panels never show through each other. */
+  transition: opacity 280ms ease, transform 280ms ease;
+}
+
+/* The buttons stay visible; only the settings scroll in a small window. */
+.panel[data-panel="options"] {
+  padding-top: 26px;
+  padding-bottom: 22px;
+  overflow: hidden;
+}
+
+.panel[data-panel="options"] > * {
+  flex: none;
+}
+
+.panel[data-panel="options"] .settings {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  gap: 9px;
+  padding: 2px 6px 2px 0;
+}
+
+.panel[data-panel="options"] .settings > * {
+  flex: none;
+}
+
+.toggle-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.panel[data-panel="options"] .license {
+  margin-top: 9px;
+}
+
+.panel[data-panel="options"] .toggle,
+.panel[data-panel="options"] .license {
+  padding: 10px 14px;
+}
+
+.panel[data-panel="options"] .actions {
+  margin-top: 16px;
 }
 
 .panel::-webkit-scrollbar {
@@ -1176,6 +1220,8 @@ button {
   font-family: "Cascadia Mono", "Consolas", monospace;
   font-size: 10.5px;
   line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   color: #b9b2cf;
   user-select: text;
 }
@@ -1220,6 +1266,8 @@ button {
 }
 
 .install-steps {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 9px;
@@ -1234,7 +1282,9 @@ button {
   transition: color 220ms ease;
 }
 
-.install-line span {
+/* First child only: the second span is the label. */
+.install-line > span:first-child {
+  flex: 0 0 8px;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -1246,7 +1296,7 @@ button {
   color: var(--text);
 }
 
-.install-line.active span {
+.install-line.active > span:first-child {
   background: var(--violet);
   box-shadow: 0 0 12px rgba(139, 92, 246, 0.8);
   animation: pulseDot 1.2s ease-in-out infinite;
@@ -1256,12 +1306,12 @@ button {
   color: #cfc9e3;
 }
 
-.install-line.done span {
+.install-line.done > span:first-child {
   background: var(--mint);
   box-shadow: 0 0 10px rgba(110, 231, 183, 0.6);
 }
 
-.install-line.done span::after {
+.install-line.done > span:first-child::after {
   content: "✓";
   display: block;
   font-size: 7px;
@@ -1346,7 +1396,7 @@ button {
   color: var(--muted);
   text-align: left;
   max-width: 100%;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .finish-meta strong {

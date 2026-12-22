@@ -323,7 +323,6 @@ const RING_LENGTH = 465;
 
 function onProgress(progress) {
   if (!progress) return;
-  if (progress.message) setStatus(progress.message);
 
   switch (progress.phase) {
     case "metadata":
@@ -382,7 +381,7 @@ function onProgress(progress) {
     case "backend":
       go("install");
       setInstallLine(3, "active");
-      els.installSub.textContent = progress.message || tr("phaseBackend");
+      els.installSub.textContent = tr("phaseBackend");
       break;
     case "done":
       els.installLines.forEach((line) => line.classList.add("done"));

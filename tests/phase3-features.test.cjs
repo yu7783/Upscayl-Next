@@ -164,13 +164,13 @@ test("compiled CLI executes --help, models --search, and blend end-to-end", asyn
     encoding: "utf8",
   });
   assert.equal(helpRun.status, 0);
-  assert.ok(helpRun.stdout.includes("Upscayl-Next CLI v2.0.1 (Sirius)"));
+  assert.ok(helpRun.stdout.includes(`Upscayl-Next CLI v${require("../package.json").version} (Sirius)`));
 
   const versionRun = spawnSync(process.execPath, [cliEntry, "--version"], {
     encoding: "utf8",
   });
   assert.equal(versionRun.status, 0);
-  assert.ok(versionRun.stdout.includes("v2.0.1 (Sirius)"));
+  assert.ok(versionRun.stdout.includes(`v${require("../package.json").version} (Sirius)`));
 
   const badRun = spawnSync(process.execPath, [cliEntry, "unknowncmd"], {
     encoding: "utf8",

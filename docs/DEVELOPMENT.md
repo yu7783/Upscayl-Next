@@ -44,9 +44,9 @@ npm run installer-assets
 
 Outputs:
 
-- `dist/Upscayl-Next-Setup-2.0.1.exe` (legacy NSIS installer / auto-update)
-- `dist/Upscayl-Next-Setup-2.0.1.exe.blockmap`
-- `dist/Upscayl-Next-Setup-2.0.1.zip` (portable app package used by the downloader)
+- `dist/Upscayl-Next-Setup-2.0.2.exe` (legacy NSIS installer / auto-update)
+- `dist/Upscayl-Next-Setup-2.0.2.exe.blockmap`
+- `dist/Upscayl-Next-Setup-2.0.2.zip` (portable app package used by the downloader)
 - `dist/latest.yml`
 
 Build the custom modern downloader (Electron app in `installer/`):
@@ -57,7 +57,7 @@ npm run installer-app
 
 Output:
 
-- `installer/dist/Upscayl-Next-Installer-2.0.1.exe`
+- `installer/dist/Upscayl-Next-Installer-2.0.2.exe`
 
 The custom installer downloads the portable ZIP from the latest GitHub release,
 verifies `SHA256SUMS.txt`, extracts the app, creates shortcuts, registers an
@@ -66,8 +66,8 @@ uninstaller and optionally runs `resources/native/setup.ps1`.
 Generate or verify checksums with:
 
 ```powershell
-Get-FileHash dist\Upscayl-Next-Setup-2.0.1.exe -Algorithm SHA256
-Get-FileHash installer\dist\Upscayl-Next-Installer-2.0.1.exe -Algorithm SHA256
+Get-FileHash dist\Upscayl-Next-Setup-2.0.2.exe -Algorithm SHA256
+Get-FileHash installer\dist\Upscayl-Next-Installer-2.0.2.exe -Algorithm SHA256
 ```
 
 ## Installer artwork and pages

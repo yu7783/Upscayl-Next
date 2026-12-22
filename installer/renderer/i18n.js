@@ -51,7 +51,7 @@ const INSTALLER_TRANSLATIONS = {
     optionsStartMenuDesc: "スタートメニューから検索して起動できます。",
     optionsBackendTitle: "AIバックエンド & 顔修復 (GFPGAN) を同時にインストール",
     optionsBackendDesc:
-      "顔修復（GFPGAN）および HAT / DAT / SUPIR モデルを有効にします。Python 3.10/3.11 とインターネット接続、約2GBの空き容量が必要です。後からスタートメニューで実行することもできます。",
+      "顔修復（GFPGAN）および HAT / DAT / SUPIR モデルを有効にします。Python 3.10/3.11 とインターネット接続、空き容量（NVIDIA GPUでは約8GB、それ以外は約3GB）が必要です。後からスタートメニューで実行することもできます。",
     optionsLicenseTitle: "AGPL-3.0ライセンスとクレジットに同意します",
     optionsLicenseDesc:
       "Upscayl-Next は AGPL-3.0 で公開されています。同梱モデルには非商用のものがあります。",
@@ -160,7 +160,7 @@ const INSTALLER_TRANSLATIONS = {
     optionsStartMenuDesc: "Search and launch Upscayl-Next from the Start Menu.",
     optionsBackendTitle: "Install AI Backend & Face Restoration (GFPGAN)",
     optionsBackendDesc:
-      "Enables GFPGAN face restoration plus HAT / DAT / SUPIR models. Needs Python 3.10/3.11, internet access, and ~2 GB free disk space. You can also install or retry it later from the Start Menu.",
+      "Enables GFPGAN face restoration plus HAT / DAT / SUPIR models. Needs Python 3.10/3.11, internet access, and free disk space (~8 GB with an NVIDIA GPU, ~3 GB otherwise). You can also install or retry it later from the Start Menu.",
     optionsLicenseTitle: "I accept the AGPL-3.0 license and credits",
     optionsLicenseDesc:
       "Upscayl-Next is released under GNU AGPL-3.0. Some bundled models have non-commercial licenses.",
@@ -269,7 +269,7 @@ const INSTALLER_TRANSLATIONS = {
     optionsStartMenuDesc: "在开始菜单中搜索并启动 Upscayl-Next。",
     optionsBackendTitle: "同时安装 AI 后端与人脸修复 (GFPGAN)",
     optionsBackendDesc:
-      "启用 GFPGAN 人脸修复以及 HAT / DAT / SUPIR 模型。需要 Python 3.10/3.11、网络连接及约 2GB 可用空间，也可稍后从开始菜单安装或重试。",
+      "启用 GFPGAN 人脸修复以及 HAT / DAT / SUPIR 模型。需要 Python 3.10/3.11、网络连接及可用空间（NVIDIA GPU 约 8GB，其他约 3GB），也可稍后从开始菜单安装或重试。",
     optionsLicenseTitle: "我同意 AGPL-3.0 许可证与鸣谢声明",
     optionsLicenseDesc:
       "Upscayl-Next 基于 GNU AGPL-3.0 发布。部分内置模型采用非商业许可。",
@@ -378,7 +378,7 @@ const INSTALLER_TRANSLATIONS = {
     optionsStartMenuDesc: "시작 메뉴에서 검색하여 실행할 수 있습니다.",
     optionsBackendTitle: "AI 백엔드 및 얼굴 복원 (GFPGAN) 함께 설치",
     optionsBackendDesc:
-      "GFPGAN 얼굴 복원 및 HAT / DAT / SUPIR 모델을 활성화합니다. Python 3.10/3.11, 인터넷 연결, 약 2GB의 여유 공간이 필요하며 나중에 시작 메뉴에서 설치하거나 재시도할 수도 있습니다.",
+      "GFPGAN 얼굴 복원 및 HAT / DAT / SUPIR 모델을 활성화합니다. Python 3.10/3.11, 인터넷 연결, 여유 공간(NVIDIA GPU는 약 8GB, 그 외 약 3GB)이 필요하며 나중에 시작 메뉴에서 설치하거나 재시도할 수도 있습니다.",
     optionsLicenseTitle: "AGPL-3.0 라이선스 및 크레딧에 동의합니다",
     optionsLicenseDesc:
       "Upscayl-Next는 GNU AGPL-3.0으로 배포됩니다. 일부 기본 모델은 비상업적 라이선스가 적용됩니다.",

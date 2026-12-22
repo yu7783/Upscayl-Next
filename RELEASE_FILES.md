@@ -1,6 +1,6 @@
-# Upscayl-Next v2.0.1 Release Manifest
+# Upscayl-Next v2.0.2 Release Manifest
 
-This file lists every artifact and source file required for the GitHub `v2.0.1`
+This file lists every artifact and source file required for the GitHub `v2.0.2`
 release. App artifacts are generated into `dist/`; the custom installer is
 generated into `installer/dist/`.
 
@@ -8,10 +8,10 @@ generated into `installer/dist/`.
 
 | File | Purpose |
 | --- | --- |
-| `Upscayl-Next-Installer-2.0.1.exe` | Custom modern Electron downloader (recommended) |
-| `Upscayl-Next-Setup-2.0.1.exe` | Legacy NSIS installer / auto-update fallback |
-| `Upscayl-Next-Setup-2.0.1.exe.blockmap` | Electron auto-update block map |
-| `Upscayl-Next-Setup-2.0.1.zip` | Portable ZIP package downloaded by the custom installer |
+| `Upscayl-Next-Installer-2.0.2.exe` | Custom modern Electron downloader (recommended) |
+| `Upscayl-Next-Setup-2.0.2.exe` | Legacy NSIS installer / auto-update fallback |
+| `Upscayl-Next-Setup-2.0.2.exe.blockmap` | Electron auto-update block map |
+| `Upscayl-Next-Setup-2.0.2.zip` | Portable ZIP package downloaded by the custom installer |
 | `latest.yml` | electron-updater feed metadata |
 | `SHA256SUMS.txt` | Checksums for the assets above |
 
@@ -117,6 +117,7 @@ generated into `installer/dist/`.
 - `RELEASE_NOTES_v1.3.0.md`
 - `RELEASE_NOTES_v1.3.1.md`
 - `RELEASE_NOTES_v2.0.1.md`
+- `RELEASE_NOTES_v2.0.2.md`
 
 ## Build and verification
 
@@ -132,8 +133,8 @@ npm run installer-app
 
 # 4. Verify checksums
 Get-Content dist/SHA256SUMS.txt
-Get-FileHash dist/Upscayl-Next-Setup-2.0.1.exe -Algorithm SHA256
-Get-FileHash installer/dist/Upscayl-Next-Installer-2.0.1.exe -Algorithm SHA256
+Get-FileHash dist/Upscayl-Next-Setup-2.0.2.exe -Algorithm SHA256
+Get-FileHash installer/dist/Upscayl-Next-Installer-2.0.2.exe -Algorithm SHA256
 ```
 
 ## Release steps
