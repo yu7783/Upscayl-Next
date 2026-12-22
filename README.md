@@ -17,7 +17,7 @@
 
 ### [⬇️ Download for Windows](https://github.com/yu7783/Upscayl-Next/releases/latest)
 
-[▶ Watch the full film with sound (75 s)](https://yu7783.github.io/Upscayl-Next/#video) · [Website](https://yu7783.github.io/Upscayl-Next/) · [Release notes](RELEASE_NOTES_v2.1.0.md) · [Report an issue](https://github.com/yu7783/Upscayl-Next/issues)
+[▶ Watch the full film with sound (75 s)](https://yu7783.github.io/Upscayl-Next/#video) · [Website](https://yu7783.github.io/Upscayl-Next/) · [Release notes](RELEASE_NOTES_v2.1.1.md) · [Report an issue](https://github.com/yu7783/Upscayl-Next/issues)
 
 </div>
 
@@ -80,14 +80,14 @@ upstream [Upscayl releases](https://github.com/upscayl/upscayl/releases).
 The recommended download is the custom **modern downloader**:
 
 1. Open the [latest release](https://github.com/yu7783/Upscayl-Next/releases/latest).
-2. Download **`Upscayl-Next-Installer-2.1.0.exe`**.
+2. Download **`Upscayl-Next-Installer-2.1.1.exe`**.
 3. Run it. The installer checks GitHub for the latest portable
    package, verifies its SHA-256 checksum and installs it per-user.
 4. Choose the installation folder and shortcuts. You can optionally install the
    HAT/DAT/SUPIR AI backend during setup.
 5. Finish and launch **Upscayl-Next** from the Start Menu or desktop shortcut.
 
-The older NSIS installer (`Upscayl-Next-Setup-2.1.0.exe`) is still published for
+The older NSIS installer (`Upscayl-Next-Setup-2.1.1.exe`) is still published for
 auto-update and as a fallback, but new users should use the custom downloader.
 
 > [!NOTE]
@@ -97,7 +97,7 @@ auto-update and as a fallback, but new users should use the custom downloader.
 
 ### Portable ZIP
 
-1. Download **`Upscayl-Next-Setup-2.1.0.zip`** from the same release.
+1. Download **`Upscayl-Next-Setup-2.1.1.zip`** from the same release.
 2. Extract the archive to a folder of your choice.
 3. Run `Upscayl-Next.exe`.
 
@@ -115,9 +115,9 @@ open the scan reports from dozens of antivirus engines:
 
 | File | SHA-256 | Scan |
 | --- | --- | --- |
-| `Upscayl-Next-Installer-2.1.0.exe` | `25d307ddeae2141d0600b315f418c7e12f5dca96b746be19b8310662e51a5963` | [VirusTotal](https://www.virustotal.com/gui/file/25d307ddeae2141d0600b315f418c7e12f5dca96b746be19b8310662e51a5963) |
-| `Upscayl-Next-Setup-2.1.0.exe` | `4037df7c4291e3d98ad70cca03419c477a931db52293cdb73aa56f3335eb39e0` | [VirusTotal](https://www.virustotal.com/gui/file/4037df7c4291e3d98ad70cca03419c477a931db52293cdb73aa56f3335eb39e0) |
-| `Upscayl-Next-Setup-2.1.0.zip` | `330c05a05c3022f49125a5f7939bede96f5fbc6e0ceca7f6bf1a53c2228e01ea` | [VirusTotal](https://www.virustotal.com/gui/file/330c05a05c3022f49125a5f7939bede96f5fbc6e0ceca7f6bf1a53c2228e01ea) |
+| `Upscayl-Next-Installer-2.1.1.exe` | `a31b6360d5f65c668de1a757b0224ee428e1cc95ed328cc636d9b4f71bb5c783` | [VirusTotal](https://www.virustotal.com/gui/file/a31b6360d5f65c668de1a757b0224ee428e1cc95ed328cc636d9b4f71bb5c783) |
+| `Upscayl-Next-Setup-2.1.1.exe` | `034f63e632c3c4801546d164b9b8eae5f5780c93f81f8011012183234f0bcae7` | [VirusTotal](https://www.virustotal.com/gui/file/034f63e632c3c4801546d164b9b8eae5f5780c93f81f8011012183234f0bcae7) |
+| `Upscayl-Next-Setup-2.1.1.zip` | `f5f893c72e077724bf78e7f35b1912f81693bbda88f3915f412d8b1c3877a851` | [VirusTotal](https://www.virustotal.com/gui/file/f5f893c72e077724bf78e7f35b1912f81693bbda88f3915f412d8b1c3877a851) |
 
 ## Quick start
 
