@@ -34,7 +34,7 @@ upscayl-next batch -i ./photos -o ./upscaled --recursive
 upscayl-next batch -i "volume 1.cbz" -o ./upscaled -f jpg
 ```
 CBZ files in the folder are processed as well. For comics with a lot of screentone,
-try `-m remacri-4x`.
+try `-m remacri-4x` (non-commercial use only).
 
 ### 3. Multi-Model Comparison (`compare`)
 ```bash
