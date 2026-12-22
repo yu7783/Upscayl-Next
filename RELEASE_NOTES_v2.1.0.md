@@ -35,3 +35,5 @@ Upscale entire folders, comics and animated GIFs, and keep the original audio in
 - **Transparent PNG and WebP**: hidden black or white no longer bleeds into the edges of cutouts.
 - Opening the app while it is already running brings up the existing window.
 - Command line: added `batch --recursive` and support for CBZ and GIF files.
+
+**Updating from v2.0.2 or older:** these versions still use the old updater, so install v2.1.0 with the installer into the same folder. / **v2.0.2 以前から更新する場合:** 古い更新機能が使われるため、インストーラーで同じフォルダーに入れてください。v2.0.3 からはアプリ内で更新できます。
