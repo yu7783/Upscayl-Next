@@ -6,7 +6,7 @@ Upscale entire folders, comics and animated GIFs, and keep the original audio in
 
 **新機能**
 - **サブフォルダーごと一括処理**: 「サブフォルダーも含める」をオンにすると、中のフォルダーの画像もまとめて処理します。フォルダー構成はそのまま保たれ、前回の処理結果は自動で除外します。
-- **漫画ファイル（CBZ）**: CBZを選ぶと、全ページを高画質化して新しいCBZにします。ページ名と `ComicInfo.xml` は残ります。フォルダーの中のCBZもまとめて処理できます。
+- **漫画ファイル（CBZ）**: CBZを選ぶと、全ページを高画質化して新しいCBZにします。ページ名と `ComicInfo.xml` は残ります。フォルダーの中のCBZもまとめて処理できます。 スクリーントーン（網点）の多い漫画には、モデル「Remacri」が向いています。
 - **GIFアニメ**: GIFのまま高画質化できます。ふちも滑らかになります。透明部分、1コマごとの表示時間、ループ回数を保ちます。
 - **FFmpegをアプリ内で導入**: 動画に必要なFFmpegを、動画タブのボタンから入れられます（約115 MB）。SHA-256で検証してから使い、ボタンを押すまで何もダウンロードしません。
 - **右クリックから高画質化**: エクスプローラーで画像・動画・CBZ・フォルダーを右クリックして開けます。Windows 11では「その他のオプションを確認」の中にあります。設定の「右クリックメニュー」でオン・オフできます（インストーラー版は最初からオン、ZIP版はオフ）。
@@ -23,7 +23,7 @@ Upscale entire folders, comics and animated GIFs, and keep the original audio in
 
 **New**
 - **Subfolders**: turn on "Include subfolders" to upscale a folder and everything inside it. The folder structure is preserved, and results from earlier runs are skipped.
-- **Comics (CBZ)**: upscale every page and get a new CBZ back. Page names and `ComicInfo.xml` are preserved. CBZ files inside a folder are processed too.
+- **Comics (CBZ)**: upscale every page and get a new CBZ back. Page names and `ComicInfo.xml` are preserved. CBZ files inside a folder are processed too. For pages with a lot of screentone, try the Remacri model.
 - **Animated GIFs**: upscale a GIF and get a GIF back, with its transparency, frame timing and loop count intact. Jagged outlines are smoothed as well.
 - **Install FFmpeg from the app**: get what you need for videos with one button in the Video tab (about 115 MB). The download is verified with SHA-256, and nothing is downloaded until you click.
 - **Right-click to upscale**: send images, videos, CBZ files and folders to the app from File Explorer. On Windows 11, look under "Show more options". You can turn this on or off in the settings. It is on by default in the installed version and off in the ZIP version.
