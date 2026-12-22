@@ -26,11 +26,11 @@ AI backend setup and packaged license notices.
 | Custom modern installer | Electron downloader in Japanese, English, Chinese and Korean, download progress with speed/ETA, SHA-256 verification, per-user install, shortcuts, uninstaller and optional AI backend | `installer/`, `package.json` |
 | Legacy NSIS installer | Dark animated NSIS wizard (welcome, credits, options and finish pages) kept for auto-update and fallback | `build/installer.nsh`, `build/anim/`, `scripts/generate-installer-assets.ps1`, `native/setup-launcher.ps1` |
 | Folder trees and comics | Batch jobs with subfolders, selected files or CBZ archives, shared by the main button and the queue | `electron/utils/run-batch.ts`, `batch-folders.ts`, `comic-archive.ts` |
-| Animated GIF | GIF to GIF with per-frame timing, transparency and loops | `electron/commands/gif-upscayl.ts`, `electron/utils/gif-upscale.ts` |
+| Animated GIF | GIF-to-GIF upscaling with per-frame timing, transparency and loops | `electron/commands/gif-upscayl.ts`, `electron/utils/gif-upscale.ts` |
 | FFmpeg installer | Optional, pinned and SHA-256 verified download from the Video tab | `electron/commands/ffmpeg-install.ts`, `video/ffmpeg-notice.tsx` |
-| Original sound and subtitles | Copies tracks the container supports, keeps subtitles, chapters and tags | `common/media-streams.ts` |
-| Explorer integration | Opens files in the running window, optional right-click entry | `electron/utils/opened-paths.ts`, `electron/commands/explorer-menu.ts` |
-| Clean transparent edges | Hidden colours no longer stain the edges of cut-out images | `common/alpha-bleed.ts`, `electron/utils/transparent-input.ts` |
+| Original sound and subtitles | Copies every track the container supports and keeps subtitles, chapters and tags | `common/media-streams.ts` |
+| Explorer integration | Opens files in the running window, with an optional right-click entry | `electron/utils/opened-paths.ts`, `electron/commands/explorer-menu.ts` |
+| Clean transparent edges | Hidden colors no longer bleed into the edges of cut-out images | `common/alpha-bleed.ts`, `electron/utils/transparent-input.ts` |
 | Release manifest | Asset list, SHA-256 checksums and v2.1.0 release notes | `RELEASE_FILES.md`, `RELEASE_NOTES_v2.1.0.md` |
 
 ## Improved and fixed

@@ -17,7 +17,7 @@
 
 ### [⬇️ Download for Windows](https://github.com/yu7783/Upscayl-Next/releases/latest)
 
-[▶ Watch the full film with sound (95 s)](https://yu7783.github.io/Upscayl-Next/#video) · [Website](https://yu7783.github.io/Upscayl-Next/) · [Release notes](RELEASE_NOTES_v2.1.0.md) · [Report an issue](https://github.com/yu7783/Upscayl-Next/issues)
+[▶ Watch the full film with sound (75 s)](https://yu7783.github.io/Upscayl-Next/#video) · [Website](https://yu7783.github.io/Upscayl-Next/) · [Release notes](RELEASE_NOTES_v2.1.0.md) · [Report an issue](https://github.com/yu7783/Upscayl-Next/issues)
 
 </div>
 
@@ -39,29 +39,29 @@
 
 <img src="docs/media/anime-video.gif" width="640" alt="Anime-style video, 240×160 on the left and 960×640 on the right">
 
-These are real, unedited results of the models in this app: Upscayl-Next Standard for the photos, Digital Art for the illustration and `realesr-animevideov3-x4` (free in the 📦 model catalog) for the video. The left side is the small original, enlarged without AI.
+These are real, unedited results from the models in this app: Upscayl-Next Standard for the photos, Digital Art for the illustration and `realesr-animevideov3-x4` (free in the 📦 model catalog) for the video. The left side is the small original, enlarged without AI.
 
 ## What it does
 
 | | |
 | --- | --- |
-| 🖼 **Images** | Upscale one image or a whole folder tree, up to 16x, with transparency |
-| 🎬 **Videos** | Keep the sound and subtitles, trim, interpolate frames, resume interrupted jobs |
-| 🎞 **GIFs and comics** | Animated GIFs stay GIFs, CBZ comics stay CBZ |
-| 🖱 **Right-click** | Open files and folders straight from Explorer |
+| 🖼 **Images** | Upscale one image or a whole folder, subfolders included, up to 16x. Transparency is preserved |
+| 🎬 **Videos** | Keep the original audio and subtitles, trim clips, interpolate frames and resume interrupted jobs |
+| 🎞 **GIFs and comics** | Upscale animated GIFs and CBZ comics and get the same format back |
+| 🖱 **Right-click** | Send files and folders to the app straight from File Explorer |
 | 🔍 **Model comparison** | Run several models on one image and compare them side by side |
 | 📋 **Queue** | Line up images, folders and videos and let them run |
-| 📦 **Model catalog** | Download more models inside the app, verified with SHA-256 |
+| 📦 **Model catalog** | Download more models in the app, each verified with SHA-256 |
 | 🙂 **Faces** | Restore faces with GFPGAN (optional AI backend) |
 | 🧠 **HAT / DAT / SUPIR** | Run advanced PyTorch and ONNX models (optional AI backend) |
-| 💻 **Command line** | Automate everything, see [docs/CLI.md](docs/CLI.md) |
+| 💻 **Command line** | Automate your upscaling (see [docs/CLI.md](docs/CLI.md)) |
 
 ![Comparing three models in the app](docs/media/compare-en.jpg)
 
 Everything runs on your own PC. Your images are not uploaded.
 
-Upscayl-Next is a Windows-focused fork of [Upscayl](https://github.com/upscayl/upscayl),
-see [what's different](docs/CHANGES_FROM_UPSTREAM.md). For Linux and macOS, use the
+Upscayl-Next is a Windows-focused fork of [Upscayl](https://github.com/upscayl/upscayl).
+See [what's different](docs/CHANGES_FROM_UPSTREAM.md). For Linux and macOS, use the
 upstream [Upscayl releases](https://github.com/upscayl/upscayl/releases).
 
 ## Installation
@@ -70,9 +70,9 @@ upstream [Upscayl releases](https://github.com/upscayl/upscayl/releases).
 
 - Windows 10 or 11 (x64)
 - A **Vulkan-compatible GPU** (most integrated GPUs are not supported)
-- **FFmpeg** for videos and GIFs (one button in the app installs it)
+- **FFmpeg** for videos and GIFs (you can install it from within the app)
 - At least 2 GB of free disk space for the app and bundled models
-- **Python 3.10 or 3.11** (optional) only when you want native HAT/DAT/SUPIR
+- **Python 3.10 or 3.11** (optional), only if you want to use native HAT/DAT/SUPIR
   models; the bundled NCNN models do not need Python
 
 ### Windows installer
@@ -103,15 +103,15 @@ auto-update and as a fallback, but new users should use the custom downloader.
 
 ### Upgrading or reinstalling
 
-From v2.0.3 on, the app offers new versions when it starts and updates itself.
-With v2.0.2 or older, run a newer installer over the existing installation.
-Settings and custom models are kept. If an image already has an upscaled output, enable **Overwrite previous
-upscale** to process it again.
+Starting with v2.0.3, the app checks for new versions at startup and can update itself.
+If you have v2.0.2 or older, run the new installer over the existing installation.
+Your settings and custom models are kept. If an image has already been upscaled, enable
+**Overwrite previous upscale** to process it again.
 
 ### Check the download
 
 The files are not code-signed. You can compare their SHA-256 with the list below and
-open the scan report of dozens of antivirus engines:
+open the scan reports from dozens of antivirus engines:
 
 | File | SHA-256 | Scan |
 | --- | --- | --- |
@@ -123,9 +123,9 @@ open the scan report of dozens of antivirus engines:
 
 1. Select a model. The bundled models cover photos, digital art, text and
    low-end GPUs.
-2. Choose an input image or a folder (batch mode).
+2. Choose an image, a folder (batch mode) or a CBZ comic.
 3. Select the output folder and scale.
-4. Click **Upscayl-Next 🚀**.
+4. Click **Upscale 🚀**.
 
 ### Multi-model comparison
 
@@ -136,8 +136,8 @@ open the scan report of dozens of antivirus engines:
 
 ### Video upscaling
 
-1. Install FFmpeg and make sure both `ffmpeg` and `ffprobe` are available in `PATH` (or set `UPSCAYL_FFMPEG_PATH` / `UPSCAYL_FFPROBE_PATH`).
-2. Switch to the **Video** tab (or drag and drop a video file directly into the window).
+1. Switch to the **Video** tab, or drop a video or GIF into the window.
+2. If FFmpeg is missing, click **Install FFmpeg**. You can also use your own copy: put `ffmpeg` and `ffprobe` in `PATH`, or set `UPSCAYL_FFMPEG_PATH` and `UPSCAYL_FFPROBE_PATH`.
 3. Choose the model, scale, output folder, format/codec (`MP4 H.264`, `MP4 H.265`, `MKV`, or `WebM VP9`), quality preset, and audio option.
 4. Start the upscale. Frames are extracted at constant frame rate, upscaled in bounded chunks, and streamed directly to FFmpeg, then opened in the synchronized before/after comparison player.
 
@@ -146,7 +146,7 @@ open the scan report of dozens of antivirus engines:
 | Problem | Fix |
 | --- | --- |
 | `vkAllocateMemory failed -2` | The automatic tile fallback already ran. Close other GPU apps, update the driver, lower the scale, or use a lighter model. |
-| `FFmpeg was not found` | Install FFmpeg and add its `bin` folder to `PATH`. `ffprobe` must be available too. |
+| `FFmpeg was not found` | Click **Install FFmpeg** in the Video tab, or add the `bin` folder of your own copy to `PATH`. `ffprobe` is needed too. |
 | `No frames were extracted` | Check that the video is readable and that FFmpeg supports its codec. |
 | `Invalid GPU` | Set the correct **GPU ID**, disable switchable graphics, or select your discrete GPU. |
 | SmartScreen warning | Expected for an unsigned build. Click **More Info → Run Anyway**. |

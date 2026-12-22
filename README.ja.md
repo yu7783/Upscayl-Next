@@ -17,7 +17,7 @@
 
 ### [⬇️ Windows版をダウンロード](https://github.com/yu7783/Upscayl-Next/releases/latest)
 
-[▶ 本編を音付きで見る（95秒）](https://yu7783.github.io/Upscayl-Next/ja/#video) · [紹介サイト](https://yu7783.github.io/Upscayl-Next/ja/) · [リリースノート](RELEASE_NOTES_v2.1.0.md) · [不具合を報告](https://github.com/yu7783/Upscayl-Next/issues)
+[▶ 本編を音付きで見る（75秒）](https://yu7783.github.io/Upscayl-Next/ja/#video) · [紹介サイト](https://yu7783.github.io/Upscayl-Next/ja/) · [リリースノート](RELEASE_NOTES_v2.1.0.md) · [不具合を報告](https://github.com/yu7783/Upscayl-Next/issues)
 
 </div>
 
@@ -120,7 +120,7 @@ Get-FileHash .\Upscayl-Next-Installer-2.0.3.exe -Algorithm SHA256
 1. モデルを選びます。写真、イラスト、文字、軽量などがあります。
 2. 画像を選びます。フォルダーごと処理するときは一括処理をオンにします。
 3. 出力先と倍率を選びます。
-4. **Upscayl-Next 🚀** を押します。
+4. **アップスケール開始 🚀** を押します。
 
 ### モデルを比較する
 
@@ -131,7 +131,7 @@ Get-FileHash .\Upscayl-Next-Installer-2.0.3.exe -Algorithm SHA256
 
 ### 動画を高画質にする
 
-1. FFmpegとFFprobeをインストールし、`PATH` を通します。
+1. FFmpegがない場合は、動画タブの **「FFmpegを導入する」** を押します。自分で入れたものを `PATH` に通しても使えます。
 2. **動画** タブを開くか、動画をウィンドウにドロップします。
 3. モデル、倍率、形式、画質、音声を選びます。
 4. **「動画をアップスケール」** を押します。終わると、前後を並べて再生できます。
@@ -141,7 +141,7 @@ Get-FileHash .\Upscayl-Next-Installer-2.0.3.exe -Algorithm SHA256
 | 症状 | 対処 |
 | --- | --- |
 | `vkAllocateMemory failed -2` | GPUのメモリ不足です。ほかのアプリを閉じる、倍率を下げる、軽いモデルを使う、ドライバーを更新する |
-| `FFmpeg was not found` | FFmpegを入れ、`bin` フォルダーを `PATH` に追加する。`ffprobe` も必要です |
+| `FFmpeg was not found` | 動画タブの「FFmpegを導入する」を押すか、自分で入れたFFmpegの `bin` フォルダーを `PATH` に追加する。`ffprobe` も必要です |
 | `No frames were extracted` | 動画が再生できるか、FFmpegが対応する形式か確認する |
 | `Invalid GPU` | 設定の **GPU ID** を直すか、外付け・専用GPUを選ぶ |
 | SmartScreenの警告 | 署名がないためです。上の「ダウンロードしたファイルの確認」を見てください |

@@ -33,7 +33,7 @@ upscayl-next batch -i ./photos -o ./upscaled --recursive
 # Upscale the pages of a comic
 upscayl-next batch -i "volume 1.cbz" -o ./upscaled -f jpg
 ```
-CBZ files inside the folder are upscaled too.
+CBZ files in the folder are processed as well.
 
 ### 3. Multi-Model Comparison (`compare`)
 ```bash
@@ -46,8 +46,8 @@ Supports trim ranges (`--start`, `--end`) and FPS interpolation (`--fps-mult 2|4
 upscayl-next video -i clip.mp4 -o ./out -m digital-art-4x -s 2 --codec h265 --fps-mult 2 --start 0:05 --end 0:15
 ```
 
-Sound, subtitles and chapters are kept. Animated GIFs stay GIFs unless you pass
-`--container`. FFmpeg is taken from `PATH` or from the copy installed in the app.
+Audio, subtitles and chapters are preserved. Animated GIFs are saved as GIFs unless
+you pass `--container`. The CLI uses FFmpeg from `PATH` or the copy installed by the app.
 ```bash
 upscayl-next video -i animation.gif -o ./out
 ```
@@ -69,5 +69,5 @@ upscayl-next models --search anime
   `--overwrite` to create them again.
 - `--double` (two passes) and `--face-restore` work with `image`, `batch` and
   `compare`. `video` and `blend` reject both options with exit code 2.
-- `--face-restore` needs GFPGAN from the optional Python backend, see
+- `--face-restore` needs GFPGAN from the optional Python backend. See
   [native/README.md](../native/README.md).

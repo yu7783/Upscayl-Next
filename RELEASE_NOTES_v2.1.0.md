@@ -1,6 +1,6 @@
 # Upscayl-Next v2.1.0
 
-Whole folder trees, comics, animated GIFs and videos with their original sound. フォルダーまるごと、漫画、GIFアニメ、元の音声のままの動画に対応しました。
+Upscale entire folders, comics and animated GIFs, and keep the original audio in your videos. フォルダーまるごと、漫画、GIFアニメ、元の音声のままの動画に対応しました。
 
 ## 日本語
 
@@ -22,16 +22,16 @@ Whole folder trees, comics, animated GIFs and videos with their original sound. 
 ## English
 
 **New**
-- **Subfolders**: turn on "Include subfolders" to upscale a whole folder tree. The structure is kept, and earlier results are skipped.
-- **Comics (CBZ)**: every page is upscaled into a new CBZ. Page names and `ComicInfo.xml` are kept. CBZ files inside a folder are processed too.
-- **Animated GIFs** stay GIFs, with their transparency, the timing of every frame and the number of loops.
-- **Install FFmpeg from the app**: one button in the Video tab (about 115 MB). It is verified with SHA-256, and nothing is downloaded before you press it.
-- **Right-click to upscale**: open images, videos, CBZ files and folders from Explorer. On Windows 11 the entry is under "Show more options". You can turn it on or off in the settings (on when installed, off in the ZIP version).
-- **Drop several images** or a folder into the window to upscale them as a batch.
+- **Subfolders**: turn on "Include subfolders" to upscale a folder and everything inside it. The folder structure is preserved, and results from earlier runs are skipped.
+- **Comics (CBZ)**: upscale every page and get a new CBZ back. Page names and `ComicInfo.xml` are preserved. CBZ files inside a folder are processed too.
+- **Animated GIFs**: upscale a GIF and get a GIF back, with its transparency, frame timing and loop count intact. Jagged outlines are smoothed as well.
+- **Install FFmpeg from the app**: get what you need for videos with one button in the Video tab (about 115 MB). The download is verified with SHA-256, and nothing is downloaded until you click.
+- **Right-click to upscale**: send images, videos, CBZ files and folders to the app from File Explorer. On Windows 11, look under "Show more options". You can turn this on or off in the settings. It is on by default in the installed version and off in the ZIP version.
+- **Drop several images at once**, or a folder, to upscale them as a batch.
 
 **Improved**
-- **Sound in videos** is copied without re-encoding when the output format supports it, for every audio track.
-- **Subtitles, chapters and titles** are kept. They used to be lost. Choose MKV to keep picture-based subtitles such as PGS.
-- **Transparent PNG and WebP**: hidden black or white no longer bleeds into the edges of cut-out pictures.
-- Opening the app again uses the existing window.
-- Command line: `batch --recursive`, CBZ and GIF support.
+- **Audio in videos** is copied without re-encoding whenever the output format supports it. This applies to every audio track.
+- **Subtitles, chapters and titles** are now preserved. Choose MKV to keep image-based subtitles such as PGS.
+- **Transparent PNG and WebP**: hidden black or white no longer bleeds into the edges of cutouts.
+- Opening the app while it is already running brings up the existing window.
+- Command line: added `batch --recursive` and support for CBZ and GIF files.

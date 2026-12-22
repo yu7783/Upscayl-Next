@@ -132,7 +132,7 @@
     },
     "EXPLORER_MENU": {
       "TITLE": "RIGHT-CLICK MENU",
-      "DESCRIPTION": "Shows \"Upscale with Upscayl-Next\" when you right-click an image, video or folder. On Windows 11 it is under \"Show more options\".",
+      "DESCRIPTION": "Shows \"Upscale with Upscayl-Next\" when you right-click an image, video or folder. On Windows 11, look under \"Show more options\".",
       "MENU_LABEL": "Upscale with Upscayl-Next"
     }
   },
@@ -142,7 +142,7 @@
       "TITLE": "Batch Upscale",
       "DESCRIPTION": "Upscale all images in a folder at once",
       "SUBFOLDERS_TITLE": "Include subfolders",
-      "SUBFOLDERS_DESCRIPTION": "Upscale the images in all subfolders too. The folder structure is kept in the output folder.",
+      "SUBFOLDERS_DESCRIPTION": "Also upscales the images in every subfolder and keeps the folder structure.",
       "SELECT_COMIC": "Or choose a comic (CBZ)",
       "SELECTED_IMAGES": "{count} images selected"
     },
@@ -378,7 +378,7 @@
     "FFMPEG_MISSING_TITLE": "FFmpeg / FFprobe not detected",
     "FFMPEG_MISSING_DESCRIPTION": "Install FFmpeg (including ffprobe) and add it to PATH to upscale videos.",
     "DROP_TITLE": "Select or Drop a Video",
-    "DROP_DESCRIPTION": "Supports MP4, MOV, MKV, AVI, WEBM, M4V, MPEG, WMV, FLV and animated GIF.",
+    "DROP_DESCRIPTION": "Supports MP4, MOV, MKV, AVI, WEBM, M4V, MPEG, WMV, FLV and animated GIFs.",
     "ENCODING_TITLE": "Encoding Options",
     "FORMAT_LABEL": "Format & Codec",
     "QUALITY_LABEL": "Quality",
@@ -438,13 +438,13 @@
     "BATCH_VIDEO_DONE_TITLE": "Batch Video Upscaling Complete",
     "BATCH_VIDEO_SUMMARY": "Completed {succeeded} of {total} video(s)",
     "TRIM_INVALID": "The start or end time is not valid. Use seconds or mm:ss.",
-    "FFMPEG_INSTALL_DESCRIPTION": "Videos and GIFs need the free program FFmpeg. Upscayl-Next can download it for you (about 115 MB from github.com/GyanD, checked before use). Nothing else on your PC is changed.",
+    "FFMPEG_INSTALL_DESCRIPTION": "Videos and GIFs require FFmpeg, a free tool. Upscayl-Next can download it for you (about 115 MB from github.com/GyanD) and verify it before use. Nothing else on your PC will change.",
     "FFMPEG_INSTALL_BUTTON": "Install FFmpeg",
     "FFMPEG_DOWNLOADING": "Downloading FFmpeg... {percent}%",
     "FFMPEG_INSTALLING": "Setting up FFmpeg...",
     "FFMPEG_CANCEL": "Cancel",
-    "KEEP_GIF": "Save GIFs as GIF",
-    "KEEP_GIF_NOTE": "Keeps the transparency, timing and loops of the GIF. The settings below only apply to videos."
+    "KEEP_GIF": "Keep GIFs as GIFs",
+    "KEEP_GIF_NOTE": "Preserves transparency, timing and looping. The settings below apply only to videos."
   },
   "MULTI_MODEL": {
     "TOGGLE_TITLE": "Compare Multiple Models",
