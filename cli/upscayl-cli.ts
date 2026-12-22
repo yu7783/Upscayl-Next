@@ -53,9 +53,9 @@ const readPackageVersion = (): string => {
   try {
     const pkgPath = path.resolve(__dirname, "..", "..", "package.json");
     const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
-    return pkg.version || "2.1.0";
+    return pkg.version || "2.1.1";
   } catch {
-    return "2.1.0";
+    return "2.1.1";
   }
 };
 
