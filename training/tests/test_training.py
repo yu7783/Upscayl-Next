@@ -6,11 +6,14 @@ runs when UPN_TEST_ENGINE=1.
 
 import json
 import os
+import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import torch
@@ -23,7 +26,7 @@ sys.path.append(str(TRAINING))
 
 import evaluate  # noqa: E402
 import train  # noqa: E402
-from degrade import degrade, find_ffmpeg, h264  # noqa: E402
+from degrade import degrade, find_h264, h264, rgb_to_yuv420  # noqa: E402
 from model import Compact  # noqa: E402
 from ncnn_export import write_model  # noqa: E402
 
@@ -68,9 +71,9 @@ class Training(unittest.TestCase):
 
     def test_degrade(self):
         clips = torch.rand(8, 3, 3, 32, 48)
-        for ffmpeg in {None, find_ffmpeg()}:
-            one = degrade(clips, torch.Generator().manual_seed(1), 0.15, ffmpeg)
-            two = degrade(clips, torch.Generator().manual_seed(1), 0.15, ffmpeg)
+        for backend in {None, find_h264(), shutil.which("ffmpeg")}:
+            one = degrade(clips, torch.Generator().manual_seed(1), 0.15, backend)
+            two = degrade(clips, torch.Generator().manual_seed(1), 0.15, backend)
             self.assertEqual(tuple(one.shape), (8, 3, 3, 16, 24))
             self.assertTrue(torch.equal(one, two))
             self.assertTrue(0 <= one.min() and one.max() <= 1)
@@ -79,15 +82,33 @@ class Training(unittest.TestCase):
         out = degrade(flat, torch.Generator().manual_seed(2), clean_share=1.0)
         self.assertLess(float((out - 128 / 255).abs().max()), 1 / 255)
 
-    @unittest.skipUnless(find_ffmpeg(), "needs ffmpeg with libx264")
+    def test_colours_are_limited_bt709(self):
+        colours = np.array([[255, 255, 255], [0, 0, 0], [255, 0, 0]], np.uint8)
+        clip = np.empty((3, 2, 2, 3), np.uint8)
+        clip[:] = colours[:, None, None]
+        y, uv = rgb_to_yuv420(clip)
+        self.assertEqual(y[:, 0, 0].tolist(), [235, 16, 63])
+        self.assertEqual(uv[:, :, 0, 0].tolist(), [[128, 128], [128, 128], [102, 240]])
+
+    @unittest.skipUnless(find_h264(), "needs PyAV or ffmpeg with libx264")
     def test_h264_keeps_colours(self):
-        colours = np.random.default_rng(0).integers(16, 240, (16, 3))
-        clips = np.empty((16, 2, 64, 64, 3), np.uint8)
-        clips[:] = colours[:, None, None, None]
-        out = h264(find_ffmpeg(), clips, 1, "medium", (0, 0))
-        # Away from the tile edges, and no brighter or darker on average.
-        error = out[:, :, 8:-8, 8:-8].astype(float) - clips[:, :, 8:-8, 8:-8]
-        self.assertLess(float(np.abs(error.mean((0, 1, 2, 3))).max()), 0.3)
+        colours = np.random.default_rng(0).integers(16, 240, (200, 3))
+        out = np.empty((200, 2, 64, 64, 3))
+        for i, colour in enumerate(colours):
+            clip = np.empty((2, 64, 64, 3), np.uint8)
+            clip[:] = colour
+            out[i] = h264(find_h264(), clip, 1, "medium", (i % 16, 15 - i % 16))
+        # Away from the edges, and no brighter or darker on average.
+        error = out[:, :, 8:-8, 8:-8] - colours[:, None, None, None]
+        self.assertLess(float(np.abs(error.mean((0, 1, 2, 3))).max()), 0.1)
+
+    def test_low_resolution_pixels_are_centred(self):
+        """Pixel i of every downscale filter looks at input coordinate 2i + 0.5."""
+        ramp = torch.arange(64.0) * 3 / 255
+        hr = ramp.expand(16, 1, 3, 64, 64)
+        out = degrade(hr, torch.Generator().manual_seed(3), clean_share=1.0) * 255
+        expected = (torch.arange(32.0) * 2 + 0.5) * 3
+        self.assertLessEqual(float((out - expected)[..., 4:-4].abs().max()), 0.5)
 
     def test_resume_is_exact(self):
         dataset(self.folder)
@@ -100,14 +121,41 @@ class Training(unittest.TestCase):
             return torch.load(self.folder / out / "last.pt", weights_only=True)
 
         whole = run("whole")
-        self.assertEqual(run("parts", "--stop-at", "3")["step"], 3)
-        parts = run("parts")
+        self.assertEqual(run("parts", "--stop-at", "3", "--workers", "2")["step"], 3)
+        parts = run("parts", "--workers", "3")
         self.assertEqual((whole["step"], parts["step"]), (6, 6))
         for name in ("model", "ema"):
             for key, value in whole[name].items():
                 self.assertTrue(torch.equal(value, parts[name][key]), f"{name} {key}")
         log = (self.folder / "parts" / "log.jsonl").read_text().splitlines()
-        self.assertEqual(json.loads(log[-1])["step"], 6)
+        last = json.loads(log[-1])
+        self.assertEqual(last["step"], 6)
+        for key in ("data_wait_ms", "gpu_ms", "wait_share"):
+            self.assertIn(key, last)
+
+    def test_interrupt_saves(self):
+        dataset(self.folder)
+        args = ["--data", str(self.folder), "--out", str(self.folder / "out")]
+        args += "--ch 8 --depth 2 --iters 50 --batch 4 --patch 48 --workers 0".split()
+        cut, handler = train.cut_clip, signal.getsignal(signal.SIGINT)
+
+        def press_ctrl_c(*values):
+            train.cut_clip = cut  # only once
+            signal.raise_signal(signal.SIGINT)
+            return cut(*values)
+
+        with mock.patch.object(train, "cut_clip", press_ctrl_c):
+            train.main(args)
+        saved = torch.load(self.folder / "out" / "last.pt", weights_only=True)
+        self.assertEqual(saved["step"], 1)
+        self.assertIs(signal.getsignal(signal.SIGINT), handler)
+
+    def test_benchmark_writes_nothing(self):
+        dataset(self.folder)
+        args = ["--data", str(self.folder), "--out", str(self.folder / "bench")]
+        args += "--ch 8 --depth 2 --batch 4 --patch 48 --workers 0".split()
+        train.main(args + ["--benchmark", "0.5"])
+        self.assertFalse((self.folder / "bench").exists())
 
     def test_overfit_beats_bicubic(self):
         images = [np.array(drawing(i)) for i in range(3)]

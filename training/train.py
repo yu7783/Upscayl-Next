@@ -3,10 +3,12 @@
     python training/train.py --data DATA --out OUT --ch 40 --depth 8 --iters 200000
 
 DATA/train/<source>/<clip or image id>/NNNN.png are high-resolution frames.
-The same command continues where OUT/last.pt stopped.
+The same command continues where OUT/last.pt stopped. --benchmark 60 (no --out
+needed) only measures the speed. Ctrl+C saves and stops; a second one quits at once.
 
-Every random choice depends only on --seed and the step number, so a resumed run
-does exactly what an uninterrupted run would have done.
+Every random choice depends only on --seed and the step or sample number, not on
+the number of workers, so a resumed run gets exactly the data an uninterrupted
+run would have had.
 """
 
 import argparse
@@ -15,8 +17,10 @@ import json
 import math
 import os
 import random
+import signal
 import sys
 import time
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -28,12 +32,15 @@ from torch.nn import functional as F
 from torch.utils.data import DataLoader, Dataset
 
 sys.path.append(str(Path(__file__).resolve().parent))
-from degrade import degrade, find_ffmpeg  # noqa: E402
+from degrade import degrade_clip, find_h264  # noqa: E402
 from model import Compact, Teacher  # noqa: E402
 
 # A run cannot be continued exactly if one of these changes.
 FIXED = ("ch", "depth", "batch", "patch", "frames", "seed", "lr", "clean_share",
          "gradient_weight", "flicker_weight", "teacher_weight", "ema_decay", "warmup")
+
+# Raised when degrade.py starts to make other inputs from the same seed.
+DEGRADE_VERSION = 2
 
 
 def find_items(folder):
@@ -89,22 +96,58 @@ def cut_clip(rng, paths, frames, patch, load):
 
 
 class Clips(Dataset):
-    """Sample number n of the whole run. One decoded item gives `crops` of them,
-    because decoding costs far more than cropping on a weak CPU."""
+    """Sample number n of the whole run, cut and degraded, so that the workers do
+    all CPU work ahead of the step. One decoded item gives `crops` clips, because
+    decoding costs far more than cropping on a weak CPU."""
 
-    def __init__(self, items, frames, patch, crops, seed):
+    def __init__(self, items, frames, patch, crops, seed, clean_share, backend):
         self.items, self.frames, self.patch = items, frames, patch
         self.crops, self.seed = crops, seed
+        self.clean_share, self.backend = clean_share, backend
 
     def __getitem__(self, n):
+        """(crops, T, 3, H, W) twice, uint8: high and low resolution."""
         rng = np.random.default_rng((self.seed, n))
         paths = self.items[int(rng.integers(len(self.items)))]
         load = lru_cache(maxsize=None)(load_frame)  # the crops share frames
-        clips = [
-            cut_clip(rng, paths, self.frames, self.patch, load)
-            for _ in range(self.crops)
-        ]
-        return torch.from_numpy(np.stack(clips).copy())
+        high, low = [], []
+        for _ in range(self.crops):
+            clip = cut_clip(rng, paths, self.frames, self.patch, load)
+            clip = torch.from_numpy(clip.copy()).permute(0, 3, 1, 2)
+            lr = degrade_clip(rng, clip.float() / 255, self.clean_share, self.backend)
+            high.append(clip)
+            low.append(torch.from_numpy(lr).permute(0, 3, 1, 2))
+        return torch.stack(high), torch.stack(low)
+
+
+def default_workers():
+    """One vCPU stays for the main process. More than 12 only costs memory."""
+    return min(max((os.cpu_count() or 2) - 1, 2), 12)
+
+
+def worker_signals(_):
+    """Ctrl+C reaches the workers too, but they must live until the save."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+
+
+@contextmanager
+def stop_requests():
+    """Ctrl+C or SIGTERM is only noted, so that the step in hand is finished and
+    saved. A second Ctrl+C quits at once."""
+    asked = []
+
+    def note(number, _):
+        asked.append(number)
+        signal.signal(signal.SIGINT, before[signal.SIGINT])
+        print("stopping after this step", flush=True)
+
+    before = {s: signal.signal(s, note) for s in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        yield asked
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler)
 
 
 def charbonnier(a, b):
@@ -162,7 +205,7 @@ def parse(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     add = parser.add_argument
     add("--data", type=Path, required=True, help="folder with train/")
-    add("--out", type=Path, required=True, help="for last.pt and log.jsonl")
+    add("--out", type=Path, help="for last.pt and log.jsonl")
     add("--ch", type=int, default=40)
     add("--depth", type=int, default=8)
     add("--iters", type=int, default=200_000, help="steps of the whole run")
@@ -182,32 +225,52 @@ def parse(argv):
     add("--stop-at", type=int, help="save and stop at this step")
     add("--save-every", type=float, default=10, help="minutes between checkpoints")
     add("--log-every", type=int, default=100, help="steps between log lines")
-    add("--workers", type=int, default=2)
+    add("--workers", type=int, default=default_workers(), help="data processes")
+    add("--compile", action="store_true", help="torch.compile the model (CUDA)")
+    add("--benchmark", type=float, metavar="SECONDS",
+        help="only measure the speed; writes nothing")
     add("--seed", type=int, default=0)
     args = parser.parse_args(argv)
     if args.patch % 4:
         parser.error("--patch must be a multiple of 4")
+    if args.out is None and args.benchmark is None:
+        parser.error("--out is required")
     return args
 
 
 def main(argv=None):
     args = parse(argv)
-    started = time.monotonic()
+    started = time.perf_counter()
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    ffmpeg = find_ffmpeg()
-    print(f"device: {device}, H.264: {'yes' if ffmpeg else 'no, JPEG instead'}", flush=True)
+    cuda = device.type == "cuda"
+    backend = find_h264()
+    print(f"device: {device}, H.264: {backend or 'no, JPEG instead'}, "
+          f"data workers: {args.workers}", flush=True)
+    # bf16 needs Ampere or newer; older cards only emulate it.
+    precision = torch.float16
+    if cuda:
+        if torch.cuda.get_device_capability()[0] >= 8:
+            precision = torch.bfloat16
+        # These pick the fastest kernels, so GPU sums are not bit-exact between runs.
+        torch.backends.cudnn.benchmark = True
+        torch.backends.cudnn.allow_tf32 = True
+        torch.backends.cuda.matmul.allow_tf32 = True
+    memory_format = torch.channels_last if cuda else torch.contiguous_format
 
     config = {k: v for k, v in vars(args).items() if isinstance(v, (int, float))}
     # Without a teacher its weight means nothing.
     if args.teacher is None:
         config["teacher_weight"] = 0.0
+    config["degrade"] = DEGRADE_VERSION
 
     torch.manual_seed(args.seed)
     random.seed(args.seed)
     np.random.seed(args.seed)
-    model = Compact(args.ch, args.depth).to(device)
+    model = Compact(args.ch, args.depth).to(device, memory_format=memory_format)
     ema = copy.deepcopy(model).requires_grad_(False)
-    optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, betas=(0.9, 0.99))
+    # Without weight decay AdamW is Adam; the fused form is fastest on a GPU.
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, betas=(0.9, 0.99),
+                                  weight_decay=0, fused=cuda)
 
     def schedule(step):
         """Share of --lr: linear warm-up, then a cosine down to 1 %."""
@@ -215,14 +278,23 @@ def main(argv=None):
         return min(1, (step + 1) / (args.warmup + 1)) * (0.01 + 0.99 * cosine)
 
     scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, schedule)
-    scaler = torch.amp.GradScaler("cuda", enabled=device.type == "cuda")
+    scaler = torch.amp.GradScaler("cuda", enabled=cuda and precision == torch.float16)
     teacher = load_teacher(args.teacher, device) if args.teacher else None
+    # A second handle on the same weights, so checkpoint keys stay as they are.
+    forward = model
+    if args.compile and cuda:
+        try:
+            forward = torch.compile(model)
+        except Exception as error:
+            print(f"note: torch.compile failed, going on without: {error}")
 
-    args.out.mkdir(parents=True, exist_ok=True)
-    last = args.out / "last.pt"
+    benchmark = args.benchmark is not None
+    if not benchmark:
+        args.out.mkdir(parents=True, exist_ok=True)
+        last = args.out / "last.pt"
     step = 0
     previous = None  # number of clips and images when the checkpoint was made
-    if last.exists():
+    if not benchmark and last.exists():
         if args.resume == "never":
             raise SystemExit(f"{last} exists; choose another --out")
         saved = torch.load(last, map_location="cpu", weights_only=True)
@@ -236,14 +308,19 @@ def main(argv=None):
         ema.load_state_dict(saved["ema"])
         optimizer.load_state_dict(saved["optimizer"])
         scheduler.load_state_dict(saved["scheduler"])
-        if saved["scaler"]:  # empty if the checkpoint was made on a CPU
+        if saved["scaler"] and scaler.is_enabled():  # not after bf16 or a CPU
             scaler.load_state_dict(saved["scaler"])
         set_rng_state(saved["rng"])
         step = saved["step"]
         previous = saved["config"].get("items")
+        if saved["config"].get("degrade") != DEGRADE_VERSION:
+            print(f"note: {last} was made with another degradation, so the run goes "
+                  "on with somewhat different inputs")
         print(f"continuing at step {step}")
 
     end = args.iters if args.stop_at is None else min(args.iters, args.stop_at)
+    if benchmark:
+        end = 10**12  # ends by time
     if step >= end:
         print("nothing left to do")
         return
@@ -257,14 +334,19 @@ def main(argv=None):
     if previous not in (None, len(items)):
         print(f"note: {len(items)} clips and images now, {previous} before: "
               "the run goes on, but not exactly as without the interruption")
-    data = Clips(items, args.frames, args.patch, crops, args.seed)
+    data = Clips(items, args.frames, args.patch, crops, args.seed,
+                 args.clean_share, backend)
     loader = DataLoader(
         data,
         batch_size=per_step,
         sampler=range(step * per_step, end * per_step),
         num_workers=args.workers,
-        pin_memory=device.type == "cuda",
+        pin_memory=cuda,
+        worker_init_fn=worker_signals,
     )
+    # Steps left out of a benchmark: starting the workers, and the batches that
+    # were made ahead meanwhile.
+    skipped = max(2 * args.workers, 3)
 
     def checkpoint():
         save_atomically(
@@ -281,77 +363,145 @@ def main(argv=None):
             last,
         )
 
-    log = open(args.out / "log.jsonl", "a", encoding="utf-8")
-    saved_at = logged_at = time.monotonic()
+    log = None if benchmark else open(args.out / "log.jsonl", "a", encoding="utf-8")
+    saved_at = logged_at = time.perf_counter()
     logged_step = step
     totals = {}
-    for batch in loader:
-        hr = batch.to(device, non_blocking=True).flatten(0, 1)  # (B, T, H, W, 3)
-        hr = hr.permute(0, 1, 4, 2, 3).float() / 255
-        generator = torch.Generator().manual_seed(args.seed * 1_000_003 + step)
-        lr = degrade(hr, generator, args.clean_share, ffmpeg)
-        flat = lr.flatten(0, 1)
+    waited = busy = 0.0  # seconds since the last report
+    marks = []  # GPU events around each step
+    with nullcontext([]) if benchmark else stop_requests() as asked_to_stop:
+        batches = iter(loader)
+        done_steps, measured_from = 0, None
+        while True:
+            asked = time.perf_counter()
+            try:
+                batch = next(batches, None)
+            except InterruptedError:  # Windows: Ctrl+C breaks the wait for a batch
+                if not asked_to_stop:
+                    raise
+                batch = next(batches, None)
+            if batch is None:
+                break
+            received = time.perf_counter()
+            if done_steps == 0:  # starting the workers is not the usual wait
+                logged_at = received
+            else:
+                waited += received - asked
+            if cuda:
+                marks.append((torch.cuda.Event(enable_timing=True),
+                              torch.cuda.Event(enable_timing=True)))
+                marks[-1][0].record()
+            hr, lr = (x.to(device, non_blocking=True).flatten(0, 1).float() / 255
+                      for x in batch)  # (B, T, 3, H, W)
+            flat = lr.flatten(0, 1).contiguous(memory_format=memory_format)
 
-        with torch.autocast(device.type, torch.float16, enabled=device.type == "cuda"):
-            out = model(flat).unflatten(0, lr.shape[:2])
-            target = hr
-            if teacher is not None:
-                with torch.no_grad():
-                    # In pieces: the teacher needs far more memory than the model.
-                    answer = torch.cat([teacher(part) for part in flat.split(8)])
-                answer = answer.clamp(0, 1).unflatten(0, lr.shape[:2])
-                target = hr + args.teacher_weight * (answer - hr)
-        parts = losses(out.float(), target.float(), hr)
-        loss = (
-            parts["pixel"]
-            + args.gradient_weight * parts["gradient"]
-            + args.flicker_weight * parts.get("flicker", 0)
-        )
-        if device.type != "cuda" and not torch.isfinite(loss):
-            raise SystemExit(f"step {step}: the loss is not finite")
-
-        rate = optimizer.param_groups[0]["lr"]
-        optimizer.zero_grad(set_to_none=True)
-        scaler.scale(loss).backward()
-        scaler.step(optimizer)
-        scaler.update()
-        scheduler.step()
-        step += 1
-        # A short memory at first, or the random start stays in the average.
-        decay = min(args.ema_decay, step / (step + 10))
-        with torch.no_grad():
-            for average, value in zip(ema.parameters(), model.parameters()):
-                average.lerp_(value, 1 - decay)
-
-        for name, value in parts.items():
-            totals[name] = totals.get(name, 0) + value.detach()
-        now = time.monotonic()
-        stop = step >= end or (
-            args.max_minutes is not None and now - started >= args.max_minutes * 60
-        )
-        if step % args.log_every == 0 or stop:
-            done = step - logged_step
-            speed = done / max(now - logged_at, 1e-9)
-            left = (args.iters - step) / speed
-            finish = datetime.now() + timedelta(seconds=left)
-            entry = {name: float(value) / done for name, value in totals.items()}
-            images = speed * args.batch * args.frames
-            entry = {"step": step, **entry, "lr": rate, "images_per_second": images,
-                     "finish": finish.isoformat(timespec="minutes")}
-            log.write(json.dumps(entry) + "\n")
-            log.flush()
-            print(
-                f"step {step}/{args.iters}  pixel {entry['pixel']:.4f}  "
-                f"{images:.1f} images/s  {left / 3600:.1f} h left, "
-                f"done about {finish:%m-%d %H:%M}",
-                flush=True,
+            with torch.autocast(device.type, precision, enabled=cuda):
+                try:
+                    out = forward(flat)
+                except Exception as error:  # compiling happens at the first call
+                    if forward is model:
+                        raise
+                    print(f"note: torch.compile failed, going on without: {error}")
+                    forward = model
+                    out = forward(flat)
+                out = out.unflatten(0, lr.shape[:2])
+                target = hr
+                if teacher is not None:
+                    with torch.no_grad():
+                        # In pieces: the teacher needs far more memory than the model.
+                        answer = torch.cat([teacher(part) for part in flat.split(8)])
+                    answer = answer.clamp(0, 1).unflatten(0, lr.shape[:2])
+                    target = hr + args.teacher_weight * (answer - hr)
+            parts = losses(out.float(), target.float(), hr)
+            loss = (
+                parts["pixel"]
+                + args.gradient_weight * parts["gradient"]
+                + args.flicker_weight * parts.get("flicker", 0)
             )
-            logged_at, logged_step, totals = now, step, {}
-        if stop or now - saved_at >= args.save_every * 60:
-            checkpoint()
-            saved_at = now
-        if stop:
-            break
+            if not cuda and not torch.isfinite(loss):
+                raise SystemExit(f"step {step}: the loss is not finite")
+
+            rate = optimizer.param_groups[0]["lr"]
+            optimizer.zero_grad(set_to_none=True)
+            scaler.scale(loss).backward()
+            scaler.step(optimizer)
+            scaler.update()
+            scheduler.step()
+            step += 1
+            done_steps += 1
+            # A short memory at first, or the random start stays in the average.
+            decay = min(args.ema_decay, step / (step + 10))
+            with torch.no_grad():
+                for average, value in zip(ema.parameters(), model.parameters()):
+                    average.lerp_(value, 1 - decay)
+            for name, value in parts.items():
+                totals[name] = totals.get(name, 0) + value.detach()
+            if cuda:
+                marks[-1][1].record()
+            else:
+                busy += time.perf_counter() - received
+            now = time.perf_counter()
+
+            if benchmark:
+                if done_steps == skipped:
+                    if cuda:
+                        torch.cuda.synchronize()
+                    measured_from, measured_step = time.perf_counter(), step
+                    waited, busy, marks = 0.0, 0.0, []
+                elif measured_from is not None and now - measured_from >= args.benchmark:
+                    if cuda:
+                        torch.cuda.synchronize()
+                        busy = sum(a.elapsed_time(b) for a, b in marks) / 1000
+                    elapsed, count = time.perf_counter() - measured_from, step - measured_step
+                    speed = count / elapsed
+                    print(
+                        f"benchmark: {count} steps in {elapsed:.1f} s, {speed:.2f} steps/s, "
+                        f"waiting for data {waited / elapsed:.0%}, "
+                        f"GPU {busy / count * 1000:.0f} ms per step\n"
+                        f"projected: {args.iters / speed / 3600:.1f} h for "
+                        f"{args.iters} steps",
+                        flush=True,
+                    )
+                    return
+                continue
+
+            stop = step >= end or bool(asked_to_stop) or (
+                args.max_minutes is not None and now - started >= args.max_minutes * 60
+            )
+            # Also after a minute, so that a slow data supply shows early.
+            if step % args.log_every == 0 or now - logged_at >= 60 or stop:
+                done = step - logged_step
+                if cuda:
+                    marks[-1][1].synchronize()
+                    busy = sum(a.elapsed_time(b) for a, b in marks) / 1000
+                    now = time.perf_counter()
+                elapsed = max(now - logged_at, 1e-9)
+                speed = done / elapsed
+                share = min(waited / elapsed, 1)
+                left = (args.iters - step) / speed
+                finish = datetime.now() + timedelta(seconds=left)
+                entry = {name: float(value) / done for name, value in totals.items()}
+                images = speed * args.batch * args.frames
+                entry = {"step": step, **entry, "lr": rate, "images_per_second": images,
+                         "data_wait_ms": waited / done * 1000,
+                         "gpu_ms": busy / done * 1000,  # compute time without a GPU
+                         "wait_share": share,
+                         "finish": finish.isoformat(timespec="minutes")}
+                log.write(json.dumps(entry) + "\n")
+                log.flush()
+                print(
+                    f"step {step}/{args.iters}  pixel {entry['pixel']:.4f}  "
+                    f"{images:.1f} images/s  waiting for data {share:.0%}  "
+                    f"{left / 3600:.1f} h left, done about {finish:%m-%d %H:%M}",
+                    flush=True,
+                )
+                logged_at, logged_step, totals = now, step, {}
+                waited, busy, marks = 0.0, 0.0, []
+            if stop or now - saved_at >= args.save_every * 60:
+                checkpoint()
+                saved_at = now
+            if stop:
+                break
     log.close()
     print(f"saved {last} at step {step}")
 

@@ -2,7 +2,9 @@
 torch>=2.3
 numpy
 Pillow
+# H.264 damage in training. Without it an ffmpeg with libx264 on the PATH is
+# used (much slower), and without that JPEG.
+av
 # Only for prepare_data.py.
 requests
 pyarrow
-# Optional: ffmpeg with libx264 on the PATH, for H.264 damage in training.

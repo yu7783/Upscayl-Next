@@ -2,16 +2,23 @@
 
 `train_video_x2.ipynb` を Google Colab で開き、ランタイムを GPU にして上から順に実行します。
 切断されたら、もう一度すべて実行すれば続きから再開します。
+無料と有料のどちらの GPU でも使えます。有料の場合は、終了時に保存して接続を自動で解除します。
 このフォルダーが `claude/loving-newton-y1apug` ブランチとして GitHub にあることが前提です。
 
 手元で動かす場合(Python、ffmpeg、`requirements.txt`、データ準備には requests と pyarrow が必要):
 
 ```sh
 python training/prepare_data.py --out DATA --limit-mb 6000
+python training/train.py --data DATA --benchmark 60   # 速度と予想時間だけを調べる
 python training/train.py --data DATA --out OUT --ch 40 --depth 8 --iters 200000
 python training/evaluate.py --data DATA --out OUT/eval OUT/last.pt
 python training/ncnn_export.py OUT/last.pt OUT/video-x2
 ```
+
+劣化(ぼかし、縮小、ノイズ、JPEG、H.264)は DataLoader のワーカー(`--workers`、初期値は CPU の数から決定)が
+先に作るので、GPU は学習だけをします。`log.jsonl` の `data_wait_ms`、`gpu_ms`、`wait_share` でデータ待ちがわかります。
+同じ設定で再開すると、ワーカー数が違っても同じデータになります。
+Ctrl+C(または SIGTERM)で止めると、実行中のステップを終えて保存します。もう一度 Ctrl+C を押すと、すぐに終了します。
 
 | ファイル | 役割 |
 | --- | --- |

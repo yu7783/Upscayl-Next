@@ -2,12 +2,17 @@
 
 Moderate on purpose: video is mostly only compressed and a bit soft. All settings
 are the same for the frames of a clip, only the noise changes from frame to frame.
+
+All of it runs on the CPU, one clip at a time, so DataLoader workers can do it
+ahead of the training step.
 """
 
 import io
 import math
 import shutil
 import subprocess
+from fractions import Fraction
+from functools import lru_cache
 
 import numpy as np
 import torch
@@ -46,30 +51,38 @@ def half_kernels():
     return torch.from_numpy(rows / rows.sum(1, keepdims=True)).float()
 
 
-def per_sample_filter(x, kernels, pad, stride):
-    """Convolve every channel of sample i with kernels[i]. x is (B, T, C, H, W)."""
-    b, t, c, h, w = x.shape
-    flat = x.reshape(b * t * c, 1, h, w)
-    flat = F.pad(flat, (pad, pad, pad, pad), mode="reflect")
-    flat = flat.reshape(1, b * t * c, h + 2 * pad, w + 2 * pad)
-    weight = kernels.repeat_interleave(t * c, 0).unsqueeze(1)
-    out = F.conv2d(flat, weight, stride=stride, groups=b * t * c)
-    return out.reshape(b, t, c, out.shape[-2], out.shape[-1])
+HALF = half_kernels()
 
 
-def blur_kernels(sigma, angle):
-    """5x5 Gaussians, sigma (B, 2). Sigma near zero gives the identity."""
+def convolve(x, kernels, pad, stride):
+    """Every plane of (T, C, H, W), with mirrored edges, through 2D kernels in turn."""
+    t, c, h, w = x.shape
+    out = F.pad(x.reshape(t * c, 1, h, w), (pad, pad, pad, pad), mode="reflect")
+    for kernel, step in zip(kernels, stride):
+        out = F.conv2d(out, kernel[None, None], stride=step)
+    return out.reshape(t, c, out.shape[-2], out.shape[-1])
+
+
+def blur_kernel(sigma, angle):
+    """A 5x5 Gaussian with two sigmas along turned axes."""
     r = torch.arange(-2.0, 3.0)
     y, x = torch.meshgrid(r, r, indexing="ij")
-    cos, sin = angle.cos()[:, None, None], angle.sin()[:, None, None]
+    cos, sin = math.cos(angle), math.sin(angle)
     u, v = cos * x + sin * y, cos * y - sin * x
-    s = sigma.clamp_min(0.05)[:, :, None, None]
-    k = torch.exp(-0.5 * ((u / s[:, 0]) ** 2 + (v / s[:, 1]) ** 2))
-    return k / k.sum((1, 2), keepdim=True)
+    k = torch.exp(-0.5 * ((u / sigma[0]) ** 2 + (v / sigma[1]) ** 2))
+    return k / k.sum()
 
 
-def find_ffmpeg():
-    """The ffmpeg program if it can encode H.264 with x264, else None."""
+@lru_cache(maxsize=None)
+def find_h264():
+    """"pyav" (in this process), else the ffmpeg program, else None."""
+    try:
+        import av
+
+        av.CodecContext.create("libx264", "w")
+        return "pyav"
+    except Exception:  # not installed, or built without x264
+        pass
     path = shutil.which("ffmpeg")
     if path is None:
         return None
@@ -84,109 +97,153 @@ def jpeg(frame, quality):
     return np.array(Image.open(buffer).convert("RGB"))
 
 
-def h264(ffmpeg, clips, crf, preset, shift):
-    """(N, T, H, W, 3) uint8 clips through x264.
+# Limited-range BT.709, as HD video uses. Done here, not by swscale, whose fast
+# path darkens every channel by about 1/255, which the network would learn to undo.
+KR, KB = 0.2126, 0.0722
+TO_YUV = np.array(
+    [
+        [KR, 1 - KR - KB, KB],
+        [-KR / (2 - 2 * KB), -(1 - KR - KB) / (2 - 2 * KB), 0.5],
+        [0.5, -(1 - KR - KB) / (2 - 2 * KR), -KB / (2 - 2 * KR)],
+    ],
+    np.float32,
+) * np.array([[219], [224], [224]], np.float32) / 255
+TO_RGB = np.linalg.inv(TO_YUV).astype(np.float32)
+OFFSET = np.array([16, 128, 128], np.float32)
 
-    Starting ffmpeg is slow, so the clips are tiled into one video. `shift` moves
-    the macroblock grid, as a crop of a real video does.
-    """
-    n, t, h, w, _ = clips.shape
-    columns = math.ceil(math.sqrt(n))
-    rows = math.ceil(n / columns)
-    sheet = np.zeros((t, rows * h, columns * w, 3), np.uint8)
-    for i in range(n):
-        y, x = divmod(i, columns)
-        sheet[:, y * h : (y + 1) * h, x * w : (x + 1) * w] = clips[i]
+
+def to_byte(x):
+    return np.clip(x + 0.5, 0, 255).astype(np.uint8)
+
+
+def rgb_to_yuv420(clip):
+    """(T, H, W, 3) with even sides -> planes Y (T, H, W) and UV (T, 2, H/2, W/2)."""
+    yuv = clip.astype(np.float32) @ TO_YUV.T + OFFSET
+    t, h, w, _ = clip.shape
+    uv = yuv[..., 1:].reshape(t, h // 2, 2, w // 2, 2, 2).mean((2, 4))
+    return to_byte(yuv[..., 0]), to_byte(uv.transpose(0, 3, 1, 2))
+
+
+def yuv420_to_rgb(y, uv):
+    # Bilinear around the same centres as the 2x2 average, so colour does not move.
+    full = F.interpolate(torch.from_numpy(uv.astype(np.float32)), scale_factor=2,
+                         mode="bilinear", align_corners=False).numpy()
+    yuv = np.stack([y.astype(np.float32), full[:, 0], full[:, 1]], -1) - OFFSET
+    return to_byte(yuv @ TO_RGB.T)
+
+
+def x264_pyav(frames, width, height, crf, preset):
+    """I420 frames, each (height * 3 / 2, width), encoded and decoded in process."""
+    import av
+
+    encoder = av.CodecContext.create("libx264", "w")
+    encoder.width, encoder.height, encoder.pix_fmt = width, height, "yuv420p"
+    encoder.time_base = Fraction(1, 25)
+    # One thread: the same input must always give the same bytes.
+    encoder.thread_count = 1
+    encoder.options = {"crf": str(crf), "preset": preset, "threads": "1"}
+    packets = []
+    for i, data in enumerate(frames):
+        frame = av.VideoFrame.from_ndarray(data, format="yuv420p")
+        frame.pts = i
+        packets += encoder.encode(frame)
+    packets += encoder.encode(None)
+    decoder = av.CodecContext.create("h264", "r")
+    decoder.thread_count = 1
+    decoded = []
+    for packet in packets + [None]:
+        decoded += decoder.decode(packet)
+    return np.stack([frame.to_ndarray() for frame in decoded])
+
+
+def x264_process(ffmpeg, frames, width, height, crf, preset):
+    """The same through two ffmpeg processes: much slower, for without PyAV."""
+    base = [ffmpeg, "-v", "error", "-nostdin"]
+    raw = ["-f", "rawvideo", "-pix_fmt", "yuv420p"]
+    encode = base + raw + ["-s", f"{width}x{height}", "-r", "25", "-i", "pipe:0"]
+    encode += ["-c:v", "libx264", "-preset", preset, "-crf", str(crf)]
+    encode += ["-threads", "1", "-f", "h264", "pipe:1"]
+    decode = base + ["-threads", "1", "-f", "h264", "-i", "pipe:0"] + raw + ["pipe:1"]
+    # A session of their own: Ctrl+C must not break a clip before the save.
+    quiet = {"capture_output": True, "check": True, "start_new_session": True}
+    stream = subprocess.run(encode, input=frames.tobytes(), **quiet)
+    out = subprocess.run(decode, input=stream.stdout, **quiet)
+    return np.frombuffer(out.stdout, np.uint8).reshape(frames.shape)
+
+
+def h264(backend, clip, crf, preset, shift):
+    """One (T, H, W, 3) uint8 clip through x264, alone, so that no other clip's
+    colour can bleed into it. `shift` moves the macroblock grid, as a crop of a
+    real video does."""
+    t, h, w, _ = clip.shape
     top, left = shift
     # yuv420p needs even sizes.
-    bottom = 16 - top + rows * h % 2
-    right = 16 - left + columns * w % 2
-    sheet = np.pad(sheet, ((0, 0), (top, bottom), (left, right), (0, 0)), "reflect")
-    height, width = sheet.shape[1:3]
-
-    base = [ffmpeg, "-v", "error", "-nostdin"]
-    encode = base + ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{width}x{height}"]
-    encode += ["-r", "25", "-i", "pipe:0"]
-    # swscale's fast default path darkens every channel by about 1/255, which the
-    # network would learn to undo.
-    exact = "scale=flags=accurate_rnd+full_chroma_int+bitexact,format="
-    encode += ["-vf", exact + "yuv420p", "-c:v", "libx264", "-preset", preset]
-    # One thread: the same input must always give the same bytes.
-    encode += ["-crf", str(crf), "-threads", "1"]
-    encode += ["-f", "h264", "pipe:1"]
-    decode = base + ["-f", "h264", "-i", "pipe:0"]
-    decode += ["-vf", exact + "rgb24", "-f", "rawvideo", "pipe:1"]
-    stream = subprocess.run(encode, input=sheet.tobytes(), capture_output=True, check=True)
-    raw = subprocess.run(decode, input=stream.stdout, capture_output=True, check=True)
-    out = np.frombuffer(raw.stdout, np.uint8).reshape(t, height, width, 3)
-    out = out[:, top : top + rows * h, left : left + columns * w]
-    result = np.empty_like(clips)
-    for i in range(n):
-        y, x = divmod(i, columns)
-        result[i] = out[:, y * h : (y + 1) * h, x * w : (x + 1) * w]
-    return result
+    pad = ((0, 0), (top, 16 - top + h % 2), (left, 16 - left + w % 2), (0, 0))
+    padded = np.pad(clip, pad, "reflect")
+    height, width = padded.shape[1:3]
+    y, uv = rgb_to_yuv420(padded)
+    frames = np.concatenate([y.reshape(t, -1), uv.reshape(t, -1)], 1)
+    frames = frames.reshape(t, height * 3 // 2, width)
+    if backend == "pyav":
+        out = x264_pyav(frames, width, height, crf, preset)
+    else:
+        out = x264_process(backend, frames, width, height, crf, preset)
+    out = out.reshape(t, -1)
+    y = out[:, : height * width].reshape(t, height, width)
+    uv = out[:, height * width :].reshape(t, 2, height // 2, width // 2)
+    return yuv420_to_rgb(y, uv)[:, top : top + h, left : left + w]
 
 
-def degrade(hr, generator, clean_share=0.15, ffmpeg=None):
-    """(B, T, 3, H, W) in 0..1 -> the same clips at half size.
+def degrade_clip(rng, hr, clean_share=0.15, backend=None):
+    """(T, 3, H, W) in 0..1 -> (T, H/2, W/2, 3) uint8.
 
-    Every random choice comes from `generator` (on the CPU), so a run can be
-    repeated. Without `ffmpeg` JPEG takes the place of H.264.
+    Every random choice comes from `rng` (a numpy Generator), so a sample can be
+    made again. Without an H.264 `backend` JPEG takes its place.
     """
-    b, t = hr.shape[:2]
-    device = hr.device
-
-    def rand(*shape):
-        return torch.rand(*shape, generator=generator)
-
-    def pick(low, high):
-        return int(torch.randint(low, high + 1, (1,), generator=generator))
-
+    # Draw everything first: what follows must not change what is drawn.
     # Clean samples are only downscaled, so that good sources are not smoothed.
-    clean = rand(b) < clean_share
+    clean = rng.random() < clean_share
+    sigma = 0.2 + rng.random(2)
+    if rng.random() < 0.6:  # mostly round blur
+        sigma[1] = sigma[0]
+    sharp = rng.random() < 0.5
+    angle = rng.random() * math.pi
+    row = HALF[int(rng.integers(len(FILTERS)))]
+    amount = rng.random() * (5 / 255)
+    if rng.random() < 0.6 or clean:
+        amount = 0
+    grey = rng.random() < 0.5
+    codec = rng.random()
+    quality = int(rng.integers(40, 96))
+    crf = int(rng.integers(18, 35))
+    preset = ("veryfast", "medium")[int(rng.integers(2))]
+    shift = (int(rng.integers(16)), int(rng.integers(16)))
 
-    sigma = 0.2 + rand(b, 2) * 1.0
-    sigma[rand(b) < 0.6, 1] = -1  # mostly round blur
-    sigma[:, 1] = torch.where(sigma[:, 1] < 0, sigma[:, 0], sigma[:, 1])
-    sharp = clean | (rand(b) < 0.5)
-    sigma[sharp] = 0
-    kernels = blur_kernels(sigma, rand(b) * math.pi).to(device)
-    lr = per_sample_filter(hr, kernels, 2, 1)
+    lr = hr
+    if not (clean or sharp):
+        lr = convolve(lr, [blur_kernel(sigma, angle)], 2, [1])
+    # Low-resolution pixel i sits at input coordinate 2i + 0.5.
+    # Along the rows, then the columns: several times faster than a square kernel.
+    lr = convolve(lr, [row[None, :], row[:, None]], TAPS // 2 - 1, [(1, 2), (2, 1)]).clamp(0, 1)
+    if amount:
+        shape = (lr.shape[0], 1 if grey else 3, *lr.shape[2:])
+        noise = torch.from_numpy(rng.standard_normal(shape, np.float32))
+        lr = lr + noise * amount
+    lr = (lr.clamp(0, 1) * 255).round().byte().permute(0, 2, 3, 1).numpy().copy()
 
-    choice = torch.randint(0, len(FILTERS), (b,), generator=generator)
-    row = half_kernels()[choice]
-    kernels = (row[:, :, None] * row[:, None, :]).to(device)
-    lr = per_sample_filter(lr, kernels, TAPS // 2 - 1, 2).clamp(0, 1)
+    if clean or codec >= 0.75:
+        return lr
+    if codec < 0.55 and backend is not None:
+        return h264(backend, lr, crf, preset, shift)
+    return np.stack([jpeg(frame, quality) for frame in lr])
 
-    amount = rand(b) * (5 / 255)
-    amount[clean | (rand(b) < 0.6)] = 0
-    grey = rand(b) < 0.5
-    noise = torch.randn(lr.shape, generator=generator)
-    noise = torch.where(grey[:, None, None, None, None], noise[:, :, :1], noise)
-    lr = lr + noise.to(device) * amount.to(device)[:, None, None, None, None]
-    lr = (lr.clamp(0, 1) * 255).round()
 
-    codec = rand(b)
-    quality = torch.randint(40, 96, (b,), generator=generator)
-    crf, preset = pick(18, 34), ("veryfast", "medium")[pick(0, 1)]
-    shift = (pick(0, 15), pick(0, 15))
-    use_h264 = ~clean & (codec < 0.55)
-    use_jpeg = ~clean & (codec >= 0.55) & (codec < 0.75)
-    if ffmpeg is None:
-        use_jpeg, use_h264 = use_jpeg | use_h264, torch.zeros(b, dtype=torch.bool)
-
-    chosen = (use_h264 | use_jpeg).nonzero().flatten().tolist()
-    if chosen:
-        frames = lr[chosen].permute(0, 1, 3, 4, 2).byte().cpu().numpy().copy()
-        video = []
-        for place, i in enumerate(chosen):
-            if use_h264[i]:
-                video.append(place)
-            else:
-                for f in range(t):
-                    frames[place, f] = jpeg(frames[place, f], int(quality[i]))
-        if video:
-            frames[video] = h264(ffmpeg, frames[video], crf, preset, shift)
-        back = torch.from_numpy(frames).permute(0, 1, 4, 2, 3)
-        lr[chosen] = back.to(device).float()
-    return lr / 255
+def degrade(hr, generator, clean_share=0.15, backend=None):
+    """(B, T, 3, H, W) in 0..1 -> the same clips at half size, for evaluation."""
+    seeds = torch.randint(2**62, (len(hr),), generator=generator).tolist()
+    lr = [
+        degrade_clip(np.random.default_rng(seed), clip, clean_share, backend)
+        for seed, clip in zip(seeds, hr.cpu())
+    ]
+    lr = torch.from_numpy(np.stack(lr)).permute(0, 1, 4, 2, 3)
+    return lr.to(hr.device).float() / 255

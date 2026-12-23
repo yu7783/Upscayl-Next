@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw
 from torch.nn import functional as F
 
 sys.path.append(str(Path(__file__).resolve().parent))
-from degrade import degrade, find_ffmpeg  # noqa: E402
+from degrade import degrade, find_h264  # noqa: E402
 from model import Compact  # noqa: E402
 from train import find_items, load_frame  # noqa: E402
 
@@ -125,7 +125,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    ffmpeg = find_ffmpeg()
+    backend = find_h264()
     methods = {"bicubic": bicubic}
     for path in args.models:
         name = f"{path.parent.name}/{path.stem}"
@@ -147,7 +147,7 @@ def main(argv=None):
             hr = load_clip(paths, args.frames, args.size, device)
             generator = torch.Generator().manual_seed(1000 + number)
             share = 1.0 if kind == "clean" else 0.0
-            lr = degrade(hr[None], generator, share, ffmpeg)[0]
+            lr = degrade(hr[None], generator, share, backend)[0]
             row = [F.interpolate(lr[:1], scale_factor=2, mode="nearest")[0]]
             source = Path(paths[0]).relative_to(args.data / "val").parts[0]
             for name, method in methods.items():
