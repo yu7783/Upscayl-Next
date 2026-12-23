@@ -4,22 +4,44 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag, e.g. v2.0.1 (created as a draft if missing; defaults to latest release)"
+        description: "Release tag; must be v<version of package.json>, which is also the default. A missing release is created as a draft."
         required: false
         default: ""
+      replace_published:
+        description: "Replace the assets of a release that is already published"
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   windows:
     runs-on: windows-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
+
+      # Before the long build, so that a wrong tag fails early.
+      - name: Check the release tag
+        id: release
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tag = "v$version"
+          if ($env:RELEASE_TAG -and $env:RELEASE_TAG -cne $tag) {
+            throw "The tag '$($env:RELEASE_TAG)' does not match the version in package.json ($tag)."
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       # One command per step: PowerShell only reports the last exit code, so a
       # failing test would otherwise not stop the release.
@@ -58,17 +80,57 @@ jobs:
           $lines | Set-Content -Path "dist/SHA256SUMS.txt" -Encoding ascii
           Get-Content "dist/SHA256SUMS.txt"
 
+      # Installs the built Setup.exe on this throw-away machine, over 2.1.1 too.
+      - name: Test Setup
+        shell: pwsh
+        timeout-minutes: 60
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          $ProgressPreference = "SilentlyContinue"
+          $old = Join-Path $env:RUNNER_TEMP "Upscayl-Next-Setup-2.1.1.exe"
+          Invoke-WebRequest -Uri "https://github.com/yu7783/Upscayl-Next/releases/download/v2.1.1/Upscayl-Next-Setup-2.1.1.exe" -OutFile $old
+          if ((Get-FileHash $old -Algorithm SHA256).Hash -ne "034f63e632c3c4801546d164b9b8eae5f5780c93f81f8011012183234f0bcae7") {
+            throw "The downloaded 2.1.1 Setup does not have the expected SHA-256."
+          }
+          $version = $env:TAG.Substring(1)
+          ./scripts/test-setup.ps1 -NewSetup "dist/Upscayl-Next-Setup-$version.exe" -Version $version -OldSetup $old
+
+      - name: Upload Windows Build Artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-build
+          if-no-files-found: error
+          path: |
+            dist/*.blockmap
+            dist/*.zip
+            dist/*.exe
+            dist/latest.yml
+            dist/SHA256SUMS.txt
+            installer/dist/*.exe
+            RELEASE_NOTES_${{ steps.release.outputs.tag }}.md
+
+  # The only job that may write. It runs no code from npm or the repository.
+  release:
+    needs: windows
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: windows-build
+
       - name: Upload Assets to GitHub Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ inputs.tag }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.windows.outputs.tag }}
+          REPLACE_PUBLISHED: ${{ inputs.replace_published }}
         run: |
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $tag = $env:RELEASE_TAG
-          if (-not $tag) {
-            $tag = gh release view --json tagName --jq .tagName
-          }
+          $tag = $env:TAG
+          $version = $tag.Substring(1)
           $assets = @(
             "dist/Upscayl-Next-Setup-$version.exe",
             "dist/Upscayl-Next-Setup-$version.exe.blockmap",
@@ -77,22 +139,13 @@ jobs:
             "installer/dist/Upscayl-Next-Installer-$version.exe",
             "dist/SHA256SUMS.txt"
           )
-          gh release view $tag *> $null
+          $isDraft = gh release view $tag --json isDraft --jq .isDraft 2>$null
           if ($LASTEXITCODE -ne 0) {
             # A draft stays invisible to the updater until it is published.
             gh release create $tag --draft --target $env:GITHUB_SHA --title "Upscayl-Next $tag" --notes-file "RELEASE_NOTES_$tag.md"
             if ($LASTEXITCODE -ne 0) { throw "Could not create the release $tag" }
+          } elseif ($isDraft -ne "true" -and $env:REPLACE_PUBLISHED -ne "true") {
+            throw "The release $tag is already published. Set replace_published to overwrite its assets."
           }
           gh release upload $tag @assets --clobber
-
-      - name: Upload Windows Build Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-build
-          path: |
-            dist/*.blockmap
-            dist/*.zip
-            dist/*.exe
-            dist/latest.yml
-            dist/SHA256SUMS.txt
-            installer/dist/*.exe
+          if ($LASTEXITCODE -ne 0) { throw "Could not upload the assets to $tag" }
