@@ -4,3 +4,4 @@
 *.comp text eol=lf
 *.glsl text eol=lf
 *.spv binary
+crates/upn-engine/shaders/spv/SOURCES text eol=lf
