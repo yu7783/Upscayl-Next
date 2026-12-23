@@ -7,12 +7,14 @@ see Real-ESRGAN_LICENSE.txt). Needs torch and numpy.
 """
 
 import argparse
-import struct
-from collections import Counter
+import sys
 from pathlib import Path
 
-import numpy as np
 import torch
+
+# python -I leaves the folder of the script out of the search path.
+sys.path.append(str(Path(__file__).resolve().parent))
+from ncnn_export import Net  # noqa: E402
 
 NAME = "realesrgan-x2plus"
 BLOCKS = 23
@@ -20,8 +22,6 @@ FEATURES = 64
 GROWTH = 32
 SLOPE = "-23310=1,2.000000e-01"  # leaky ReLU after a convolution
 RESIDUAL = "-23301=2,2.000000e-01,1.000000e+00"  # a * 0.2 + b
-TAG_FP16 = 0x01306B47
-FP16_MAX = 65504.0
 
 
 def expected_shapes():
@@ -71,63 +71,18 @@ def load_state(path):
     return state
 
 
-class Net:
-    """Layers in the order in which ncnn reads them and their weights."""
-
-    def __init__(self, state):
-        self.state = state
-        self.layers = []  # (type, inputs, output, parameters)
-        self.weights = bytearray()
-
-    def add(self, kind, inputs, params="", output=None):
-        output = output or f"b{len(self.layers)}"
-        self.layers.append((kind, inputs, output, params))
-        return output
-
-    def conv(self, key, source, leaky=False, output=None):
-        weight = self.state[f"{key}.weight"].float().numpy()
-        bias = self.state[f"{key}.bias"].float().numpy()
-        if np.abs(weight).max() > FP16_MAX:
-            raise SystemExit(f"{key}: a weight does not fit in FP16")
-        data = weight.astype("<f2").tobytes()
-        self.weights += struct.pack("<I", TAG_FP16)
-        self.weights += data + bytes(-len(data) % 4)
-        self.weights += bias.astype("<f4").tobytes()
-        params = f"0={weight.shape[0]} 1=3 4=1 5=1 6={weight.size}"
-        if leaky:
-            params += f" 9=2 {SLOPE}"
-        return self.add("Convolution", [source], params, output)
-
-    def param(self):
-        """The .param text. ncnn lets a blob be read once, so Split copies it."""
-        reads = Counter(name for _, inputs, _, _ in self.layers for name in inputs)
-        copies = {}
-        lines = []
-        blobs = 0
-
-        def line(kind, inputs, outputs, params):
-            fields = [f"{kind:<16}", f"{f'{kind.lower()}_{len(lines)}':<20}"]
-            fields += [str(len(inputs)), str(len(outputs)), *inputs, *outputs, params]
-            lines.append(" ".join(fields).rstrip())
-
-        for kind, inputs, output, params in self.layers:
-            line(kind, [copies[n].pop() if n in copies else n for n in inputs],
-                 [output], params)
-            blobs += 1
-            if reads[output] > 1:
-                names = [f"{output}_split_{i}" for i in range(reads[output])]
-                line("Split", [output], names, "")
-                copies[output] = names[::-1]
-                blobs += len(names)
-        return "\n".join(["7767517", f"{len(lines)} {blobs}", *lines]) + "\n"
-
-
 def build(state):
     """The same graph as synthetic::rrdb_x2(23) in upn-engine."""
-    net = Net(state)
+    net = Net()
+
+    def conv(key, source, leaky=False, output=None):
+        weight, bias = state[f"{key}.weight"], state[f"{key}.bias"]
+        activation = f"9=2 {SLOPE}" if leaky else ""
+        return net.conv(key, source, weight, bias, activation, output)
+
     data = net.add("Input", [], output="data")
     small = net.add("PixelUnshuffle", [data], "0=2")
-    first = net.conv("conv_first", small)
+    first = conv("conv_first", small)
     last = first
     for block in range(BLOCKS):
         outer = last
@@ -136,17 +91,17 @@ def build(state):
             parts = [last]
             for i in range(1, 5):
                 joined = net.add("Concat", list(parts)) if i > 1 else last
-                parts.append(net.conv(f"{key}.conv{i}", joined, leaky=True))
-            detail = net.conv(f"{key}.conv5", net.add("Concat", list(parts)))
+                parts.append(conv(f"{key}.conv{i}", joined, leaky=True))
+            detail = conv(f"{key}.conv5", net.add("Concat", list(parts)))
             last = net.add("Eltwise", [detail, last], f"0=1 {RESIDUAL}")
         last = net.add("Eltwise", [last, outer], f"0=1 {RESIDUAL}")
-    last = net.conv("conv_body", last)
+    last = conv("conv_body", last)
     last = net.add("BinaryOp", [first, last], "0=0")
     for key in ("conv_up1", "conv_up2"):
         last = net.add("Interp", [last], "0=1 1=2.000000e+00 2=2.000000e+00")
-        last = net.conv(key, last, leaky=True)
-    last = net.conv("conv_hr", last, leaky=True)
-    net.conv("conv_last", last, output="output")
+        last = conv(key, last, leaky=True)
+    last = conv("conv_hr", last, leaky=True)
+    conv("conv_last", last, output="output")
     return net
 
 
@@ -158,11 +113,7 @@ def main():
 
     net = build(load_state(args.source))
     args.folder.mkdir(parents=True, exist_ok=True)
-    param = args.folder / f"{NAME}.param"
-    weights = args.folder / f"{NAME}.bin"
-    param.write_bytes(net.param().encode("ascii"))
-    weights.write_bytes(net.weights)
-    for path in (param, weights):
+    for path in net.save(args.folder / NAME):
         print(f"{path}: {path.stat().st_size} bytes")
 
 

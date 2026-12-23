@@ -1,0 +1,8 @@
+# Google Colab already has all of these.
+torch>=2.3
+numpy
+Pillow
+# Only for prepare_data.py.
+requests
+pyarrow
+# Optional: ffmpeg with libx264 on the PATH, for H.264 damage in training.
