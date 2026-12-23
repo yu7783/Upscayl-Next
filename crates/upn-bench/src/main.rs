@@ -33,6 +33,8 @@ struct Options {
     quick: bool,
     skip_baseline: bool,
     gpu: Option<usize>,
+    /// Off unless asked for, so that start-up is measured like on a new PC.
+    pipeline_cache: Option<PathBuf>,
     no_pause: bool,
 }
 
@@ -48,9 +50,13 @@ fn options() -> Result<Options, String> {
                 let index = args.next().and_then(|value| value.parse().ok());
                 options.gpu = Some(index.ok_or("--gpu には番号を指定してください")?);
             }
+            "--pipeline-cache" => {
+                let file = args.next().ok_or("--pipeline-cache にはファイル名を指定してください")?;
+                options.pipeline_cache = Some(file.into());
+            }
             _ => {
                 return Err(format!(
-                    "不明なオプション: {arg}\n使い方: upn-bench [--gpu 番号] [--skip-baseline] [--quick] [--no-pause]"
+                    "不明なオプション: {arg}\n使い方: upn-bench [--gpu 番号] [--skip-baseline] [--quick] [--no-pause] [--pipeline-cache ファイル]"
                 ))
             }
         }
@@ -238,6 +244,13 @@ impl Report {
     }
 }
 
+fn open(index: usize, options: &Options) -> upn_engine::Result<Gpu> {
+    match &options.pipeline_cache {
+        Some(file) => Gpu::open_cached(index, file),
+        None => Gpu::open(index),
+    }
+}
+
 fn run(options: &Options) -> Result<(), Failure> {
     let started = Instant::now();
     let root = find_root()?;
@@ -270,7 +283,7 @@ fn run(options: &Options) -> Result<(), Failure> {
     if options.quick {
         println!("※ 動作確認モードです。小さな画像を使うので、数値は目標と比べられません。\n");
     }
-    let mut gpu = Gpu::open(index)?;
+    let mut gpu = open(index, options)?;
     let mut report = Report::new()?;
     report.add("version", json!(env!("CARGO_PKG_VERSION")))?;
     report.add("quick", json!(options.quick))?;
@@ -309,7 +322,7 @@ fn run(options: &Options) -> Result<(), Failure> {
                 Err(error) => {
                     println!("  {name}: 失敗（{error}）");
                     tunings.insert(name.into(), json!({ "error": error.to_string() }));
-                    gpu = Gpu::open(index)?;
+                    gpu = open(index, options)?;
                     Tuning::default()
                 }
             },
@@ -362,7 +375,7 @@ fn run(options: &Options) -> Result<(), Failure> {
                 println!("    × {name}: 失敗（{error}）");
                 models.push(json!({"kind": kind, "name": name, "error": error.to_string()}));
                 report.add("models", json!(models))?;
-                gpu = Gpu::open(index)?;
+                gpu = open(index, options)?;
                 continue;
             }
         };

@@ -1,8 +1,11 @@
 //! Runs a graph: `Model` owns weights and pipelines, `Plan` the memory and the
 //! recorded commands for one input size.
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::rc::Rc;
+
+use half::slice::{HalfBitsSliceExt, HalfFloatSliceExt};
 
 use crate::gpu::{Bindings, Buffer, Gpu, Pipeline, Recorder, Recording};
 use crate::graph::{Activation, Blob, BlobId, Graph, Node, Op};
@@ -56,9 +59,21 @@ pub struct Model {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum PipelineKey {
-    Conv { activation: u32, add: bool },
-    Pointwise { activation: u32, b: bool },
-    Resample { mode: u32, factor: u32 },
+    Conv {
+        activation: u32,
+        add: bool,
+    },
+    Pointwise {
+        activation: u32,
+        b: bool,
+    },
+    Resample {
+        mode: u32,
+        factor: u32,
+    },
+    /// Image to input blob and output blob to image.
+    Load,
+    Store,
 }
 
 fn activation_code(activation: &Activation) -> (u32, f32) {
@@ -104,10 +119,16 @@ fn planes(channels: usize) -> usize {
     channels.div_ceil(4)
 }
 
+/// Number of floats that `pack_conv` returns.
+fn conv_floats(conv: &crate::ncnn::Convolution) -> usize {
+    let (outs, ins) = (planes(conv.outputs), planes(conv.inputs));
+    (2 * outs + outs * ins * 36) * 4
+}
+
 /// Bias, slopes and matrices in the order that conv3x3.comp reads them.
 fn pack_conv(conv: &crate::ncnn::Convolution, activation: &Activation) -> Vec<f32> {
     let (outs, ins) = (planes(conv.outputs), planes(conv.inputs));
-    let mut data = vec![0f32; (2 * outs + outs * ins * 36) * 4];
+    let mut data = vec![0f32; conv_floats(conv)];
     data[..conv.outputs].copy_from_slice(&conv.bias);
     if let Activation::PerChannel(slopes) = activation {
         data[outs * 4..][..slopes.len()].copy_from_slice(slopes);
@@ -128,8 +149,25 @@ fn pack_conv(conv: &crate::ncnn::Convolution, activation: &Activation) -> Vec<f3
 impl Model {
     pub fn new(gpu: &Gpu, graph: Graph, tuning: Tuning) -> Result<Rc<Model>> {
         let fp16 = gpu.info.fp16;
+        // All buffers are made together, so their sizes come first.
+        let value = if fp16 { 2 } else { 4 };
+        let (stored, sizes): (Vec<&Node>, Vec<u64>) = graph
+            .nodes
+            .iter()
+            .filter_map(|node| {
+                let floats = match &node.op {
+                    Op::Conv { conv, .. } => conv_floats(conv),
+                    Op::Pointwise {
+                        activation: Activation::PerChannel(slopes),
+                        ..
+                    } => planes(slopes.len()) * 4,
+                    _ => return None,
+                };
+                Some((node, (floats * value).next_multiple_of(16) as u64))
+            })
+            .unzip();
         let mut weights = HashMap::new();
-        for node in &graph.nodes {
+        for (node, mut buffer) in stored.into_iter().zip(gpu.upload_buffers(&sizes)?) {
             let data = match &node.op {
                 Op::Conv {
                     conv, activation, ..
@@ -142,18 +180,18 @@ impl Model {
                     data.resize(planes(slopes.len()) * 4, 0.0);
                     data
                 }
-                _ => continue,
+                _ => unreachable!("has no weights"),
             };
-            let mut bytes: Vec<u8> = if fp16 {
-                data.iter()
-                    .flat_map(|&v| half::f16::from_f32(v).to_le_bytes())
-                    .collect()
+            // Converted straight into the buffer, without a copy in between.
+            let (bytes, padding) = buffer.as_mut_slice().split_at_mut(data.len() * value);
+            if fp16 {
+                bytemuck::cast_slice_mut::<u8, u16>(bytes)
+                    .reinterpret_cast_mut::<half::f16>()
+                    .convert_from_f32_slice(&data);
             } else {
-                data.iter().flat_map(|v| v.to_le_bytes()).collect()
-            };
-            bytes.resize(bytes.len().next_multiple_of(16), 0);
-            let mut buffer = gpu.upload_buffer(bytes.len() as u64)?;
-            buffer.as_mut_slice()[..bytes.len()].copy_from_slice(&bytes);
+                bytes.copy_from_slice(bytemuck::cast_slice(&data));
+            }
+            padding.fill(0);
             weights.insert(node.output, buffer);
         }
 
@@ -165,20 +203,8 @@ impl Model {
             weights,
             pipelines: HashMap::new(),
         };
-        let keys: Vec<_> = model
-            .graph
-            .nodes
-            .iter()
-            .map(|n| pipeline_key(&n.op))
-            .collect();
-        for key in keys {
-            model.add_pipeline(key)?;
-        }
-        // Copies that a plan may need.
-        model.add_pipeline(PipelineKey::Pointwise {
-            activation: 0,
-            b: false,
-        })?;
+        model.add_pipelines()?;
+        gpu.save_pipeline_cache();
         Ok(Rc::new(model))
     }
 
@@ -186,11 +212,34 @@ impl Model {
         pair[usize::from(!self.fp16)]
     }
 
-    fn add_pipeline(&mut self, key: PipelineKey) -> Result<()> {
-        if self.pipelines.contains_key(&key) {
-            return Ok(());
-        }
-        let pipeline = match key {
+    /// Everything that any plan of this model runs.
+    fn add_pipelines(&mut self) -> Result<()> {
+        let mut keys: Vec<_> = self
+            .graph
+            .nodes
+            .iter()
+            .map(|node| pipeline_key(&node.op))
+            .collect();
+        // Copies that a plan may need.
+        keys.push(PipelineKey::Pointwise {
+            activation: 0,
+            b: false,
+        });
+        keys.extend([PipelineKey::Load, PipelineKey::Store]);
+        let mut seen = std::collections::HashSet::new();
+        keys.retain(|&key| seen.insert(key));
+        let wanted = keys
+            .iter()
+            .map(|&key| self.shader_of(key))
+            .collect::<Result<Vec<_>>>()?;
+        let pipelines = self.gpu.pipelines(&wanted)?;
+        self.pipelines = keys.into_iter().zip(pipelines).collect();
+        Ok(())
+    }
+
+    /// Code and specialization constants.
+    fn shader_of(&self, key: PipelineKey) -> Result<(&'static [u8], Vec<u32>)> {
+        Ok(match key {
             PipelineKey::Conv { activation, add } => {
                 let shader = shaders::CONV
                     .get(self.tuning.conv)
@@ -202,19 +251,18 @@ impl Model {
                 };
                 let code = code.ok_or_else(|| Error::Unsupported("16-bit floats".into()))?;
                 let [x, y] = self.tuning.group;
-                self.gpu
-                    .pipeline(code, &[x, y, activation, u32::from(add)])?
+                (code, vec![x, y, activation, u32::from(add)])
             }
-            PipelineKey::Pointwise { activation, b } => self.gpu.pipeline(
+            PipelineKey::Pointwise { activation, b } => (
                 self.shader(shaders::POINTWISE),
-                &[8, 8, activation, u32::from(b)],
-            )?,
-            PipelineKey::Resample { mode, factor } => self
-                .gpu
-                .pipeline(self.shader(shaders::RESAMPLE), &[8, 8, mode, factor])?,
-        };
-        self.pipelines.insert(key, pipeline);
-        Ok(())
+                vec![8, 8, activation, u32::from(b)],
+            ),
+            PipelineKey::Resample { mode, factor } => {
+                (self.shader(shaders::RESAMPLE), vec![8, 8, mode, factor])
+            }
+            PipelineKey::Load => (self.shader(shaders::LOAD_RGBA), vec![8, 8]),
+            PipelineKey::Store => (self.shader(shaders::STORE_RGBA), vec![8, 8]),
+        })
     }
 
     /// GPU memory in bytes that a plan of this size takes: (all, largest buffer).
@@ -251,18 +299,53 @@ impl Shape {
     }
 }
 
-/// One buffer. Blobs of the same shape take turns in it, which keeps the border
-/// of zeros intact.
+/// One buffer. Blobs of the same shape take turns in its planes, which keeps the
+/// border of zeros intact.
 #[derive(Debug)]
 struct Slot {
     shape: Shape,
     planes: usize,
-    busy_until: usize,
 }
 
 impl Slot {
     fn bytes(&self, texel: u64) -> u64 {
         self.planes as u64 * u64::from(self.shape.plane()) * texel
+    }
+}
+
+/// A blob of a group: its planes within the group and the steps it lives.
+struct Member {
+    offset: usize,
+    planes: usize,
+    from: usize,
+    to: usize,
+}
+
+/// The first plane of a slot from which every member of a group is free while it
+/// lives. `taken` holds what the slot already has, counted from its start.
+fn lowest_free(taken: &[Member], group: &[Member]) -> usize {
+    let mut base = 0;
+    loop {
+        // Every base below the end of a blob in the way would still hit it.
+        let next = group
+            .iter()
+            .flat_map(|new| {
+                let first = base + new.offset;
+                taken
+                    .iter()
+                    .filter(move |old| {
+                        old.from <= new.to
+                            && new.from <= old.to
+                            && old.offset < first + new.planes
+                            && first < old.offset + old.planes
+                    })
+                    .map(move |old| old.offset + old.planes - new.offset)
+            })
+            .max();
+        match next {
+            Some(next) => base = next,
+            None => return base,
+        }
     }
 }
 
@@ -302,52 +385,66 @@ impl Layout {
         }
         dies[graph.output] = usize::MAX;
 
+        // Every blob of a group has its own lifetime: the others of a dense block
+        // are free long before the one that a residual sum reads at the end.
         let mut order: Vec<_> = groups
             .iter()
             .map(|group| {
-                let from = group.iter().map(|&id| born[id]).min().unwrap_or(0);
-                let to = group.iter().map(|&id| dies[id]).max().unwrap_or(0);
-                (from, to, group)
+                let mut offset = 0;
+                let members: Vec<Member> = group
+                    .iter()
+                    .map(|&id| {
+                        let member = Member {
+                            offset,
+                            planes: planes(blobs[id].channels),
+                            from: born[id],
+                            to: dies[id],
+                        };
+                        offset += member.planes;
+                        member
+                    })
+                    .collect();
+                (group, members, offset)
             })
+            // Merged passes leave blobs behind that nothing writes or reads.
+            .filter(|(_, members, _)| members.iter().any(|member| member.to > 0))
             .collect();
-        order.sort_by_key(|&(from, ..)| from);
+        // Large and long-lived groups first, which leaves fewer gaps than the
+        // order of the steps.
+        order.sort_by_key(|(_, members, needed)| {
+            let from = members.iter().map(|m| m.from).min().unwrap_or(0);
+            let to = members.iter().map(|m| m.to).max().unwrap_or(0);
+            (Reverse((*needed, to - from)), from)
+        });
 
         let mut slots: Vec<Slot> = Vec::new();
+        let mut taken: Vec<Vec<Member>> = Vec::new();
         let mut places = vec![(0, 0); blobs.len()];
-        for (from, to, group) in order {
+        for (group, members, needed) in order {
             let shape = shapes[group[0]];
-            let needed: usize = group.iter().map(|&id| planes(blobs[id].channels)).sum();
+            // The slot that has to grow the least. A new one is as good as
+            // growing by the whole group and keeps the buffers small.
             let free = slots
                 .iter()
                 .enumerate()
-                .filter(|(_, slot)| slot.shape == shape && slot.busy_until < from)
-                // The smallest that fits, else the largest, which has to grow.
-                .min_by_key(|(_, slot)| {
-                    let fits = slot.planes >= needed;
-                    (
-                        !fits,
-                        if fits {
-                            slot.planes
-                        } else {
-                            usize::MAX - slot.planes
-                        },
-                    )
+                .filter(|(_, slot)| slot.shape == shape)
+                .map(|(index, slot)| {
+                    let base = lowest_free(&taken[index], &members);
+                    let growth = (base + needed).saturating_sub(slot.planes);
+                    (growth, base, index)
                 })
-                .map(|(index, _)| index);
-            let index = free.unwrap_or_else(|| {
-                slots.push(Slot {
-                    shape,
-                    planes: 0,
-                    busy_until: 0,
-                });
-                slots.len() - 1
+                .min()
+                .filter(|&(growth, ..)| growth < needed);
+            let (_, base, index) = free.unwrap_or_else(|| {
+                slots.push(Slot { shape, planes: 0 });
+                taken.push(Vec::new());
+                (needed, 0, slots.len() - 1)
             });
-            slots[index].planes = slots[index].planes.max(needed);
-            slots[index].busy_until = to;
-            let mut plane = 0;
-            for &id in group {
-                places[id] = (index, plane);
-                plane += planes(blobs[id].channels);
+            slots[index].planes = slots[index].planes.max(base + needed);
+            for (&id, mut member) in group.iter().zip(members) {
+                member.offset += base;
+                places[id] = (index, member.offset);
+                taken[index].push(member);
             }
         }
         Ok(Layout {
@@ -374,7 +471,7 @@ fn group_blobs(nodes: &mut Vec<Node>, blobs: &mut Vec<Blob>) -> Result<Vec<Vec<B
             _ => None,
         })
         .collect();
-    lists.sort_by_key(|(_, inputs)| std::cmp::Reverse(inputs.len()));
+    lists.sort_by_key(|(_, inputs)| Reverse(inputs.len()));
 
     let mut copies: Vec<(usize, Vec<Node>)> = Vec::new();
     for (index, inputs) in lists {
@@ -434,7 +531,7 @@ fn group_blobs(nodes: &mut Vec<Node>, blobs: &mut Vec<Blob>) -> Result<Vec<Vec<B
         copies.push((index, added));
     }
     // From the back, so that the indices stay valid.
-    copies.sort_by_key(|&(index, _)| std::cmp::Reverse(index));
+    copies.sort_by_key(|&(index, _)| Reverse(index));
     for (index, added) in copies {
         nodes.splice(index..index, added);
     }
@@ -490,8 +587,6 @@ pub struct Plan {
     slots: Vec<Buffer>,
     input: Place,
     output: Place,
-    load: Pipeline,
-    store: Pipeline,
     model: Rc<Model>,
     pub width: u32,
     pub height: u32,
@@ -586,8 +681,6 @@ impl Plan {
             input: place(graph.input),
             output: place(graph.output),
             slots,
-            load: gpu.pipeline(model.shader(shaders::LOAD_RGBA), &[8, 8])?,
-            store: gpu.pipeline(model.shader(shaders::STORE_RGBA), &[8, 8])?,
             model: model.clone(),
             width,
             height,
@@ -612,7 +705,8 @@ impl Plan {
             shape.width,
             shape.height,
         ]);
-        self.once(&self.load, vec![image, &self.slots[slot]], push, shape)
+        let load = &self.model.pipelines[&PipelineKey::Load];
+        self.once(load, vec![image, &self.slots[slot]], push, shape)
     }
 
     /// Copy a part of the output, which starts at (x, y), to an RGBA image.
@@ -637,7 +731,8 @@ impl Plan {
             width: to.width,
             height: to.height,
         };
-        self.once(&self.store, vec![&self.slots[slot], image], push, area)
+        let store = &self.model.pipelines[&PipelineKey::Store];
+        self.once(store, vec![&self.slots[slot], image], push, area)
     }
 
     fn once(&self, pipeline: &Pipeline, set: Vec<&Buffer>, push: Push, area: Shape) -> Result<()> {
@@ -799,4 +894,105 @@ fn dispatches(
         row += height;
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+    use crate::{ncnn, synthetic};
+
+    /// Bytes of all slots with 16-bit floats.
+    fn memory(blocks: usize) -> u64 {
+        let graph = Graph::new(&synthetic::rrdb_x2(blocks)).unwrap();
+        let layout = Layout::new(&graph, 1312, 752).unwrap();
+        layout.slots.iter().map(|slot| slot.bytes(8)).sum()
+    }
+
+    #[test]
+    fn memory_does_not_grow_with_depth() {
+        assert_eq!(memory(6), memory(23));
+        // A third of the heaps of the target laptop, see `default_tile`.
+        assert!(memory(23) < 2704 << 20, "{} MB", memory(23) >> 20);
+    }
+
+    /// Follows every blob through the steps and marks the planes it holds.
+    fn check(name: &str, graph: &Graph, width: u32, height: u32) {
+        let layout = Layout::new(graph, width, height).unwrap();
+        let count = layout.places.len();
+        let mut born = vec![None; count];
+        let mut dies = vec![0; count];
+        born[graph.input] = Some(0);
+        for (index, node) in layout.nodes.iter().enumerate() {
+            born[node.output] = Some(index + 1);
+            dies[node.output] = index + 1;
+            for id in node.op.reads() {
+                assert!(born[id].is_some(), "{name}: blob {id} is read too early");
+                dies[id] = index + 1;
+            }
+            if let Op::Conv { inputs, .. } = &node.op {
+                let (slot, mut plane) = layout.places[inputs[0]];
+                for &id in inputs {
+                    assert_eq!(layout.places[id], (slot, plane), "{name}: apart");
+                    plane += planes(layout.channels[id]);
+                }
+            }
+        }
+        dies[graph.output] = layout.nodes.len();
+
+        let mut owner: Vec<Vec<Option<usize>>> =
+            layout.slots.iter().map(|s| vec![None; s.planes]).collect();
+        for step in 0..=layout.nodes.len() {
+            // Blobs that end at this step still count: a dispatch must not
+            // write where it reads.
+            for id in (0..count).filter(|&id| born[id] == Some(step)) {
+                let (slot, first) = layout.places[id];
+                assert_eq!(layout.slots[slot].shape, layout.shapes[id], "{name}");
+                for plane in &mut owner[slot][first..first + planes(layout.channels[id])] {
+                    assert_eq!(*plane, None, "{name}: blob {id} at step {step}");
+                    *plane = Some(id);
+                }
+            }
+            for plane in owner.iter_mut().flatten() {
+                if plane.is_some_and(|id| dies[id] == step) {
+                    *plane = None;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn live_blobs_never_share_planes() {
+        let mut models: Vec<(String, Vec<ncnn::Layer>)> = Vec::new();
+        for blocks in [1, 2, 6, 23] {
+            models.push((format!("rrdb_x2({blocks})"), synthetic::rrdb_x2(blocks)));
+        }
+        for scale in [2, 3, 4] {
+            models.push((
+                format!("compact x{scale}"),
+                synthetic::compact(32, 8, scale),
+            ));
+        }
+        let synthetic = models.len();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for folder in ["resources/models", "models"] {
+            let folder = root.join(folder);
+            for entry in std::fs::read_dir(&folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.extension().is_some_and(|e| e == "param") {
+                    let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+                    let layers = ncnn::load(&folder, &name).unwrap();
+                    models.push((name, layers));
+                }
+            }
+        }
+        assert!(models.len() > synthetic, "no bundled models");
+        for (name, layers) in &models {
+            let graph = Graph::new(layers).unwrap();
+            for (width, height) in [(64, 64), (1312, 752), (46, 30)] {
+                check(name, &graph, width, height);
+            }
+        }
+    }
 }
