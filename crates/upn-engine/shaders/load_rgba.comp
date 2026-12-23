@@ -1,0 +1,27 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+// RGBA8 image -> blob. The image is mirrored at its edges, like in upscayl-bin.
+layout(local_size_x_id = 0, local_size_y_id = 1, local_size_z = 1) in;
+layout(std430, binding = 0) readonly buffer In { uint pixels[]; };
+layout(std430, binding = 1) writeonly buffer Out { real4 out_data[]; };
+layout(push_constant) uniform Push {
+  int src_x;
+  int src_y;
+  uint image_width;
+  uint image_height;
+  uint out_off;
+  uint stride;
+  uint width;
+  uint height;
+} p;
+void main() {
+  const uvec2 pos = gl_GlobalInvocationID.xy;
+  if (pos.x >= p.width || pos.y >= p.height) return;
+  const ivec2 last = ivec2(p.image_width, p.image_height) - 1;
+  ivec2 q = abs(ivec2(pos) + ivec2(p.src_x, p.src_y));
+  q = last - abs(last - q);
+  q = clamp(q, ivec2(0), last);  // images smaller than the padding
+  const vec4 v = unpackUnorm4x8(pixels[uint(q.y) * p.image_width + uint(q.x)]);
+  out_data[p.out_off + (pos.y + 1) * p.stride + pos.x + 1] = real4(vec4(v.rgb, 0));
+}

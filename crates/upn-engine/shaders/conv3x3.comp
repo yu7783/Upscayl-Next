@@ -1,0 +1,113 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+// 3x3 convolution, stride 1, zero padding, over blocks of BW x BH pixels:
+//   out = activation(conv(in) + bias) * scale + add
+// One invocation computes a block for one output plane, so the weights are
+// read once per block instead of once per pixel.
+
+layout(local_size_x_id = 0, local_size_y_id = 1, local_size_z = 1) in;
+layout(constant_id = 2) const uint ACT = 0;  // 0 none, 1 leaky, 2 per channel
+layout(constant_id = 3) const uint HAS_ADD = 0;
+
+layout(std430, binding = 0) readonly buffer In { real4 in_data[]; };
+layout(std430, binding = 1) writeonly buffer Out { real4 out_data[]; };
+#if WPACKED
+// Two halves per component: lets drivers fetch the weights with scalar loads.
+layout(std430, binding = 2) readonly buffer Weights { uvec4 w_data[]; };
+#else
+layout(std430, binding = 2) readonly buffer Weights { real4 w_data[]; };
+#endif
+layout(std430, binding = 3) readonly buffer Add { real4 add_data[]; };
+
+layout(push_constant) uniform Push {
+  uint in_off;
+  uint out_off;
+  uint add_off;
+  uint stride;
+  uint plane;
+  uint width;
+  uint height;
+  uint in_planes;
+  uint out_planes;
+  uint row_base;
+  float scale;
+  float slope;
+} p;
+
+#if WPACKED
+real4 weight(uint i) {
+  uvec4 v = w_data[i >> 1];
+  uvec2 h = (i & 1) == 0 ? v.xy : v.zw;
+  return real4(unpackFloat2x16(h.x), unpackFloat2x16(h.y));
+}
+realm4 weight_matrix(uint i) {
+  uvec4 a = w_data[i >> 1];
+  uvec4 b = w_data[(i >> 1) + 1];
+  return realm4(real4(unpackFloat2x16(a.x), unpackFloat2x16(a.y)),
+                real4(unpackFloat2x16(a.z), unpackFloat2x16(a.w)),
+                real4(unpackFloat2x16(b.x), unpackFloat2x16(b.y)),
+                real4(unpackFloat2x16(b.z), unpackFloat2x16(b.w)));
+}
+#else
+real4 weight(uint i) { return w_data[i]; }
+realm4 weight_matrix(uint i) {
+  return realm4(w_data[i], w_data[i + 1], w_data[i + 2], w_data[i + 3]);
+}
+#endif
+
+void main() {
+  const uint oc = gl_WorkGroupID.z;
+  const uint x0 = gl_GlobalInvocationID.x * BW;
+  const uint y0 = (gl_GlobalInvocationID.y + p.row_base) * BH;
+  if (x0 >= p.width || y0 >= p.height) return;
+
+  // Adding up to 1728 products in 16 bits loses visible precision. Each input
+  // plane therefore has its own small sum, which is then added to the total.
+  real4 total[BW * BH];
+  const real4 bias = weight(oc);
+  [[unroll]] for (int i = 0; i < BW * BH; i++) total[i] = bias;
+
+  // Bias and slopes come first, then the matrices [out][in][ky][kx].
+  uint w = 2 * p.out_planes + oc * p.in_planes * 36;
+  uint src = p.in_off + y0 * p.stride + x0;
+  for (uint ic = 0; ic < p.in_planes; ic++) {
+    real4 acc[BW * BH];
+    [[unroll]] for (int i = 0; i < BW * BH; i++) acc[i] = real4(0);
+    real4 v[(BW + 2) * (BH + 2)];
+    [[unroll]] for (int y = 0; y < BH + 2; y++)
+      [[unroll]] for (int x = 0; x < BW + 2; x++)
+        v[y * (BW + 2) + x] = in_data[src + y * p.stride + x];
+    [[unroll]] for (int ky = 0; ky < 3; ky++)
+      [[unroll]] for (int kx = 0; kx < 3; kx++) {
+        const realm4 m = weight_matrix(w + (ky * 3 + kx) * 4);
+        [[unroll]] for (int y = 0; y < BH; y++)
+          [[unroll]] for (int x = 0; x < BW; x++) {
+            const real4 s = v[(y + ky) * (BW + 2) + x + kx];
+            real4 a = acc[y * BW + x];
+            a = fma(m[0], s.xxxx, a);
+            a = fma(m[1], s.yyyy, a);
+            a = fma(m[2], s.zzzz, a);
+            a = fma(m[3], s.wwww, a);
+            acc[y * BW + x] = a;
+          }
+      }
+    [[unroll]] for (int i = 0; i < BW * BH; i++) total[i] += acc[i];
+    w += 36;
+    src += p.plane;
+  }
+
+  const real4 slope = ACT == 2 ? weight(p.out_planes + oc) : real4(p.slope);
+  const uint pos = oc * p.plane + (y0 + 1) * p.stride + x0 + 1;
+  [[unroll]] for (int y = 0; y < BH; y++)
+    [[unroll]] for (int x = 0; x < BW; x++) {
+      if (x0 + x < p.width && y0 + y < p.height) {
+        real4 r = total[y * BW + x];
+        if (ACT != 0) r = max(r, real4(0)) + slope * min(r, real4(0));
+        r *= real(p.scale);
+        const uint o = pos + y * p.stride + x;
+        if (HAS_ADD != 0) r += add_data[p.add_off + o];
+        out_data[p.out_off + o] = r;
+      }
+    }
+}

@@ -1,0 +1,83 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+// Changes the resolution of a blob.
+layout(local_size_x_id = 0, local_size_y_id = 1, local_size_z = 1) in;
+// 1 nearest, 2 bilinear, 3 bicubic, 4 pixel shuffle, 5 pixel unshuffle
+layout(constant_id = 2) const uint MODE = 1;
+layout(constant_id = 3) const uint R = 2;  // factor of the (un)shuffle
+layout(std430, binding = 0) readonly buffer In { real4 in_data[]; };
+layout(std430, binding = 1) writeonly buffer Out { real4 out_data[]; };
+layout(push_constant) uniform Push {
+  uint in_off;
+  uint out_off;
+  uint in_stride;
+  uint in_plane;
+  uint in_width;
+  uint in_height;
+  uint out_stride;
+  uint out_plane;
+  uint out_width;
+  uint out_height;
+  uint out_channels;
+  uint row_base;
+  float inv_x;
+  float inv_y;
+} p;
+real4 at(ivec2 q, uint c) {
+  const uvec2 u = uvec2(clamp(q, ivec2(0), ivec2(p.in_width, p.in_height) - 1));
+  return in_data[p.in_off + c * p.in_plane + (u.y + 1) * p.in_stride + u.x + 1];
+}
+real channel(uvec2 u, uint c) {
+  return in_data[p.in_off + (c >> 2) * p.in_plane + (u.y + 1) * p.in_stride +
+                 u.x + 1][c & 3];
+}
+// The coefficients of ncnn and PyTorch (A = -0.75).
+vec4 cubic(float t) {
+  const float A = -0.75;
+  const float t1 = 1.0 + t, t2 = 1.0 - t;
+  vec4 k;
+  k.x = A * t1 * t1 * t1 - 5.0 * A * t1 * t1 + 8.0 * A * t1 - 4.0 * A;
+  k.y = (A + 2.0) * t * t * t - (A + 3.0) * t * t + 1.0;
+  k.z = (A + 2.0) * t2 * t2 * t2 - (A + 3.0) * t2 * t2 + 1.0;
+  k.w = 1.0 - k.x - k.y - k.z;
+  return k;
+}
+void main() {
+  const uvec2 pos = uvec2(gl_GlobalInvocationID.x,
+                          gl_GlobalInvocationID.y + p.row_base);
+  const uint c = gl_WorkGroupID.z;
+  if (pos.x >= p.out_width || pos.y >= p.out_height) return;
+  real4 r = real4(0);
+  if (MODE == 1) {
+    r = at(ivec2(floor(vec2(pos) * vec2(p.inv_x, p.inv_y) + 1e-4)), c);
+  } else if (MODE == 2 || MODE == 3) {
+    const vec2 f = (vec2(pos) + 0.5) * vec2(p.inv_x, p.inv_y) - 0.5;
+    const ivec2 b = ivec2(floor(f));
+    const vec2 t = f - vec2(b);
+    vec4 sum = vec4(0);
+    if (MODE == 2) {
+      sum = mix(mix(vec4(at(b, c)), vec4(at(b + ivec2(1, 0), c)), t.x),
+                mix(vec4(at(b + ivec2(0, 1), c)), vec4(at(b + 1, c)), t.x), t.y);
+    } else {
+      const vec4 kx = cubic(t.x), ky = cubic(t.y);
+      for (int j = 0; j < 4; j++)
+        for (int i = 0; i < 4; i++)
+          sum += vec4(at(b + ivec2(i - 1, j - 1), c)) * kx[i] * ky[j];
+    }
+    r = real4(sum);
+  } else {
+    for (uint k = 0; k < 4; k++) {
+      const uint oc = c * 4 + k;
+      if (oc >= p.out_channels) break;
+      if (MODE == 4) {
+        const uvec2 m = pos % R;
+        r[k] = channel(pos / R, oc * R * R + m.y * R + m.x);
+      } else {
+        const uint s = oc % (R * R);
+        r[k] = channel(pos * R + uvec2(s % R, s / R), oc / (R * R));
+      }
+    }
+  }
+  out_data[p.out_off + c * p.out_plane + (pos.y + 1) * p.out_stride + pos.x + 1] = r;
+}

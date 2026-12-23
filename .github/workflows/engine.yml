@@ -1,0 +1,73 @@
+# Tests the engine of version 3 with a software Vulkan driver and packages the
+# benchmark. Runners have no GPU, so nothing here says anything about speed.
+name: Engine
+
+on:
+  push:
+    paths:
+      - "crates/**"
+      - "Cargo.*"
+      - "scripts/package-bench.sh"
+      - ".github/workflows/engine.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install the Vulkan driver and the Windows compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            mesa-vulkan-drivers libvulkan1 gcc-mingw-w64-x86-64
+          rustup target add x86_64-pc-windows-gnu
+
+      - run: cargo fmt --check
+
+      - run: cargo clippy --release --locked --all-targets -- -D warnings
+
+      - run: cargo test --release --locked
+
+      - name: Package the benchmark
+        run: scripts/package-bench.sh
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: upn-bench
+          path: dist/*.zip
+          if-no-files-found: error
+
+  # The runner has no Vulkan driver: the program has to start and to say so.
+  windows:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: upn-bench
+
+      - name: Start the packaged program
+        shell: pwsh
+        run: |
+          Expand-Archive (Get-Item *.zip) -DestinationPath package
+          $program = Get-ChildItem package -Recurse -Filter upn-bench.exe
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          $output = & $program.FullName --quick --no-pause 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Host $output
+          if ($code -eq 0) { exit 0 }
+          if ($code -ne 1 -or $output -notmatch "Vulkan") { throw "Unexpected exit code $code" }
+          exit 0

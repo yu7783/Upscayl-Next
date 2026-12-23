@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["crates/upn-engine", "crates/upn-bench"]
+
+[workspace.package]
+version = "3.0.0-alpha.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+repository = "https://github.com/yu7783/Upscayl-Next"
+
+[profile.release]
+lto = "thin"
+strip = true

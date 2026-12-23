@@ -27,6 +27,21 @@ npm test
 
 This runs `tsc` and the Node.js test suite in `tests/`.
 
+## Engine of version 3 (in development)
+
+`crates/upn-engine` is the Vulkan engine that will replace upscayl-bin, and
+`crates/upn-bench` measures a PC with both engines. The plan is in
+[V3_PLAN.md](V3_PLAN.md) (Japanese). The app does not use them yet.
+
+```sh
+cargo test --release               # needs a Vulkan driver, e.g. mesa-vulkan-drivers
+cargo run --release -p upn-bench   # add --quick to only test the program
+scripts/package-bench.sh           # Windows ZIP, built on Linux
+```
+
+After changing a shader, run `crates/upn-engine/shaders/compile.sh` (needs
+`glslang-tools` and `spirv-tools`) and commit the result.
+
 ## Building the Windows installer
 
 The `predist:win` hook regenerates the animated installer artwork before the

@@ -86,3 +86,6 @@ build-*.log
 /installer/*.png
 /installer/*.jpg
 /renderer/tsconfig.tsbuildinfo
+
+# Rust
+/target/

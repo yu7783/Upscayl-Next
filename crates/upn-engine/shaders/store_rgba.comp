@@ -1,0 +1,26 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+// Part of a blob -> opaque RGBA8 image.
+layout(local_size_x_id = 0, local_size_y_id = 1, local_size_z = 1) in;
+layout(std430, binding = 0) readonly buffer In { real4 in_data[]; };
+layout(std430, binding = 1) writeonly buffer Out { uint pixels[]; };
+layout(push_constant) uniform Push {
+  uint in_off;
+  uint stride;
+  uint src_x;
+  uint src_y;
+  uint dst_x;
+  uint dst_y;
+  uint width;
+  uint height;
+  uint image_width;
+} p;
+void main() {
+  const uvec2 pos = gl_GlobalInvocationID.xy;
+  if (pos.x >= p.width || pos.y >= p.height) return;
+  const vec4 v = vec4(in_data[p.in_off + (pos.y + p.src_y + 1) * p.stride +
+                              pos.x + p.src_x + 1]);
+  pixels[(pos.y + p.dst_y) * p.image_width + pos.x + p.dst_x] =
+      packUnorm4x8(vec4(v.rgb, 1.0));
+}

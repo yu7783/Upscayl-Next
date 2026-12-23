@@ -1,0 +1,758 @@
+//! Thin layer over Vulkan: device selection, buffers, pipelines, submission.
+
+use std::ffi::CStr;
+use std::rc::Rc;
+
+use ash::vk;
+
+use crate::{Error, Result};
+
+/// Longest time to wait for one submission. Windows resets the driver after
+/// about two seconds, so reaching this means that the GPU is gone.
+const TIMEOUT_NS: u64 = 60_000_000_000;
+
+#[derive(Debug, Clone)]
+pub struct GpuInfo {
+    pub index: usize,
+    pub name: String,
+    pub vendor_id: u32,
+    pub device_id: u32,
+    pub kind: GpuKind,
+    pub api_version: String,
+    pub driver: String,
+    /// 16-bit storage and arithmetic.
+    pub fp16: bool,
+    pub subgroup_size: u32,
+    /// Smallest and largest selectable subgroup size, if it can be selected.
+    pub subgroup_range: Option<(u32, u32)>,
+    pub integer_dot_product: bool,
+    pub cooperative_matrix: bool,
+    pub max_buffer_range: u64,
+    pub max_allocation: u64,
+    /// Size of every memory heap and whether it is local to the GPU.
+    pub heaps: Vec<(u64, bool)>,
+    /// GPU-local memory that the CPU can read and write.
+    pub shared_memory: bool,
+    pub video_extensions: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GpuKind {
+    Integrated,
+    Discrete,
+    Software,
+    Other,
+}
+
+struct Instance {
+    raw: ash::Instance,
+    _entry: ash::Entry,
+}
+
+impl Drop for Instance {
+    fn drop(&mut self) {
+        unsafe { self.raw.destroy_instance(None) }
+    }
+}
+
+fn create_instance() -> Result<Instance> {
+    let entry =
+        unsafe { ash::Entry::load() }.map_err(|error| Error::NoVulkan(error.to_string()))?;
+    let app = vk::ApplicationInfo::default()
+        .application_name(c"Upscayl-Next")
+        .api_version(vk::API_VERSION_1_3);
+    let info = vk::InstanceCreateInfo::default().application_info(&app);
+    let raw = unsafe { entry.create_instance(&info, None) }
+        .map_err(|code| Error::NoVulkan(code.to_string()))?;
+    Ok(Instance { raw, _entry: entry })
+}
+
+fn text(chars: &[std::ffi::c_char]) -> String {
+    let bytes: Vec<u8> = chars
+        .iter()
+        .map(|&c| c as u8)
+        .take_while(|&c| c != 0)
+        .collect();
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+fn describe(instance: &ash::Instance, device: vk::PhysicalDevice, index: usize) -> GpuInfo {
+    let extensions: Vec<String> = unsafe { instance.enumerate_device_extension_properties(device) }
+        .unwrap_or_default()
+        .iter()
+        .map(|extension| text(&extension.extension_name))
+        .collect();
+    let base = unsafe { instance.get_physical_device_properties(device) };
+    let since = |minor| base.api_version >= vk::make_api_version(0, 1, minor, 0);
+    let has = |name: &CStr| extensions.iter().any(|e| e.as_bytes() == name.to_bytes());
+
+    // Structures of extensions may only be passed when the device knows them.
+    let has_driver = since(2) || has(ash::khr::driver_properties::NAME);
+    let has_float16 = since(2) || has(ash::khr::shader_float16_int8::NAME);
+    let has_size_control = since(3) || has(ash::ext::subgroup_size_control::NAME);
+    let has_dot = since(3) || has(ash::khr::shader_integer_dot_product::NAME);
+    let has_matrix = has(ash::khr::cooperative_matrix::NAME);
+
+    let mut subgroup = vk::PhysicalDeviceSubgroupProperties::default();
+    let mut limits = vk::PhysicalDeviceMaintenance3Properties::default();
+    let mut driver = vk::PhysicalDeviceDriverProperties::default();
+    let mut sizes = vk::PhysicalDeviceSubgroupSizeControlProperties::default();
+    let mut properties = vk::PhysicalDeviceProperties2::default()
+        .push_next(&mut subgroup)
+        .push_next(&mut limits);
+    if has_driver {
+        properties = properties.push_next(&mut driver);
+    }
+    if has_size_control {
+        properties = properties.push_next(&mut sizes);
+    }
+    unsafe { instance.get_physical_device_properties2(device, &mut properties) };
+
+    let mut storage = vk::PhysicalDevice16BitStorageFeatures::default();
+    let mut float16 = vk::PhysicalDeviceShaderFloat16Int8Features::default();
+    let mut dot = vk::PhysicalDeviceShaderIntegerDotProductFeatures::default();
+    let mut matrix = vk::PhysicalDeviceCooperativeMatrixFeaturesKHR::default();
+    let mut features = vk::PhysicalDeviceFeatures2::default().push_next(&mut storage);
+    if has_float16 {
+        features = features.push_next(&mut float16);
+    }
+    if has_dot {
+        features = features.push_next(&mut dot);
+    }
+    if has_matrix {
+        features = features.push_next(&mut matrix);
+    }
+    unsafe { instance.get_physical_device_features2(device, &mut features) };
+
+    let memory = unsafe { instance.get_physical_device_memory_properties(device) };
+    let shared = vk::MemoryPropertyFlags::DEVICE_LOCAL | vk::MemoryPropertyFlags::HOST_VISIBLE;
+    let version = base.api_version;
+    GpuInfo {
+        index,
+        name: text(&base.device_name),
+        vendor_id: base.vendor_id,
+        device_id: base.device_id,
+        kind: match base.device_type {
+            vk::PhysicalDeviceType::INTEGRATED_GPU => GpuKind::Integrated,
+            vk::PhysicalDeviceType::DISCRETE_GPU => GpuKind::Discrete,
+            vk::PhysicalDeviceType::CPU => GpuKind::Software,
+            _ => GpuKind::Other,
+        },
+        api_version: format!(
+            "{}.{}.{}",
+            vk::api_version_major(version),
+            vk::api_version_minor(version),
+            vk::api_version_patch(version)
+        ),
+        driver: if has_driver {
+            format!(
+                "{} {}",
+                text(&driver.driver_name),
+                text(&driver.driver_info)
+            )
+        } else {
+            format!("{:#x}", base.driver_version)
+        },
+        fp16: storage.storage_buffer16_bit_access != 0 && float16.shader_float16 != 0,
+        subgroup_size: subgroup.subgroup_size,
+        subgroup_range: has_size_control
+            .then_some((sizes.min_subgroup_size, sizes.max_subgroup_size)),
+        integer_dot_product: dot.shader_integer_dot_product != 0,
+        cooperative_matrix: matrix.cooperative_matrix != 0,
+        max_buffer_range: u64::from(base.limits.max_storage_buffer_range),
+        max_allocation: limits.max_memory_allocation_size,
+        heaps: memory.memory_heaps[..memory.memory_heap_count as usize]
+            .iter()
+            .map(|heap| {
+                let local = heap.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL);
+                (heap.size, local)
+            })
+            .collect(),
+        shared_memory: memory.memory_types[..memory.memory_type_count as usize]
+            .iter()
+            .any(|kind| kind.property_flags.contains(shared)),
+        video_extensions: extensions
+            .into_iter()
+            .filter(|name| name.contains("_video_"))
+            .collect(),
+    }
+}
+
+/// All GPUs, in the order of the `-g` option of upscayl-bin.
+pub fn list() -> Result<Vec<GpuInfo>> {
+    let instance = create_instance()?;
+    let devices = unsafe { instance.raw.enumerate_physical_devices() }?;
+    Ok(devices
+        .iter()
+        .enumerate()
+        .map(|(index, &device)| describe(&instance.raw, device, index))
+        .collect())
+}
+
+/// The fastest kind of GPU first. A software driver is only a last resort.
+pub fn default_gpu(gpus: &[GpuInfo]) -> Option<usize> {
+    gpus.iter()
+        .min_by_key(|gpu| match gpu.kind {
+            GpuKind::Discrete => 0,
+            GpuKind::Integrated => 1,
+            GpuKind::Other => 2,
+            GpuKind::Software => 3,
+        })
+        .map(|gpu| gpu.index)
+}
+
+struct Device {
+    raw: ash::Device,
+    queue: vk::Queue,
+    commands: vk::CommandPool,
+    set_layout: vk::DescriptorSetLayout,
+    pipeline_layout: vk::PipelineLayout,
+    cache: vk::PipelineCache,
+    memory: vk::PhysicalDeviceMemoryProperties,
+    /// Nanoseconds per timestamp tick; 0 without timestamps.
+    timestamp_period: f32,
+    max_group_size: u32,
+    _instance: Instance,
+}
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = self.raw.device_wait_idle();
+            self.raw.destroy_pipeline_cache(self.cache, None);
+            self.raw.destroy_pipeline_layout(self.pipeline_layout, None);
+            self.raw
+                .destroy_descriptor_set_layout(self.set_layout, None);
+            self.raw.destroy_command_pool(self.commands, None);
+            self.raw.destroy_device(None);
+        }
+    }
+}
+
+/// Every shader has these bindings and up to this many bytes of parameters.
+pub const BINDINGS: usize = 4;
+pub const PUSH_BYTES: u32 = 64;
+
+/// An opened GPU. Clones share the device. Queues and command pools allow only
+/// one thread at a time, so everything stays on the thread that opened it.
+#[derive(Clone)]
+pub struct Gpu {
+    device: Rc<Device>,
+    pub info: GpuInfo,
+}
+
+impl Gpu {
+    pub fn open(index: usize) -> Result<Gpu> {
+        let instance = create_instance()?;
+        let physical = *unsafe { instance.raw.enumerate_physical_devices() }?
+            .get(index)
+            .ok_or_else(|| Error::NoVulkan(format!("there is no GPU {index}")))?;
+        let info = describe(&instance.raw, physical, index);
+
+        let families = unsafe {
+            instance
+                .raw
+                .get_physical_device_queue_family_properties(physical)
+        };
+        // Without graphics: a separate queue keeps the desktop responsive.
+        let compute = |family: &vk::QueueFamilyProperties| {
+            family.queue_flags.contains(vk::QueueFlags::COMPUTE)
+        };
+        let family = families
+            .iter()
+            .position(|f| compute(f) && !f.queue_flags.contains(vk::QueueFlags::GRAPHICS))
+            .or_else(|| families.iter().position(compute))
+            .ok_or_else(|| Error::NoVulkan("the GPU has no compute queue".into()))?;
+
+        let queues = [vk::DeviceQueueCreateInfo::default()
+            .queue_family_index(family as u32)
+            .queue_priorities(&[1.0])];
+        let mut storage =
+            vk::PhysicalDevice16BitStorageFeatures::default().storage_buffer16_bit_access(true);
+        let mut float16 =
+            vk::PhysicalDeviceShaderFloat16Int8Features::default().shader_float16(true);
+        let mut create = vk::DeviceCreateInfo::default().queue_create_infos(&queues);
+        let base = unsafe { instance.raw.get_physical_device_properties(physical) };
+        let float16_extension = [ash::khr::shader_float16_int8::NAME.as_ptr()];
+        if info.fp16 {
+            create = create.push_next(&mut storage).push_next(&mut float16);
+            if base.api_version < vk::API_VERSION_1_2 {
+                create = create.enabled_extension_names(&float16_extension);
+            }
+        }
+        let raw = unsafe { instance.raw.create_device(physical, &create, None) }?;
+
+        // Destroyed together with the device if one of the next steps fails.
+        let mut device = Device {
+            queue: unsafe { raw.get_device_queue(family as u32, 0) },
+            commands: vk::CommandPool::null(),
+            set_layout: vk::DescriptorSetLayout::null(),
+            pipeline_layout: vk::PipelineLayout::null(),
+            cache: vk::PipelineCache::null(),
+            memory: unsafe { instance.raw.get_physical_device_memory_properties(physical) },
+            timestamp_period: if families[family].timestamp_valid_bits == 64 {
+                base.limits.timestamp_period
+            } else {
+                0.0
+            },
+            max_group_size: base.limits.max_compute_work_group_invocations,
+            raw,
+            _instance: instance,
+        };
+        let raw = &device.raw;
+        unsafe {
+            device.commands = raw.create_command_pool(
+                &vk::CommandPoolCreateInfo::default().queue_family_index(family as u32),
+                None,
+            )?;
+            let bindings: Vec<_> = (0..BINDINGS as u32)
+                .map(|binding| {
+                    vk::DescriptorSetLayoutBinding::default()
+                        .binding(binding)
+                        .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                        .descriptor_count(1)
+                        .stage_flags(vk::ShaderStageFlags::COMPUTE)
+                })
+                .collect();
+            device.set_layout = raw.create_descriptor_set_layout(
+                &vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings),
+                None,
+            )?;
+            let push = [vk::PushConstantRange::default()
+                .stage_flags(vk::ShaderStageFlags::COMPUTE)
+                .size(PUSH_BYTES)];
+            let layouts = [device.set_layout];
+            device.pipeline_layout = raw.create_pipeline_layout(
+                &vk::PipelineLayoutCreateInfo::default()
+                    .set_layouts(&layouts)
+                    .push_constant_ranges(&push),
+                None,
+            )?;
+            device.cache =
+                raw.create_pipeline_cache(&vk::PipelineCacheCreateInfo::default(), None)?;
+        }
+        Ok(Gpu {
+            device: Rc::new(device),
+            info,
+        })
+    }
+
+    pub fn max_group_size(&self) -> u32 {
+        self.device.max_group_size
+    }
+
+    /// Memory that only the GPU uses. Its content is undefined at first.
+    pub fn local_buffer(&self, bytes: u64) -> Result<Buffer> {
+        let local = vk::MemoryPropertyFlags::DEVICE_LOCAL;
+        let any = vk::MemoryPropertyFlags::empty();
+        match self.info.kind {
+            // Would be slower than smaller tiles.
+            GpuKind::Discrete => self.buffer(bytes, &[local], false),
+            // All memory is the same RAM, but the local part is often tiny.
+            _ => self.buffer(bytes, &[local, any], false),
+        }
+    }
+
+    /// Memory that the CPU writes and the GPU reads, on the GPU if possible.
+    pub fn upload_buffer(&self, bytes: u64) -> Result<Buffer> {
+        let visible =
+            vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
+        self.buffer(
+            bytes,
+            &[visible | vk::MemoryPropertyFlags::DEVICE_LOCAL, visible],
+            true,
+        )
+    }
+
+    /// Memory that the GPU writes and the CPU reads.
+    pub fn download_buffer(&self, bytes: u64) -> Result<Buffer> {
+        let visible =
+            vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
+        self.buffer(
+            bytes,
+            &[visible | vk::MemoryPropertyFlags::HOST_CACHED, visible],
+            true,
+        )
+    }
+
+    /// `kinds` lists the wanted memory properties, the best first.
+    fn buffer(&self, bytes: u64, kinds: &[vk::MemoryPropertyFlags], map: bool) -> Result<Buffer> {
+        let bytes = bytes.max(16);
+        if bytes > self.info.max_buffer_range || bytes > self.info.max_allocation {
+            return Err(Error::OutOfMemory);
+        }
+        let raw = &self.device.raw;
+        let info = vk::BufferCreateInfo::default().size(bytes).usage(
+            vk::BufferUsageFlags::STORAGE_BUFFER
+                | vk::BufferUsageFlags::TRANSFER_SRC
+                | vk::BufferUsageFlags::TRANSFER_DST,
+        );
+        let mut buffer = Buffer {
+            raw: unsafe { raw.create_buffer(&info, None) }?,
+            memory: vk::DeviceMemory::null(),
+            mapped: std::ptr::null_mut(),
+            bytes,
+            device: self.device.clone(),
+        };
+        let needs = unsafe { raw.get_buffer_memory_requirements(buffer.raw) };
+        let types =
+            &self.device.memory.memory_types[..self.device.memory.memory_type_count as usize];
+        // A full heap is not the end: another type may use another heap.
+        let mut result = Err(Error::OutOfMemory);
+        'search: for wanted in kinds {
+            for (index, kind) in types.iter().enumerate() {
+                if needs.memory_type_bits & (1 << index) == 0
+                    || !kind.property_flags.contains(*wanted)
+                {
+                    continue;
+                }
+                let allocate = vk::MemoryAllocateInfo::default()
+                    .allocation_size(needs.size)
+                    .memory_type_index(index as u32);
+                match unsafe { raw.allocate_memory(&allocate, None) } {
+                    Ok(memory) => {
+                        buffer.memory = memory;
+                        result = Ok(());
+                        break 'search;
+                    }
+                    Err(code) => result = Err(code.into()),
+                }
+            }
+        }
+        result?;
+        unsafe {
+            raw.bind_buffer_memory(buffer.raw, buffer.memory, 0)?;
+            if map {
+                buffer.mapped = raw
+                    .map_memory(
+                        buffer.memory,
+                        0,
+                        vk::WHOLE_SIZE,
+                        vk::MemoryMapFlags::empty(),
+                    )?
+                    .cast();
+            }
+        }
+        Ok(buffer)
+    }
+
+    /// `constants` are the specialization constants 0, 1, 2, ...
+    pub fn pipeline(&self, spirv: &[u8], constants: &[u32]) -> Result<Pipeline> {
+        let raw = &self.device.raw;
+        let code = ash::util::read_spv(&mut std::io::Cursor::new(spirv))?;
+        let entries: Vec<_> = (0..constants.len() as u32)
+            .map(|id| {
+                vk::SpecializationMapEntry::default()
+                    .constant_id(id)
+                    .offset(id * 4)
+                    .size(4)
+            })
+            .collect();
+        let specialization = vk::SpecializationInfo::default()
+            .map_entries(&entries)
+            .data(bytemuck::cast_slice(constants));
+        unsafe {
+            let module =
+                raw.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&code), None)?;
+            let stage = vk::PipelineShaderStageCreateInfo::default()
+                .stage(vk::ShaderStageFlags::COMPUTE)
+                .module(module)
+                .name(c"main")
+                .specialization_info(&specialization);
+            let info = [vk::ComputePipelineCreateInfo::default()
+                .stage(stage)
+                .layout(self.device.pipeline_layout)];
+            let result = raw.create_compute_pipelines(self.device.cache, &info, None);
+            raw.destroy_shader_module(module, None);
+            Ok(Pipeline {
+                raw: result.map_err(|(_, code)| code)?[0],
+                device: self.device.clone(),
+            })
+        }
+    }
+
+    /// One descriptor set per entry. Missing buffers repeat the first one, as
+    /// every binding needs a valid buffer.
+    pub fn bindings(&self, sets: &[Vec<&Buffer>]) -> Result<Bindings> {
+        let raw = &self.device.raw;
+        let count = sets.len().max(1) as u32;
+        let sizes = [vk::DescriptorPoolSize::default()
+            .ty(vk::DescriptorType::STORAGE_BUFFER)
+            .descriptor_count(count * BINDINGS as u32)];
+        let info = vk::DescriptorPoolCreateInfo::default()
+            .max_sets(count)
+            .pool_sizes(&sizes);
+        let mut bindings = Bindings {
+            pool: unsafe { raw.create_descriptor_pool(&info, None) }?,
+            sets: Vec::new(),
+            device: self.device.clone(),
+        };
+        if sets.is_empty() {
+            return Ok(bindings);
+        }
+        let layouts = vec![self.device.set_layout; sets.len()];
+        let info = vk::DescriptorSetAllocateInfo::default()
+            .descriptor_pool(bindings.pool)
+            .set_layouts(&layouts);
+        bindings.sets = unsafe { raw.allocate_descriptor_sets(&info) }?;
+        for (&set, buffers) in bindings.sets.iter().zip(sets) {
+            let infos: Vec<_> = (0..BINDINGS)
+                .map(|slot| {
+                    let buffer = buffers.get(slot).unwrap_or(&buffers[0]);
+                    vk::DescriptorBufferInfo::default()
+                        .buffer(buffer.raw)
+                        .range(vk::WHOLE_SIZE)
+                })
+                .collect();
+            let write = vk::WriteDescriptorSet::default()
+                .dst_set(set)
+                .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
+                .buffer_info(&infos);
+            unsafe { raw.update_descriptor_sets(&[write], &[]) };
+        }
+        Ok(bindings)
+    }
+
+    /// Record commands that can be submitted many times.
+    pub fn record(&self, build: impl FnOnce(&Recorder)) -> Result<Recording> {
+        let raw = &self.device.raw;
+        let info = vk::CommandBufferAllocateInfo::default()
+            .command_pool(self.device.commands)
+            .command_buffer_count(1);
+        let mut recording = Recording {
+            commands: unsafe { raw.allocate_command_buffers(&info) }?[0],
+            queries: vk::QueryPool::null(),
+            fence: vk::Fence::null(),
+            pending: false,
+            device: self.device.clone(),
+        };
+        unsafe {
+            recording.fence = raw.create_fence(&vk::FenceCreateInfo::default(), None)?;
+            recording.queries = raw.create_query_pool(
+                &vk::QueryPoolCreateInfo::default()
+                    .query_type(vk::QueryType::TIMESTAMP)
+                    .query_count(2),
+                None,
+            )?;
+            raw.begin_command_buffer(recording.commands, &vk::CommandBufferBeginInfo::default())?;
+            let timed = self.device.timestamp_period > 0.0;
+            if timed {
+                raw.cmd_reset_query_pool(recording.commands, recording.queries, 0, 2);
+                raw.cmd_write_timestamp(
+                    recording.commands,
+                    vk::PipelineStageFlags::TOP_OF_PIPE,
+                    recording.queries,
+                    0,
+                );
+            }
+            let recorder = Recorder {
+                commands: recording.commands,
+                device: &self.device,
+            };
+            // Also waits for the submission before this one.
+            recorder.barrier();
+            build(&recorder);
+            recorder.barrier();
+            if timed {
+                raw.cmd_write_timestamp(
+                    recording.commands,
+                    vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+                    recording.queries,
+                    1,
+                );
+            }
+            raw.end_command_buffer(recording.commands)?;
+        }
+        Ok(recording)
+    }
+}
+
+pub struct Buffer {
+    raw: vk::Buffer,
+    memory: vk::DeviceMemory,
+    mapped: *mut u8,
+    pub bytes: u64,
+    device: Rc<Device>,
+}
+
+impl Buffer {
+    /// The CPU's view of an upload or download buffer. No submission that uses
+    /// the buffer may be running.
+    pub fn as_mut_slice(&mut self) -> &mut [u8] {
+        assert!(!self.mapped.is_null(), "the buffer is not mapped");
+        unsafe { std::slice::from_raw_parts_mut(self.mapped, self.bytes as usize) }
+    }
+}
+
+impl Drop for Buffer {
+    fn drop(&mut self) {
+        unsafe {
+            self.device.raw.destroy_buffer(self.raw, None);
+            self.device.raw.free_memory(self.memory, None);
+        }
+    }
+}
+
+pub struct Pipeline {
+    raw: vk::Pipeline,
+    device: Rc<Device>,
+}
+
+impl Drop for Pipeline {
+    fn drop(&mut self) {
+        unsafe { self.device.raw.destroy_pipeline(self.raw, None) }
+    }
+}
+
+pub struct Bindings {
+    pool: vk::DescriptorPool,
+    sets: Vec<vk::DescriptorSet>,
+    device: Rc<Device>,
+}
+
+impl Drop for Bindings {
+    fn drop(&mut self) {
+        unsafe { self.device.raw.destroy_descriptor_pool(self.pool, None) }
+    }
+}
+
+pub struct Recorder<'a> {
+    commands: vk::CommandBuffer,
+    device: &'a Device,
+}
+
+impl Recorder<'_> {
+    pub fn dispatch(
+        &self,
+        pipeline: &Pipeline,
+        bindings: &Bindings,
+        set: usize,
+        push: &[u8],
+        groups: [u32; 3],
+    ) {
+        assert!(push.len() <= PUSH_BYTES as usize);
+        let raw = &self.device.raw;
+        unsafe {
+            raw.cmd_bind_pipeline(self.commands, vk::PipelineBindPoint::COMPUTE, pipeline.raw);
+            raw.cmd_bind_descriptor_sets(
+                self.commands,
+                vk::PipelineBindPoint::COMPUTE,
+                self.device.pipeline_layout,
+                0,
+                &[bindings.sets[set]],
+                &[],
+            );
+            raw.cmd_push_constants(
+                self.commands,
+                self.device.pipeline_layout,
+                vk::ShaderStageFlags::COMPUTE,
+                0,
+                push,
+            );
+            raw.cmd_dispatch(self.commands, groups[0], groups[1], groups[2]);
+        }
+    }
+
+    pub fn clear(&self, buffer: &Buffer) {
+        unsafe {
+            self.device
+                .raw
+                .cmd_fill_buffer(self.commands, buffer.raw, 0, vk::WHOLE_SIZE, 0)
+        }
+    }
+
+    /// Everything after this sees everything that was written before.
+    pub fn barrier(&self) {
+        let stages = vk::PipelineStageFlags::COMPUTE_SHADER
+            | vk::PipelineStageFlags::TRANSFER
+            | vk::PipelineStageFlags::HOST;
+        let writes = vk::AccessFlags::SHADER_WRITE
+            | vk::AccessFlags::TRANSFER_WRITE
+            | vk::AccessFlags::HOST_WRITE;
+        let reads = vk::AccessFlags::SHADER_READ
+            | vk::AccessFlags::TRANSFER_READ
+            | vk::AccessFlags::HOST_READ;
+        let barrier = [vk::MemoryBarrier::default()
+            .src_access_mask(writes)
+            .dst_access_mask(reads | writes)];
+        unsafe {
+            self.device.raw.cmd_pipeline_barrier(
+                self.commands,
+                stages,
+                stages,
+                vk::DependencyFlags::empty(),
+                &barrier,
+                &[],
+                &[],
+            )
+        }
+    }
+}
+
+/// Commands that are ready to run.
+pub struct Recording {
+    commands: vk::CommandBuffer,
+    queries: vk::QueryPool,
+    fence: vk::Fence,
+    pending: bool,
+    device: Rc<Device>,
+}
+
+impl Recording {
+    pub fn submit(&mut self) -> Result<()> {
+        self.wait()?;
+        let commands = [self.commands];
+        let info = [vk::SubmitInfo::default().command_buffers(&commands)];
+        unsafe {
+            self.device.raw.reset_fences(&[self.fence])?;
+            self.device
+                .raw
+                .queue_submit(self.device.queue, &info, self.fence)?;
+        }
+        self.pending = true;
+        Ok(())
+    }
+
+    pub fn wait(&mut self) -> Result<()> {
+        if self.pending {
+            let fence = [self.fence];
+            match unsafe { self.device.raw.wait_for_fences(&fence, true, TIMEOUT_NS) } {
+                Err(vk::Result::TIMEOUT) => return Err(Error::DeviceLost),
+                result => result?,
+            }
+            self.pending = false;
+        }
+        Ok(())
+    }
+
+    /// GPU time of the last run in seconds, if the GPU can measure it.
+    pub fn seconds(&self) -> Option<f64> {
+        if self.device.timestamp_period <= 0.0 || self.pending {
+            return None;
+        }
+        let mut ticks = [0u64; 2];
+        unsafe {
+            self.device.raw.get_query_pool_results(
+                self.queries,
+                0,
+                &mut ticks,
+                vk::QueryResultFlags::TYPE_64,
+            )
+        }
+        .ok()?;
+        let elapsed = ticks[1].checked_sub(ticks[0])? as f64;
+        Some(elapsed * f64::from(self.device.timestamp_period) * 1e-9)
+    }
+}
+
+impl Drop for Recording {
+    fn drop(&mut self) {
+        let _ = self.wait();
+        unsafe {
+            let raw = &self.device.raw;
+            raw.destroy_query_pool(self.queries, None);
+            raw.destroy_fence(self.fence, None);
+            raw.free_command_buffers(self.device.commands, &[self.commands]);
+        }
+    }
+}

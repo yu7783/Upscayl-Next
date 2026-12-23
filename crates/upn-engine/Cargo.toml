@@ -1,0 +1,15 @@
+[package]
+name = "upn-engine"
+description = "Vulkan inference engine for super-resolution models"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ash = "0.38"
+half = "2"
+bytemuck = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }

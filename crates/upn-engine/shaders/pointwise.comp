@@ -1,0 +1,39 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+// out = activation(a * scale_a + b * scale_b + bias) for blobs of equal shape.
+layout(local_size_x_id = 0, local_size_y_id = 1, local_size_z = 1) in;
+layout(constant_id = 2) const uint ACT = 0;
+layout(constant_id = 3) const uint HAS_B = 0;
+layout(std430, binding = 0) readonly buffer A { real4 a_data[]; };
+layout(std430, binding = 1) writeonly buffer Out { real4 out_data[]; };
+layout(std430, binding = 2) readonly buffer Slopes { real4 slopes[]; };
+layout(std430, binding = 3) readonly buffer B { real4 b_data[]; };
+layout(push_constant) uniform Push {
+  uint a_off;
+  uint out_off;
+  uint b_off;
+  uint stride;
+  uint plane;
+  uint width;
+  uint height;
+  uint row_base;
+  float scale_a;
+  float scale_b;
+  float bias;
+  float slope;
+} p;
+void main() {
+  const uint x = gl_GlobalInvocationID.x;
+  const uint y = gl_GlobalInvocationID.y + p.row_base;
+  const uint c = gl_WorkGroupID.z;
+  if (x >= p.width || y >= p.height) return;
+  const uint o = c * p.plane + (y + 1) * p.stride + x + 1;
+  real4 r = a_data[p.a_off + o] * real(p.scale_a) + real(p.bias);
+  if (HAS_B != 0) r += b_data[p.b_off + o] * real(p.scale_b);
+  if (ACT != 0) {
+    const real4 slope = ACT == 2 ? slopes[c] : real4(p.slope);
+    r = max(r, real4(0)) + slope * min(r, real4(0));
+  }
+  out_data[p.out_off + o] = r;
+}

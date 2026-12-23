@@ -1,0 +1,12 @@
+[package]
+name = "upn-bench"
+description = "Measures how fast a PC can upscale"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+upn-engine = { path = "../upn-engine" }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+serde_json = "1"
