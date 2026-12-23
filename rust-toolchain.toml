@@ -1,0 +1,5 @@
+# A fixed version: new ones add lints, which would break the build at any time.
+[toolchain]
+channel = "1.97.0"
+components = ["clippy", "rustfmt"]
+targets = ["x86_64-pc-windows-gnu"]
