@@ -1,6 +1,6 @@
-# Upscayl-Next v2.1.1 Release Manifest
+# Upscayl-Next v2.1.2 Release Manifest
 
-This file lists every artifact and source file required for the GitHub `v2.1.1`
+This file lists every artifact and source file required for the GitHub `v2.1.2`
 release. App artifacts are generated into `dist/`; the custom installer is
 generated into `installer/dist/`.
 
@@ -8,10 +8,10 @@ generated into `installer/dist/`.
 
 | File | Purpose |
 | --- | --- |
-| `Upscayl-Next-Installer-2.1.1.exe` | Custom modern Electron downloader (recommended) |
-| `Upscayl-Next-Setup-2.1.1.exe` | Legacy NSIS installer / auto-update fallback |
-| `Upscayl-Next-Setup-2.1.1.exe.blockmap` | Electron auto-update block map |
-| `Upscayl-Next-Setup-2.1.1.zip` | Portable ZIP package downloaded by the custom installer |
+| `Upscayl-Next-Installer-2.1.2.exe` | Custom modern Electron downloader (recommended) |
+| `Upscayl-Next-Setup-2.1.2.exe` | Legacy NSIS installer / auto-update fallback |
+| `Upscayl-Next-Setup-2.1.2.exe.blockmap` | Electron auto-update block map |
+| `Upscayl-Next-Setup-2.1.2.zip` | Portable ZIP package downloaded by the custom installer |
 | `latest.yml` | electron-updater feed metadata |
 | `SHA256SUMS.txt` | Checksums for the assets above |
 
@@ -68,6 +68,8 @@ generated into `installer/dist/`.
 ### Installer assets and scripts
 - `build/icon.png`
 - `build/installer.nsh`
+- `build/upn-files.nsh`
+- `build/after-pack.js` (writes `build/uninstall-files.nsh`)
 - `build/THIRD_PARTY_NOTICES.txt`
 - `build/anim/welcome.avi`
 - `build/anim/credits.avi`
@@ -77,6 +79,7 @@ generated into `installer/dist/`.
 - `build/anim/installerHeader.bmp`
 - `build/anim/installerSidebar.bmp`
 - `scripts/generate-installer-assets.ps1`
+- `scripts/test-setup.ps1` (Setup.exe test, runs in the workflow)
 - `scripts/validate-schema.js`
 - `scripts/generate-schema.js`
 
@@ -123,6 +126,7 @@ generated into `installer/dist/`.
 - `RELEASE_NOTES_v2.0.3.md`
 - `RELEASE_NOTES_v2.1.0.md`
 - `RELEASE_NOTES_v2.1.1.md`
+- `RELEASE_NOTES_v2.1.2.md`
 
 ## Build and verification
 
@@ -138,8 +142,8 @@ npm run installer-app
 
 # 4. Verify checksums
 Get-Content dist/SHA256SUMS.txt
-Get-FileHash dist/Upscayl-Next-Setup-2.1.1.exe -Algorithm SHA256
-Get-FileHash installer/dist/Upscayl-Next-Installer-2.1.1.exe -Algorithm SHA256
+Get-FileHash dist/Upscayl-Next-Setup-2.1.2.exe -Algorithm SHA256
+Get-FileHash installer/dist/Upscayl-Next-Installer-2.1.2.exe -Algorithm SHA256
 ```
 
 ## Release steps
@@ -147,8 +151,11 @@ Get-FileHash installer/dist/Upscayl-Next-Installer-2.1.1.exe -Algorithm SHA256
 1. Set the version in `package.json`, `package-lock.json`, `installer/package.json`
    and `installer/package-lock.json`.
 2. Run `npm test` and `npm run build`, and update `README.md` and the release notes.
-3. Run the workflow **Build for Windows** on the release branch with the new tag.
-   It tests, builds, writes `SHA256SUMS.txt`, creates a **draft** release from
-   `RELEASE_NOTES_<tag>.md` if there is none, and uploads the assets. A draft stays
+3. Run the workflow **Build for Windows** on the release branch. The tag is
+   `v<version>` from `package.json` (another tag is refused). It tests, builds, installs,
+   updates and removes the result on the runner (`scripts/test-setup.ps1`) and
+   writes `SHA256SUMS.txt`; a second job creates a **draft** release from
+   `RELEASE_NOTES_<tag>.md` if there is none, and uploads the assets. Assets of a
+   published release are only replaced with `replace_published`. A draft stays
    invisible to the updater and the downloader.
 4. Check the assets, then publish the draft.

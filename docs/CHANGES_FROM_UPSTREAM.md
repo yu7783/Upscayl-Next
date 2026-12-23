@@ -1,7 +1,7 @@
 # ✨ What's changed from upstream?
 
 Upscayl-Next is based on upstream **Upscayl 2.15.0**. The fork uses its own
-versioning and starts at **1.0.0** (current release: **2.1.1**).
+versioning and starts at **1.0.0** (current release: **2.1.2**).
 
 Compared with the upstream tree, this release contains **more than 200 changed
 files**, including Multi-Model Sequential Comparison, production Video
@@ -31,7 +31,7 @@ AI backend setup and packaged license notices.
 | Original sound and subtitles | Copies every track the container supports and keeps subtitles, chapters and tags | `common/media-streams.ts` |
 | Explorer integration | Opens files in the running window, with an optional right-click entry | `electron/utils/opened-paths.ts`, `electron/commands/explorer-menu.ts` |
 | Clean transparent edges | Hidden colors no longer bleed into the edges of cut-out images | `common/alpha-bleed.ts`, `electron/utils/transparent-input.ts` |
-| Release manifest | Asset list, SHA-256 checksums and v2.1.1 release notes | `RELEASE_FILES.md`, `RELEASE_NOTES_v2.1.1.md` |
+| Release manifest | Asset list, SHA-256 checksums and v2.1.2 release notes | `RELEASE_FILES.md`, `RELEASE_NOTES_v2.1.2.md` |
 
 ## Improved and fixed
 
@@ -66,7 +66,7 @@ AI backend setup and packaged license notices.
 - `appId`: `org.upscayl.Upscayl` → `org.upscaylnext.UpscaylNext`
 - `publisherName`: `Upscayl Team` → `Upscayl-Next Team`
 - Versioning starts at `1.0.0` instead of upstream `2.15.0`.
-- Artifacts are named `Upscayl-Next-Setup-<version>.exe` / `.zip` (currently `2.1.1`).
+- Artifacts are named `Upscayl-Next-Setup-<version>.exe` / `.zip` (currently `2.1.2`).
 - GitHub publish target is `yu7783/Upscayl-Next`.
 - Installer shortcuts, run-after-finish, custom sidebar/header and animated welcome page.
 - macOS config uses PNG icons instead of `.icns`.
