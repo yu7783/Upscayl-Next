@@ -17,7 +17,7 @@
 
 ### [⬇️ Download for Windows](https://github.com/yu7783/Upscayl-Next/releases/latest)
 
-[▶ Watch the full film with sound (75 s)](https://yu7783.github.io/Upscayl-Next/#video) · [Website](https://yu7783.github.io/Upscayl-Next/) · [Release notes](RELEASE_NOTES_v2.1.1.md) · [Report an issue](https://github.com/yu7783/Upscayl-Next/issues)
+[▶ Watch the full film with sound (75 s)](https://yu7783.github.io/Upscayl-Next/#video) · [Website](https://yu7783.github.io/Upscayl-Next/) · [Release notes](RELEASE_NOTES_v2.1.2.md) · [Report an issue](https://github.com/yu7783/Upscayl-Next/issues)
 
 </div>
 
@@ -80,14 +80,14 @@ upstream [Upscayl releases](https://github.com/upscayl/upscayl/releases).
 The recommended download is the custom **modern downloader**:
 
 1. Open the [latest release](https://github.com/yu7783/Upscayl-Next/releases/latest).
-2. Download **`Upscayl-Next-Installer-2.1.1.exe`**.
+2. Download **`Upscayl-Next-Installer-2.1.2.exe`**.
 3. Run it. The installer checks GitHub for the latest portable
    package, verifies its SHA-256 checksum and installs it per-user.
 4. Choose the installation folder and shortcuts. You can optionally install the
    HAT/DAT/SUPIR AI backend during setup.
 5. Finish and launch **Upscayl-Next** from the Start Menu or desktop shortcut.
 
-The older NSIS installer (`Upscayl-Next-Setup-2.1.1.exe`) is still published for
+The older NSIS installer (`Upscayl-Next-Setup-2.1.2.exe`) is still published for
 auto-update and as a fallback, but new users should use the custom downloader.
 
 > [!NOTE]
@@ -97,7 +97,7 @@ auto-update and as a fallback, but new users should use the custom downloader.
 
 ### Portable ZIP
 
-1. Download **`Upscayl-Next-Setup-2.1.1.zip`** from the same release.
+1. Download **`Upscayl-Next-Setup-2.1.2.zip`** from the same release.
 2. Extract the archive to a folder of your choice.
 3. Run `Upscayl-Next.exe`.
 
@@ -108,16 +108,21 @@ If you have v2.0.2 or older, run the new installer over the existing installatio
 Your settings and custom models are kept. If an image has already been upscaled, enable
 **Overwrite previous upscale** to process it again.
 
+> [!WARNING]
+> **Uninstalling some older versions deletes the whole installation folder:** v2.1.1 and
+> older if installed with `Upscayl-Next-Setup-….exe`, and v2.0.0 and older in any case.
+> If you keep files of your own in that folder, move them away first. Updating to v2.1.2
+> or newer also removes the problem.
+
 ### Check the download
 
-The files are not code-signed. You can compare their SHA-256 with the list below and
-open the scan reports from dozens of antivirus engines:
+The files are not code-signed. You can compare their SHA-256 with this list:
 
-| File | SHA-256 | Scan |
-| --- | --- | --- |
-| `Upscayl-Next-Installer-2.1.1.exe` | `a31b6360d5f65c668de1a757b0224ee428e1cc95ed328cc636d9b4f71bb5c783` | [VirusTotal](https://www.virustotal.com/gui/file/a31b6360d5f65c668de1a757b0224ee428e1cc95ed328cc636d9b4f71bb5c783) |
-| `Upscayl-Next-Setup-2.1.1.exe` | `034f63e632c3c4801546d164b9b8eae5f5780c93f81f8011012183234f0bcae7` | [VirusTotal](https://www.virustotal.com/gui/file/034f63e632c3c4801546d164b9b8eae5f5780c93f81f8011012183234f0bcae7) |
-| `Upscayl-Next-Setup-2.1.1.zip` | `f5f893c72e077724bf78e7f35b1912f81693bbda88f3915f412d8b1c3877a851` | [VirusTotal](https://www.virustotal.com/gui/file/f5f893c72e077724bf78e7f35b1912f81693bbda88f3915f412d8b1c3877a851) |
+| File | SHA-256 |
+| --- | --- |
+| `Upscayl-Next-Installer-2.1.2.exe` | `eb8b9a2b80287adc899076a8733bab7480f39aaa2e51d9d73de3e50923b2e799` |
+| `Upscayl-Next-Setup-2.1.2.exe` | `418c8e1ecc8f2a2d100bcaf8ed5797788284765509499528dff6856035571b62` |
+| `Upscayl-Next-Setup-2.1.2.zip` | `c08acce493aae75d380f1d5f47fdf79fb28234733984820200e26c548e8f2de0` |
 
 ## Quick start
 
