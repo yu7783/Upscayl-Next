@@ -1,11 +1,18 @@
 import { buildSourceStreamArgs, SourceStreams } from "./media-streams";
 import {
+  BT709_OUTPUT_ARGS,
+  buildEncodeColorFilters,
+  buildExtractColorFilters,
+  ENCODE_OUTPUT_COLOR_FILTERS,
+} from "./video-color";
+import {
   HardwareVideoEncoder,
   VideoCodec,
   VideoContainerFormat,
   VideoIntermediateFormat,
   VideoProgressStage,
   VideoQualityPreset,
+  VideoSourceColor,
 } from "./types/types";
 
 export const DEFAULT_VIDEO_CHUNK_SIZE = 60;
@@ -443,6 +450,8 @@ export function buildVideoExtractArgs({
   useHwDecode = true,
   trimStartSeconds = null,
   trimDurationSeconds = null,
+  sourceColor = null,
+  toneMap = false,
 }: {
   inputVideo: string;
   outputPattern: string;
@@ -451,6 +460,10 @@ export function buildVideoExtractArgs({
   useHwDecode?: boolean;
   trimStartSeconds?: number | null;
   trimDurationSeconds?: number | null;
+  /** Colours of the source. Without it FFmpeg guesses. */
+  sourceColor?: VideoSourceColor | null;
+  /** Bring HDR down to SDR. Needs the zscale and tonemap filters. */
+  toneMap?: boolean;
 }): string[] {
   const args: string[] = ["-y", "-threads", "0"];
 
@@ -476,7 +489,13 @@ export function buildVideoExtractArgs({
     args.push("-t", trimDurationSeconds.toFixed(3));
   }
 
-  args.push("-vf", `fps=${fpsRational}`, "-start_number", "1");
+  const filters = [`fps=${fpsRational}`];
+  if (sourceColor) {
+    filters.push(
+      ...buildExtractColorFilters(sourceColor, intermediateFormat, toneMap),
+    );
+  }
+  args.push("-vf", filters.join(","), "-start_number", "1");
 
   if (intermediateFormat === "jpg") {
     // Near-lossless JPEG: ~5-10x faster than PNG with ~8x smaller temp files
@@ -604,6 +623,7 @@ export function buildVideoEncodeArgs({
   interpolatedFrameCount = null,
   segmentOnly = false,
   sourceStreams = null,
+  legacyColor = false,
 }: {
   fpsRational: string;
   inputVideo: string;
@@ -625,6 +645,11 @@ export function buildVideoEncodeArgs({
   segmentOnly?: boolean;
   /** Keep every track of the original instead of one converted sound track. */
   sourceStreams?: SourceStreams | null;
+  /**
+   * Convert like versions before colour tagging did. Only for resumed sessions,
+   * whose finished segments must match the new ones.
+   */
+  legacyColor?: boolean;
 }): string[] {
   const profile = resolveVideoEncodingProfile({ codec, container, quality });
   const pipeCodec = intermediateFormat === "jpg" ? "mjpeg" : "png";
@@ -684,7 +709,14 @@ export function buildVideoEncodeArgs({
     args.push("-map", "0:v:0", "-an");
   }
 
-  const filters = ["pad=ceil(iw/2)*2:ceil(ih/2)*2"];
+  const pad = "pad=ceil(iw/2)*2:ceil(ih/2)*2";
+  const filters = legacyColor
+    ? [pad]
+    : [
+        ...buildEncodeColorFilters(intermediateFormat),
+        pad,
+        ...ENCODE_OUTPUT_COLOR_FILTERS,
+      ];
   if (ffmpegInterpolateFps) {
     // minterpolate drops the frames after the last input it can look ahead
     // to. Holding the last frame gives it that lookahead; `-frames:v` below
@@ -731,6 +763,7 @@ export function buildVideoEncodeArgs({
   }
 
   args.push("-pix_fmt", "yuv420p");
+  if (!legacyColor) args.push(...BT709_OUTPUT_ARGS);
 
   if (!segmentOnly && profile.container === "mp4") {
     args.push("-movflags", "+faststart");

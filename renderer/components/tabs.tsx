@@ -9,6 +9,8 @@ type TabsProps = {
   onOpenModelManager?: () => void;
   onOpenQueue?: () => void;
   queueActiveCount?: number;
+  /** A job is running: stay on the tab that shows it. */
+  locked?: boolean;
 };
 
 const Tabs = ({
@@ -17,6 +19,7 @@ const Tabs = ({
   onOpenModelManager,
   onOpenQueue,
   queueActiveCount = 0,
+  locked = false,
 }: TabsProps) => {
   const t = useAtomValue(translationAtom);
 
@@ -39,6 +42,7 @@ const Tabs = ({
           type="button"
           className={tabClass(0)}
           onClick={() => setSelectedTab(0)}
+          disabled={locked && selectedTab !== 0}
           title={t("VIDEO_UPSCAYL.TAB_IMAGE")}
           aria-pressed={selectedTab === 0}
         >
@@ -48,6 +52,7 @@ const Tabs = ({
           type="button"
           className={tabClass(1)}
           onClick={() => setSelectedTab(1)}
+          disabled={locked && selectedTab !== 1}
           title={t("VIDEO_UPSCAYL.TAB_VIDEO")}
           aria-pressed={selectedTab === 1}
         >

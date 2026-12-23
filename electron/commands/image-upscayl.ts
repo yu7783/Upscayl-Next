@@ -1,4 +1,5 @@
 import fs from "fs";
+import { app, BrowserWindow } from "electron";
 import { modelsPath } from "../utils/get-resource-paths";
 import { ELECTRON_COMMANDS } from "../../common/electron-commands";
 import {
@@ -11,6 +12,7 @@ import slash from "../utils/slash";
 import { spawnUpscayl } from "../utils/spawn-upscayl";
 import path, { parse } from "path";
 import { getMainWindow } from "../main-window";
+import { commandOutcome, windowUi } from "../utils/window-ui";
 import { ImageUpscaylPayload } from "../../common/types/types";
 import { ImageFormat } from "../types/types";
 import showNotification from "../utils/show-notification";
@@ -29,6 +31,7 @@ import { trackPartialOutput } from "../utils/partial-output";
 import { isUpscalerError } from "../../common/upscaler-output";
 import { describeCrash } from "../utils/run-upscayl";
 import { runFaceRestore } from "./face-restore";
+import { resolveOutput } from "../utils/output-index";
 
 const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
   const mainWindow = getMainWindow();
@@ -37,6 +40,17 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
     logit("No main window found");
     return;
   }
+  const ui = windowUi(mainWindow);
+  const outcome = commandOutcome(ui);
+  await outcome.guard(() => upscaleImage(payload, mainWindow, ui, outcome));
+};
+
+const upscaleImage = async (
+  payload: ImageUpscaylPayload,
+  mainWindow: BrowserWindow,
+  ui: ReturnType<typeof windowUi>,
+  outcome: ReturnType<typeof commandOutcome>,
+) => {
 
   // GET VARIABLES
   const tileSize = payload.tileSize;
@@ -56,7 +70,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
       throw new Error("not a file");
     }
   } catch {
-    mainWindow.webContents.send(
+    ui.send(
       ELECTRON_COMMANDS.UPSCAYL_ERROR,
       `The selected image path is not a valid file: ${imagePath}`,
     );
@@ -72,7 +86,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
       throw new Error("not a directory");
     }
   } catch {
-    mainWindow.webContents.send(
+    ui.send(
       ELECTRON_COMMANDS.UPSCAYL_ERROR,
       `The output path is not a valid folder: ${outputDir}`,
     );
@@ -81,7 +95,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
   const fileNameWithExt = getFilenameFromPath(imagePath);
   const fileName = parse(fileNameWithExt).name;
 
-  const outFile =
+  const baseFile =
     outputDir +
     slash +
     fileName +
@@ -90,6 +104,14 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
     model +
     "." +
     saveImageAs;
+  // Another source with the same name must not get this one's result.
+  const output = resolveOutput(
+    app.getPath("userData"),
+    baseFile,
+    imagePath,
+    overwrite,
+  );
+  const outFile = output.file;
 
   const isDefaultModel = model in MODELS;
 
@@ -97,13 +119,13 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
   if (outFile.length >= 255) {
     if (getPlatform() === "win") {
       logit("Filename too long for Windows.");
-      mainWindow.webContents.send(
+      ui.send(
         ELECTRON_COMMANDS.UPSCAYL_ERROR,
         "The filename exceeds the maximum path length allowed by Windows. Please shorten the filename or choose a different save location.",
       );
       return;
     } else {
-      mainWindow.webContents.send(
+      ui.send(
         ELECTRON_COMMANDS.UPSCAYL_WARNING,
         "The output filename exceeds 255 characters, which is over the max path length allowed by Windows, though your OS supports it. Please consider shortening the filename next time.",
       );
@@ -111,10 +133,10 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
   }
 
   // UPSCALE
-  if (fs.existsSync(outFile) && !overwrite) {
+  if (output.reuse) {
     // If already upscayled, just output that file
     logit("✅ Already upscayled at: ", outFile);
-    mainWindow.webContents.send(ELECTRON_COMMANDS.UPSCAYL_DONE, outFile);
+    ui.send(ELECTRON_COMMANDS.UPSCAYL_DONE, outFile);
   } else {
     logit(
       "✅ Upscayl Variables: ",
@@ -133,7 +155,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
         tileSize,
       }),
     );
-    const job = startJob("interactive");
+    const job = outcome.start(startJob("interactive"));
     const discardPartialOutput = trackPartialOutput(outFile);
     const preparedImage = await prepareJobImage(job, imagePath, saveImageAs);
     let failed = false;
@@ -193,16 +215,19 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
         retrying = true;
         attemptFailed = true;
         upscayl.kill();
-        mainWindow?.setProgressBar(-1);
+        ui.setProgressBar(-1);
         logit(
           `⚠️ Vulkan memory allocation failed. Retrying with tile size ${fallbackTileSize}px...`,
         );
-        mainWindow?.webContents.send(
+        ui.send(
           ELECTRON_COMMANDS.UPSCAYL_WARNING,
           `The GPU ran out of memory (vk Allocated memory failed). Retrying with a smaller tile size (${fallbackTileSize}px)...`,
         );
         // Give the driver a moment to release the failed allocation.
-        setTimeout(() => startAttempt(fallbackTileSize), 750);
+        setTimeout(
+          () => outcome.guard(() => startAttempt(fallbackTileSize)),
+          750,
+        );
         return true;
       };
 
@@ -214,9 +239,9 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
         logit(text);
         const progress = parseFloat(text);
         if (!Number.isNaN(progress)) {
-          mainWindow?.setProgressBar(progress / 100);
+          ui.setProgressBar(progress / 100);
         }
-        mainWindow?.webContents.send(
+        ui.send(
           ELECTRON_COMMANDS.UPSCAYL_PROGRESS,
           text,
         );
@@ -224,7 +249,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
         if (isUpscalerError(text)) {
           onError(text);
         } else if (text.includes("Resizing")) {
-          mainWindow?.webContents.send(
+          ui.send(
             ELECTRON_COMMANDS.SCALING_AND_CONVERTING,
           );
         }
@@ -232,17 +257,15 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
       const onError = (data: string | Buffer) => {
         if (!mainWindow || retrying || failed || job.stopped) return;
         const text = data.toString();
-        mainWindow.setProgressBar(-1);
+        ui.setProgressBar(-1);
         // Process-level errors can also report a Vulkan allocation failure.
         if (retryWithSmallerTile(text)) return;
         failed = true;
         attemptFailed = true;
-        mainWindow.webContents.send(
-          ELECTRON_COMMANDS.UPSCAYL_ERROR,
+        upscayl.kill();
+        outcome.fail(
           isVulkanMemoryError(text) ? VULKAN_MEMORY_ERROR_MESSAGE : text,
         );
-        upscayl.kill();
-        finishJob(job);
         return;
       };
       const onClose = async (code: number | null) => {
@@ -260,7 +283,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
           logit("💯 Done upscaling");
           // Free up memory
           upscayl.kill();
-          mainWindow?.setProgressBar(-1);
+          ui.setProgressBar(-1);
           if (payload.faceRestore && fs.existsSync(outFile)) {
             const fr = await runFaceRestore(
               job,
@@ -268,7 +291,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
               payload.faceRestoreStrength,
             );
             if (!fr.applied && fr.warning) {
-              mainWindow?.webContents.send(
+              ui.send(
                 ELECTRON_COMMANDS.UPSCAYL_WARNING,
                 fr.warning,
               );
@@ -283,7 +306,7 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
               );
             } catch (error) {
               logit("❌ Error copying metadata: ", error);
-              mainWindow?.webContents.send(
+              ui.send(
                 ELECTRON_COMMANDS.METADATA_ERROR,
                 String(error),
               );
@@ -294,10 +317,8 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
             await discardPartialOutput();
             return;
           }
-          mainWindow?.webContents.send(
-            ELECTRON_COMMANDS.UPSCAYL_DONE,
-            outFile,
-          );
+          output.record();
+          outcome.done(ELECTRON_COMMANDS.UPSCAYL_DONE, outFile);
           showNotification("Upscayl", "Image upscayled successfully!");
           return;
         }
@@ -306,10 +327,20 @@ const imageUpscayl = async (event, payload: ImageUpscaylPayload) => {
 
       upscayl.process.stderr.on("data", onData);
       upscayl.process.on("error", onError);
-      upscayl.process.on("close", onClose);
+      upscayl.process.on("close", (code) =>
+        outcome.guard(async () => {
+          try {
+            await onClose(code);
+          } catch (error) {
+            // A result without the later steps must not be reused.
+            await discardPartialOutput();
+            throw error;
+          }
+        }),
+      );
     };
 
-    startAttempt(tileSize);
+    await startAttempt(tileSize);
   }
 };
 

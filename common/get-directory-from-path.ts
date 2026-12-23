@@ -14,5 +14,10 @@ export default function getDirectoryFromPath(
   // Join the remaining parts back together to form the directory path
   const directoryPath = pathParts.join(separator);
 
+  // Keep the root: "D:" means the current folder of that drive, not D:\, and
+  // the parent of "/a.png" is "/".
+  if (/^[a-z]:$/i.test(directoryPath)) return directoryPath + separator;
+  if (!directoryPath && filePath.startsWith(separator)) return separator;
+
   return directoryPath || "";
 }

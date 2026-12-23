@@ -18,6 +18,7 @@ const batchUpscayl = async (_event, payload: BatchUpscaylPayload) => {
 
   const job = startJob("interactive");
   let lastPass = 0;
+  let reported = false;
   try {
     const outputFolder = await runBatchUpscale(job, payload, {
       onProgress: (progress) => {
@@ -42,9 +43,11 @@ const batchUpscayl = async (_event, payload: BatchUpscaylPayload) => {
     });
     logit("💯 Batch done: ", outputFolder);
     send(ELECTRON_COMMANDS.FOLDER_UPSCAYL_DONE, outputFolder);
+    reported = true;
     showNotification("Upscayled", "Images upscayled successfully!");
   } catch (error: any) {
-    if (job.stopped) return;
+    // A failing notification must not turn a finished batch into an error.
+    if (job.stopped || reported) return;
     logit("❌ Batch failed: ", error?.message ?? error);
     send(ELECTRON_COMMANDS.UPSCAYL_ERROR, error?.message ?? String(error));
   } finally {

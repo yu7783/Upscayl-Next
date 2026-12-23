@@ -15,6 +15,8 @@ export type InstallKind = "folder" | "nsis" | "portable";
 export const INSTALL_INFO_NAME = "install.json";
 export const FILE_LIST_NAME = "uninstall-files.txt";
 export const NSIS_UNINSTALLER_NAME = "Uninstall Upscayl-Next.exe";
+/** Written by the update script into its work folder as soon as it runs. */
+export const UPDATE_STARTED_NAME = "started";
 
 /** `rootFiles` are the names found next to the app executable. */
 export function detectInstallKind(rootFiles: readonly string[]): InstallKind {
@@ -75,7 +77,9 @@ export function mergeFileLists(
   return Array.from(new Set([...previous, ...files])).sort();
 }
 
-const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
+/** PowerShell also ends a single-quoted string at the typographic quotes. */
+const quote = (value: string) =>
+  `'${value.replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&")}'`;
 
 /**
  * PowerShell that runs after the app has closed: it moves the staged files
@@ -93,6 +97,7 @@ export function buildUpdateScript({
   logPath,
   waitSeconds = 60,
   launch = true,
+  failureMessage,
 }: {
   installDir: string;
   stageDir: string;
@@ -106,6 +111,8 @@ export function buildUpdateScript({
   waitSeconds?: number;
   /** Start the app again when done. */
   launch?: boolean;
+  /** Shown when the previous version is started again instead. */
+  failureMessage?: string;
 }): string {
   return [
     "$ErrorActionPreference = 'Stop'",
@@ -113,9 +120,13 @@ export function buildUpdateScript({
     `$stageDir = ${quote(stageDir)}`,
     `$backupDir = ${quote(backupDir)}`,
     `$version = ${quote(version)}`,
+    "# A log that cannot be written must not stop the restore or the restart.",
     "function Write-Log($text) {",
-    `  Add-Content -LiteralPath ${quote(logPath)} -Encoding UTF8 -Value ('[{0:s}] {1}' -f (Get-Date), $text)`,
+    `  try { Add-Content -LiteralPath ${quote(logPath)} -Encoding UTF8 -Value ('[{0:s}] {1}' -f (Get-Date), $text) } catch {}`,
     "}",
+    "# The app only closes once this exists: a script that PowerShell cannot",
+    "# parse or may not run must not leave the app closed.",
+    `try { [IO.File]::WriteAllText(${quote(`${workDir}\${UPDATE_STARTED_NAME}`)}, '') } catch { exit 1 }`,
     "# Closing the app takes a moment, and antivirus may hold on to files.",
     "function Move-Retry($from, $to) {",
     `  $deadline = (Get-Date).AddSeconds(${waitSeconds})`,
@@ -140,6 +151,7 @@ export function buildUpdateScript({
     "}",
     "$done = New-Object System.Collections.ArrayList",
     "$lost = $false",
+    "$failed = $false",
     "try {",
     `  Wait-Process -Id ${appPid} -Timeout ${waitSeconds} -ErrorAction SilentlyContinue`,
     "  $files = @(Get-Names $stageDir '')",
@@ -167,6 +179,7 @@ export function buildUpdateScript({
     "  }",
     "  Write-Log ('Updated to ' + $version)",
     "} catch {",
+    "  $failed = $true",
     "  Write-Log ('Update failed, restoring the previous version: ' + $_)",
     "  for ($i = $done.Count - 1; $i -ge 0; $i--) {",
     "    $step = $done[$i]",
@@ -189,6 +202,11 @@ export function buildUpdateScript({
     "# A file that could not be restored only exists in the backup: keep it.",
     `if (-not $lost) { Remove-Item -LiteralPath ${quote(workDir)} -Recurse -Force }`,
     "Remove-Item -LiteralPath $PSCommandPath -Force",
+    ...(failureMessage
+      ? [
+          `if ($failed) { [void](New-Object -ComObject WScript.Shell).Popup(${quote(failureMessage)}, 0, 'Upscayl-Next', 48) }`,
+        ]
+      : []),
   ].join("\r\n");
 }
 
@@ -202,10 +220,9 @@ export const buildUpdateLauncherArgs = (
   powershell: string,
   scriptPath: string,
 ): string[] => {
-  const quoted = (text: string) => `'${text.replace(/'/g, "''")}'`;
   return [
     "-NoProfile",
     "-Command",
-    `$ErrorActionPreference='Stop'; Start-Process -FilePath ${quoted(powershell)} -WindowStyle Hidden -ArgumentList ${quoted(`-NoProfile -ExecutionPolicy Bypass -File "${scriptPath}"`)}`,
+    `$ErrorActionPreference='Stop'; Start-Process -FilePath ${quote(powershell)} -WindowStyle Hidden -ArgumentList ${quote(`-NoProfile -ExecutionPolicy Bypass -File "${scriptPath}"`)}`,
   ];
 };

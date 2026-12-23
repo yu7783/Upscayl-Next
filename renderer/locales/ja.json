@@ -561,6 +561,7 @@
     "STATUS_DONE": "完了",
     "STATUS_ERROR": "エラー",
     "STATUS_CANCELLED": "キャンセル",
+    "WARNINGS": "警告 ({count} 件)",
     "SHOW_OUTPUT": "出力を開く"
   }
 }

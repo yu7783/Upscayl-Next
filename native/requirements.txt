@@ -1,9 +1,14 @@
 # Core native backend (HAT, DAT and generic PyTorch/ONNX models).
 # spandrel currently requires Python < 3.12.
-torch>=2.1
-torchvision>=0.16
-numpy>=1.24
-pillow>=10.0
-safetensors>=0.4.0
-spandrel>=0.4.0
-onnxruntime>=1.17.0
+# Exact versions, so every installation gets the same ones. All of them have
+# builds for Python 3.10 and 3.11 and their published requirements agree. Apart
+# from torchvision (0.29.2 there) they match a working Windows environment; the
+# set as a whole, and together with requirements-face.txt, was never installed.
+# setup.ps1 and setup.sh read the torch lines for the CUDA builds too.
+torch==2.14.1
+torchvision==0.29.1
+numpy==2.2.6
+pillow==12.3.0
+safetensors==0.8.0
+spandrel==0.4.2
+onnxruntime==1.23.2

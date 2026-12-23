@@ -1,9 +1,11 @@
+import { app } from "electron";
 import fs from "fs";
 import path, { parse } from "path";
 import decodePath from "../../common/decode-path";
 import { ELECTRON_COMMANDS } from "../../common/electron-commands";
 import getFilenameFromPath from "../../common/get-file-name";
 import {
+  addJobWarning,
   clearFinishedJobs,
   createQueueJob,
   enqueueJob,
@@ -45,6 +47,7 @@ import {
   stopJobs,
 } from "../utils/job-context";
 import logit from "../utils/logit";
+import { resolveOutput } from "../utils/output-index";
 import { runBatchUpscale } from "../utils/run-batch";
 import { runUpscayl, runWithTileRetry } from "../utils/run-upscayl";
 import showNotification from "../utils/show-notification";
@@ -91,18 +94,25 @@ const finishImage = async (
   },
   imagePath: string,
   outFile: string,
+  warn: (message: string) => void,
 ) => {
   if (!fs.existsSync(outFile)) {
     throw new Error("The upscaler finished without creating an output file.");
   }
   if (payload.faceRestore) {
-    await runFaceRestore(context, outFile, payload.faceRestoreStrength);
+    const restored = await runFaceRestore(
+      context,
+      outFile,
+      payload.faceRestoreStrength,
+    );
+    if (!restored.applied && restored.warning) warn(restored.warning);
   }
   context.throwIfStopped();
   try {
     await transferMetadata(imagePath, outFile, payload.copyMetadata);
   } catch (error) {
     logit("⚠️ Could not copy metadata in queued job: ", error);
+    warn(`Could not copy metadata: ${String(error)}`);
   }
   context.throwIfStopped();
 };
@@ -118,10 +128,16 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
     broadcastQueue();
   };
 
+  const warn = (message: string) => {
+    queueJobs = addJobWarning(queueJobs, job.id, message);
+    broadcastQueue();
+  };
+
   if (job.type === "video") {
     const payload = job.payload as VideoUpscaylPayload;
     const doneInfo = await runVideoUpscaylJob(context, payload, {
       onProgress: (info) => updateProgress(info.percent),
+      onWarning: warn,
     });
     if (!doneInfo) {
       throw new Error(
@@ -141,7 +157,7 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
     const fileName = parse(fileNameWithExt).name;
     const useCustomWidth = payload.useCustomWidth;
     const customWidth = useCustomWidth ? payload.customWidth : "";
-    const outFile = buildMultiModelOutputPath({
+    const baseFile = buildMultiModelOutputPath({
       outputDir,
       separator: slash,
       fileName,
@@ -154,11 +170,14 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
     });
 
     // Same rule as the main button: only a single pass reuses existing files.
-    if (
-      job.type === "image" &&
-      !(payload as ImageUpscaylPayload).overwrite &&
-      fs.existsSync(outFile)
-    ) {
+    const output = resolveOutput(
+      app.getPath("userData"),
+      baseFile,
+      imagePath,
+      job.type === "double" || (payload as ImageUpscaylPayload).overwrite === true,
+    );
+    const outFile = output.file;
+    if (output.reuse) {
       logit("✅ Already upscayled at: ", outFile);
       return outFile;
     }
@@ -229,8 +248,9 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
           );
         }
       });
-      await finishImage(context, payload, imagePath, outFile);
+      await finishImage(context, payload, imagePath, outFile, warn);
     });
+    output.record();
     return outFile;
   }
 
@@ -253,7 +273,7 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
     for (let i = 0; i < models.length; i += 1) {
       context.throwIfStopped();
       const modelId = models[i];
-      const outFile = buildMultiModelOutputPath({
+      const baseFile = buildMultiModelOutputPath({
         outputDir,
         separator: slash,
         fileName,
@@ -264,7 +284,14 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
         saveImageAs: payload.saveImageAs,
         doubleUpscale: payload.doubleUpscale === true,
       });
-      if (!payload.overwrite && fs.existsSync(outFile)) {
+      const output = resolveOutput(
+        app.getPath("userData"),
+        baseFile,
+        imagePath,
+        payload.overwrite === true,
+      );
+      const outFile = output.file;
+      if (output.reuse) {
         logit("✅ Reusing existing output: ", outFile);
         updateProgress(((i + 1) / models.length) * 100);
         continue;
@@ -332,14 +359,17 @@ async function executeJob(job: QueueJob, context: JobContext): Promise<string> {
             );
           }
         });
-        await finishImage(context, payload, imagePath, outFile);
+        await finishImage(context, payload, imagePath, outFile, warn);
       });
+      output.record();
     }
     return outputDir;
   }
 
   return runBatchUpscale(context, job.payload as BatchUpscaylPayload, {
     onProgress: ({ fraction }) => updateProgress(fraction * 100),
+    onWarning: warn,
+    onMetadataError: (message) => warn(`Could not copy metadata: ${message}`),
   });
 }
 

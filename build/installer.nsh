@@ -37,6 +37,7 @@
 !include "MUI2.nsh"
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
+!include "${BUILD_RESOURCES_DIR}\upn-files.nsh"
 
 ; ---------------------------------------------------------------------------
 ; Installer-only pages. The uninstaller build must not declare these.
@@ -83,6 +84,7 @@
   Var StrFinishLine2
   Var StrFinishLaunch
   Var StrFinishBtn
+  Var StrForeignDir
 
   ; .onInit defaults. Called by electron-builder after the language selector.
   !macro customInit
@@ -90,6 +92,16 @@
     StrCpy $InstallNativeBackend "1"
     StrCpy $AcceptLicense "0"
     StrCpy $LaunchAfterFinish "1"
+
+    ; Silent runs show no pages, so $INSTDIR (including /D=) is final here.
+    ${If} ${Silent}
+      Call UpnMakeSafeDir
+      Pop $0
+      ${If} $0 == "1"
+        SetErrorLevel 2
+        Quit
+      ${EndIf}
+    ${EndIf}
 
     ; Default: English (1033)
     StrCpy $StrWelcomeHeader "Welcome to Upscayl-Next"
@@ -106,14 +118,15 @@
     StrCpy $StrOptionsSub "Tailor Upscayl-Next to your workflow"
     StrCpy $StrOptionsTitle "AI backend & Face Restoration (GFPGAN)"
     StrCpy $StrOptionsDesc "Enables GFPGAN face restoration plus HAT, DAT and SUPIR models.$\r$\nNeeds Python 3.10/3.11, internet and free space (about 8 GB with an NVIDIA GPU, otherwise 3 GB).$\r$\nYou can also install or retry it later from the Start Menu."
-    StrCpy $StrOptionsCheck "Install AI backend & GFPGAN face restoration now (Recommended)"
-    StrCpy $StrOptionsHint "You can run this later from the Start Menu shortcut."
+    StrCpy $StrOptionsCheck "Install AI backend & GFPGAN face restoration after setup (Recommended)"
+    StrCpy $StrOptionsHint "Opens a separate window. You can also run it later from the Start Menu."
     StrCpy $StrFinishHeader "Installation complete"
     StrCpy $StrFinishSub "Upscayl-Next is ready"
     StrCpy $StrFinishLine1 "Thank you for installing Upscayl-Next."
     StrCpy $StrFinishLine2 "The app, models and shortcuts are ready to use."
     StrCpy $StrFinishLaunch "Launch Upscayl-Next now"
     StrCpy $StrFinishBtn "Finish"
+    StrCpy $StrForeignDir "Setup only installs into a new or empty folder, or over an earlier installation of Upscayl-Next. This folder contains other files. Run Setup again and choose another folder:"
 
     ; Japanese (LCID 1041)
     ${If} $LANGUAGE == 1041
@@ -131,14 +144,15 @@
       StrCpy $StrOptionsSub "ワークフローに合わせて構成できます"
       StrCpy $StrOptionsTitle "AI バックエンド & 顔修復 (GFPGAN)"
       StrCpy $StrOptionsDesc "顔修復（GFPGAN）および HAT / DAT / SUPIR モデルを有効にします。$\r$\nPython 3.10/3.11・ネット接続・空き容量（NVIDIA GPU では約 8GB、それ以外は約 3GB）が必要です。$\r$\n後からスタートメニューから導入・再実行することもできます。"
-      StrCpy $StrOptionsCheck "AI バックエンド & 顔修復 (GFPGAN) を同時にインストールする（推奨）"
-      StrCpy $StrOptionsHint "後からスタートメニューのショートカットで実行できます。"
+      StrCpy $StrOptionsCheck "AI バックエンド & 顔修復 (GFPGAN) を続けてインストールする（推奨）"
+      StrCpy $StrOptionsHint "別のウィンドウで実行します。後からスタートメニューでも実行できます。"
       StrCpy $StrFinishHeader "インストール完了"
       StrCpy $StrFinishSub "Upscayl-Next の準備が整いました"
       StrCpy $StrFinishLine1 "Upscayl-Next をインストールしていただきありがとうございます。"
       StrCpy $StrFinishLine2 "アプリ・同梱モデル・ショートカットが利用可能になりました。"
       StrCpy $StrFinishLaunch "今すぐ Upscayl-Next を起動する"
       StrCpy $StrFinishBtn "完了"
+      StrCpy $StrForeignDir "インストール先は、新しいフォルダー、空のフォルダー、または Upscayl-Next のインストール先に限ります。次のフォルダーには別のファイルがあります。セットアップをもう一度実行して、別のフォルダーを選んでください。"
     ${ElseIf} $LANGUAGE == 2052
       ; Simplified Chinese (LCID 2052)
       StrCpy $StrWelcomeHeader "欢迎使用 Upscayl-Next"
@@ -155,14 +169,15 @@
       StrCpy $StrOptionsSub "按需定制 Upscayl-Next 组件"
       StrCpy $StrOptionsTitle "AI 后端与人脸修复 (GFPGAN)"
       StrCpy $StrOptionsDesc "启用 GFPGAN 人脸修复以及 HAT / DAT / SUPIR 模型。$\r$\n需要 Python 3.10/3.11、网络连接及可用空间（NVIDIA GPU 约 8GB，其他约 3GB）。$\r$\n您也可以稍后从开始菜单安装或重试。"
-      StrCpy $StrOptionsCheck "同时安装 AI 后端与 GFPGAN 人脸修复（推荐）"
-      StrCpy $StrOptionsHint "稍后也可通过开始菜单快捷方式运行安装。"
+      StrCpy $StrOptionsCheck "安装完成后安装 AI 后端与 GFPGAN 人脸修复（推荐）"
+      StrCpy $StrOptionsHint "将在单独的窗口中运行。稍后也可从开始菜单运行。"
       StrCpy $StrFinishHeader "安装完成"
       StrCpy $StrFinishSub "Upscayl-Next 已准备就绪"
       StrCpy $StrFinishLine1 "感谢安装 Upscayl-Next。"
       StrCpy $StrFinishLine2 "应用程序、内置模型与快捷方式均已就绪。"
       StrCpy $StrFinishLaunch "立即启动 Upscayl-Next"
       StrCpy $StrFinishBtn "完成"
+      StrCpy $StrForeignDir "安装程序只能安装到新文件夹、空文件夹或已安装 Upscayl-Next 的文件夹。下列文件夹包含其他文件。请重新运行安装程序并选择其他文件夹："
     ${ElseIf} $LANGUAGE == 1042
       ; Korean (LCID 1042)
       StrCpy $StrWelcomeHeader "Upscayl-Next에 오신 것을 환영합니다"
@@ -179,14 +194,15 @@
       StrCpy $StrOptionsSub "워크플로에 맞게 구성하세요"
       StrCpy $StrOptionsTitle "AI 백엔드 및 얼굴 복원 (GFPGAN)"
       StrCpy $StrOptionsDesc "GFPGAN 얼굴 복원과 HAT / DAT / SUPIR 모델을 활성화합니다.$\r$\nPython 3.10/3.11, 인터넷 연결, 여유 공간(NVIDIA GPU는 약 8GB, 그 외 약 3GB)이 필요합니다.$\r$\n나중에 시작 메뉴에서 설치하거나 재시도할 수도 있습니다."
-      StrCpy $StrOptionsCheck "AI 백엔드 및 GFPGAN 얼굴 복원 함께 설치 (권장)"
-      StrCpy $StrOptionsHint "나중에 시작 메뉴 바로가기에서 실행할 수 있습니다."
+      StrCpy $StrOptionsCheck "설치 후 AI 백엔드 및 GFPGAN 얼굴 복원 설치 (권장)"
+      StrCpy $StrOptionsHint "별도의 창에서 실행됩니다. 나중에 시작 메뉴에서도 실행할 수 있습니다."
       StrCpy $StrFinishHeader "설치 완료"
       StrCpy $StrFinishSub "Upscayl-Next 사용 준비가 완료되었습니다"
       StrCpy $StrFinishLine1 "Upscayl-Next를 설치해 주셔서 감사합니다."
       StrCpy $StrFinishLine2 "앱, 기본 모델 및 바로가기가 준비되었습니다."
       StrCpy $StrFinishLaunch "지금 Upscayl-Next 실행"
       StrCpy $StrFinishBtn "완료"
+      StrCpy $StrForeignDir "새 폴더, 빈 폴더 또는 기존 Upscayl-Next 설치 폴더에만 설치할 수 있습니다. 다음 폴더에는 다른 파일이 있습니다. 설치 프로그램을 다시 실행하여 다른 폴더를 선택하세요."
     ${EndIf}
   !macroend
 
@@ -307,7 +323,26 @@
   ; 3. Optional AI backend page (after the install directory page)
   ; -------------------------------------------------------------------------
   !macro customPageAfterChangeDir
+    Page custom UpnCheckDirPage
     Page custom OptionsPageCreate OptionsPageLeave
+
+    ; Defined here: ${StrContains} does not exist where this file is included.
+    ; Never shown: it only corrects $INSTDIR after the directory page.
+  Function UpnCheckDirPage
+    ; The rule of the template's instFilesPre, applied first so that the folder
+    ; checked here is the one that gets used.
+    ${StrContains} $0 "${APP_FILENAME}" $INSTDIR
+    ${If} $0 == ""
+      StrCpy $INSTDIR "$INSTDIR\${APP_FILENAME}"
+    ${EndIf}
+    Call UpnMakeSafeDir
+    Pop $0
+    ${If} $0 == "1"
+      MessageBox MB_ICONSTOP|MB_OK "$StrForeignDir$\r$\n$\r$\n$INSTDIR"
+      Quit
+    ${EndIf}
+    Abort
+  FunctionEnd
   !macroend
 
   Function OptionsPageCreate
@@ -439,21 +474,63 @@
   ; 5. Post-install work: shortcut for the optional backend + optional setup
   ; -------------------------------------------------------------------------
   !macro customInstall
-    ; The launcher self-elevates so the user can install the backend later
-    ; without opening a terminal. It lives in resources\native.
-    CreateShortcut "$SMPROGRAMS\Upscayl-Next - Set up AI backend.lnk" "powershell.exe" "-NoProfile -ExecutionPolicy Bypass -File $\"$INSTDIR\resources\native\setup-launcher.ps1$\"" "$INSTDIR\${PRODUCT_FILENAME}.exe" 0
+    ; $SYSDIR is spelled System32 even in this 32-bit installer. Explorer and
+    ; the shortcut resolve it to the 64-bit PowerShell.
+    StrCpy $0 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+    StrCpy $1 '-NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\native\setup-launcher.ps1"'
+    CreateShortcut "$SMPROGRAMS\Upscayl-Next - Set up AI backend.lnk" "$0" '$1' "$INSTDIR\${PRODUCT_FILENAME}.exe" 0
 
-    ${If} $InstallNativeBackend == "1"
-      DetailPrint "Installing the optional AI backend (HAT/DAT/SUPIR). This can take several minutes..."
-      nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\native\setup.ps1"'
-      Pop $0
-      ${If} $0 != 0
-        MessageBox MB_ICONEXCLAMATION|MB_OK "The optional AI backend could not be installed automatically.$\r$\n$\r$\nYou can retry later from Start Menu > Upscayl-Next - Set up AI backend.$\r$\nUpscayl-Next still works with the bundled NCNN models."
-      ${EndIf}
+    ; The setup downloads and runs Python packages, so it must not inherit the
+    ; installer's administrator rights. Silent installs skip it.
+    ${IfNot} ${Silent}
+    ${AndIf} $InstallNativeBackend == "1"
+      ${StdUtils.ExecShellAsUser} $2 "$0" "open" '$1'
     ${EndIf}
   !macroend
 
 !endif ; BUILD_UNINSTALLER
+
+; ---------------------------------------------------------------------------
+; Only what the app installed is removed; see build/upn-files.nsh. customHeader
+; is inserted late enough for electron-builder's names, and before the install
+; section.
+; ---------------------------------------------------------------------------
+!macro customHeader
+  !define UPN_EXE "${PRODUCT_FILENAME}.exe"
+  !define UPN_UNINSTALLER "Uninstall ${PRODUCT_FILENAME}.exe"
+  !define UPN_SUBDIR "${APP_FILENAME}"
+
+  !ifdef BUILD_UNINSTALLER
+    !insertmacro upnUninstallerFunctions
+  !else
+    !insertmacro upnInstallerFunctions
+
+    Section "-UpnProtectOldInstall"
+      Push $0
+      ReadRegStr $0 HKLM "${INSTALL_REGISTRY_KEY}" InstallLocation
+      Push $0
+      Call UpnReplaceOldUninstaller
+      ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
+      Push $0
+      Call UpnReplaceOldUninstaller
+      Pop $0
+    SectionEnd
+  !endif
+!macroend
+
+!ifdef BUILD_UNINSTALLER
+  ; Missing when afterPack did not run: the build then fails, on purpose.
+  !include "${BUILD_RESOURCES_DIR}\uninstall-files.nsh"
+
+  !macro customRemoveFiles
+    ${If} ${isUpdated}
+      !insertmacro upnRemoveForUpdate
+    ${Else}
+      !insertmacro upnRemoveAll
+    ${EndIf}
+    !insertmacro upnRemoveFolders
+  !macroend
+!endif
 
 ; ---------------------------------------------------------------------------
 ; Uninstaller cleanup. customUnInstall is inserted into the uninstaller build.

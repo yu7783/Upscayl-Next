@@ -54,7 +54,13 @@ export class JobContext {
   }
 
   finish(): void {
-    for (const callback of this.finishCallbacks.splice(0)) callback();
+    for (const callback of this.finishCallbacks.splice(0)) {
+      try {
+        callback();
+      } catch (error) {
+        logit("⚠️ Clean up after a job failed: ", error);
+      }
+    }
   }
 
   untrack(child: TrackedChildProcess): void {
@@ -66,8 +72,9 @@ export class JobContext {
     this.children.clear();
     for (const child of running) {
       try {
-        logit("🛑 Stopping process", child.process.pid);
+        // Kill first: logging must not decide whether a process keeps running.
         child.kill();
+        logit("🛑 Stopping process", child.process.pid);
       } catch (error) {
         logit("⚠️ Failed to stop process: ", error);
       }

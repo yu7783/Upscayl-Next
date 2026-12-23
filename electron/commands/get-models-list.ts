@@ -17,6 +17,8 @@ const getModelsList = async (event, payload) => {
     logit("📁 Custom Models Folder Path: ", savedCustomModelsPath);
     const models = await getModels(payload, { silent: true });
 
+    // The window may have been closed while the folder was read.
+    if (mainWindow.isDestroyed()) return;
     mainWindow.webContents.send(
       ELECTRON_COMMANDS.CUSTOM_MODEL_FILES_LIST,
       models,

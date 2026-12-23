@@ -34,6 +34,8 @@ export type QueueJob = {
   finishedAt?: number;
   outputPath?: string;
   error?: string;
+  /** Problems that did not stop the job, for example one unreadable comic. */
+  warnings?: string[];
   payload: QueueJobPayload;
 };
 
@@ -91,6 +93,27 @@ export function moveQueueJob(
 
 export function pickNextPendingJob(jobs: QueueJob[]): QueueJob | null {
   return jobs.find((j) => j.status === "pending") ?? null;
+}
+
+const MAX_WARNINGS = 20;
+
+/** Add a warning to a job once; a long batch must not collect thousands. */
+export function addJobWarning(
+  jobs: QueueJob[],
+  jobId: string,
+  warning: string,
+): QueueJob[] {
+  return jobs.map((job) => {
+    const warnings = job.warnings ?? [];
+    if (
+      job.id !== jobId ||
+      warnings.length >= MAX_WARNINGS ||
+      warnings.includes(warning)
+    ) {
+      return job;
+    }
+    return { ...job, warnings: [...warnings, warning] };
+  });
 }
 
 export function updateQueueJob(

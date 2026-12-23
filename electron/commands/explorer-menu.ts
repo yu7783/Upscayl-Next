@@ -12,6 +12,7 @@ import {
 } from "../../common/explorer-menu";
 import { FEATURE_FLAGS } from "../../common/feature-flags";
 import { ExplorerMenuStatus } from "../../common/types/types";
+import { systemTool } from "../utils/find-executable";
 import logit from "../utils/logit";
 
 const run = promisify(execFile);
@@ -46,7 +47,7 @@ const applyRegistryFile = async (content: string) => {
     const file = path.join(dir, "menu.reg");
     // Registry files are UTF-16 with a byte order mark.
     fs.writeFileSync(file, `\ufeff${content}`, "utf16le");
-    await run("reg.exe", ["import", file], { windowsHide: true });
+    await run(systemTool("reg.exe"), ["import", file], { windowsHide: true });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -54,7 +55,7 @@ const applyRegistryFile = async (content: string) => {
 
 const isRegistered = async () => {
   try {
-    await run("reg.exe", ["query", explorerMenuKeys()[0]], {
+    await run(systemTool("reg.exe"), ["query", explorerMenuKeys()[0]], {
       windowsHide: true,
     });
     return true;

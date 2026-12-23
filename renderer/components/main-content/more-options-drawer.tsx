@@ -1,5 +1,6 @@
 import { translationAtom } from "@/atoms/translations-atom";
 import {
+  isProcessingAtom,
   lensSizeAtom,
   userStatsAtom,
   viewTypeAtom,
@@ -35,6 +36,7 @@ const MoreOptionsDrawer = ({
   const [lensSize, setLensSize] = useAtom(lensSizeAtom);
   const t = useAtomValue(translationAtom);
   const userStats = useAtomValue(userStatsAtom);
+  const isProcessing = useAtomValue(isProcessingAtom);
 
 
   useEffect(() => {
@@ -70,7 +72,11 @@ const MoreOptionsDrawer = ({
 
       <div className="flex h-full flex-col overflow-hidden p-5">
         <div className="flex flex-col gap-5">
-          <button className="btn btn-primary" onClick={resetImagePaths}>
+          <button
+            className="btn btn-primary"
+            onClick={resetImagePaths}
+            disabled={isProcessing}
+          >
             {t("APP.MORE_OPTIONS_DRAWER.RESET_BUTTON_TITLE")}
           </button>
 

@@ -61,3 +61,35 @@ export function collectBatchFolders(
   visit("");
   return folders;
 }
+
+/**
+ * Results are named like their sources, so writing into a source folder would
+ * replace the originals.
+ */
+export function assertSeparateFolders(
+  inputDir: string,
+  outputRoot: string,
+  folders: readonly BatchFolder[],
+): void {
+  const identity = (dir: string) => {
+    let resolved = path.resolve(dir);
+    try {
+      // Follows links and junctions.
+      resolved = fs.realpathSync.native(resolved);
+    } catch {
+      // Not created yet.
+    }
+    return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+  };
+  const sources = new Set(
+    folders.map(({ relative }) => identity(path.join(inputDir, relative))),
+  );
+  for (const { relative } of folders) {
+    const target = path.join(outputRoot, relative);
+    if (sources.has(identity(target))) {
+      throw new Error(
+        `The output folder must not be a source folder: ${target}. Choose another output folder.`,
+      );
+    }
+  }
+}

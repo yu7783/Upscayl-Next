@@ -41,6 +41,7 @@ import useTranslation from "../hooks/use-translation";
 import SliderView from "./slider-view";
 import MultiModelCompareView from "./multi-model-compare-view";
 import BlendPanel from "./blend-panel";
+import useProcessingGuard from "../hooks/use-processing-guard";
 import VideoWorkspace from "./video-workspace";
 
 type MainContentProps = {
@@ -115,6 +116,7 @@ const MainContent = ({
   const logit = useLogger();
   const { toast } = useToast();
   const version = useUpscaylVersion();
+  const blockWhileProcessing = useProcessingGuard();
 
   const activeTab = useAtomValue(activeTabAtom);
   const [outputPath, setOutputPath] = useAtom(savedOutputPathAtom);
@@ -198,7 +200,7 @@ const MainContent = ({
   const handleDrop = (e) => {
     e.preventDefault();
     // Replacing the input would hide the job that is still running.
-    if (progress.length > 0) return;
+    if (blockWhileProcessing()) return;
     if (
       e.dataTransfer.items.length === 0 ||
       e.dataTransfer.files.length === 0
@@ -226,10 +228,11 @@ const MainContent = ({
   };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
-    if (isVideoTab || progress.length > 0) return;
+    if (isVideoTab) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest?.("input, textarea, [contenteditable]")) return;
     e.preventDefault();
+    if (blockWhileProcessing()) return;
     if (outputPath) {
       if (e.clipboardData.files.length) {
         const fileObject = e.clipboardData.files[0];
@@ -279,6 +282,8 @@ const MainContent = ({
               });
               return;
             }
+            // A job may have been started while the file was read.
+            if (blockWhileProcessing()) return;
             resetImagePaths();
             window.electron.send(ELECTRON_COMMANDS.PASTE_IMAGE, file);
           };
@@ -308,6 +313,7 @@ const MainContent = ({
   useEffect(() => {
     const handlePasteEvent = (e) => handlePaste(e);
     const handlePasteImageSaveSuccess = (_: any, imageFilePath: string) => {
+      if (blockWhileProcessing()) return;
       setImagePath(imageFilePath);
       validateImagePath(imageFilePath);
     };
@@ -333,13 +339,9 @@ const MainContent = ({
     };
   }, [t, outputPath, isVideoTab, progress]);
 
-  const showProgressOverlay =
-    progress.length > 0 &&
-    (isVideoTab
-      ? !videoDoneInfo && batchVideoResults.length === 0
-      : upscaledImagePath.length === 0 &&
-        upscaledBatchFolderPath.length === 0 &&
-        !hasMultiModelResults);
+  // Shown for the whole run: it holds the Stop button. Every start clears the
+  // previous result, so nothing else has to be checked.
+  const showProgressOverlay = progress.length > 0;
 
   return (
     <div
@@ -368,6 +370,7 @@ const MainContent = ({
           batchProgress={batchProgress}
           multiModelProgress={multiModelProgress}
           videoProgress={videoProgress}
+          compact={!isVideoTab && hasMultiModelResults}
         />
       )}
 
@@ -422,6 +425,7 @@ const MainContent = ({
           outputPath={outputPath}
           results={multiModelResults}
           wasStopped={multiModelStopped}
+          isRunning={progress.length > 0}
           zoomAmount={zoomAmount}
           onUpdateResults={setMultiModelResults}
           roiPreview={roiPreview}

@@ -1,6 +1,6 @@
 import { newsAtom, showNewsModalAtom } from "@/atoms/news-atom";
 import { translationAtom } from "@/atoms/translations-atom";
-import matter, { GrayMatterFile } from "gray-matter";
+import { parseFrontMatter } from "@common/front-matter";
 import { useAtom, useAtomValue } from "jotai";
 import React, { useEffect } from "react";
 import Markdown from "react-markdown";
@@ -28,22 +28,17 @@ export const NewsModal = () => {
             console.log("📰 Could not fetch news data");
             return;
           }
-          const markdownData = matter(newsData);
-          if (!markdownData) return;
-          if (markdownData && markdownData.data.dontShow) {
+          const markdownData = parseFrontMatter(newsData);
+          if (markdownData.data.dontShow) {
             return;
           }
-          if (
-            markdownData &&
-            news &&
-            markdownData?.data?.version === news?.data?.version
-          ) {
+          if (news && markdownData.data.version === news.data?.version) {
             console.log("📰 News is up to date");
             if (showNewsModal === false) {
               setShowNewsModal(false);
             }
-          } else if (markdownData) {
-            setNews(matter(newsData));
+          } else {
+            setNews(markdownData);
             setShowNewsModal(true);
           }
         })

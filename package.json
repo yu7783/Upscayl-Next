@@ -84,6 +84,7 @@
     "productName": "Upscayl-Next",
     "appId": "org.upscaylnext.UpscaylNext",
     "artifactName": "${productName}-Setup-${version}.${ext}",
+    "afterPack": "./build/after-pack.js",
     "afterSign": "./notarize.js",
     "asar": true,
     "asarUnpack": [
@@ -292,7 +293,6 @@
     "electron-updater": "^6.8.11",
     "exiftool-vendored": "^39.6.0",
     "firebase": "^13.5.1",
-    "gray-matter": "^4.0.3",
     "jotai": "^2.11.0",
     "react-compare-slider": "^3.1.0",
     "react-markdown": "^9.0.1",

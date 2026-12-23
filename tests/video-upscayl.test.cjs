@@ -154,7 +154,11 @@ test("buildVideoEncodeArgs supports mjpeg pipe, GPU hardware encoders, fast CPU 
   assert.ok(nvencArgs.includes("image2pipe"));
   assert.ok(nvencArgs.includes("mjpeg"));
   assert.ok(nvencArgs.includes("pipe:0"));
-  assert.ok(nvencArgs.includes("pad=ceil(iw/2)*2:ceil(ih/2)*2"));
+  assert.ok(
+    nvencArgs[nvencArgs.indexOf("-vf") + 1].includes(
+      "pad=ceil(iw/2)*2:ceil(ih/2)*2",
+    ),
+  );
   assert.ok(nvencArgs.includes("+faststart"));
   assert.ok(nvencArgs.includes("h264_nvenc"));
   assert.ok(nvencArgs.includes("p4"));

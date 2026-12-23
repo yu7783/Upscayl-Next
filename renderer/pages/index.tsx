@@ -49,6 +49,8 @@ import { OpenedPath, resolveOpenedPaths } from "@common/open-paths";
 import { initCustomModels } from "@/components/hooks/use-custom-models";
 import { OnboardingDialog } from "@/components/main-content/onboarding-dialog";
 import useSystemInfo from "@/components/hooks/use-system-info";
+import useProcessingGuard from "@/components/hooks/use-processing-guard";
+import addToAverage from "@common/average-duration";
 
 const Home = () => {
   const t = useAtomValue(translationAtom);
@@ -98,7 +100,7 @@ const Home = () => {
   const [batchMode, setBatchMode] = useAtom(batchModeAtom);
   const setMultiModelMode = useSetAtom(multiModelModeAtom);
   const setRoiMode = useSetAtom(roiModeAtom);
-  const progress = useAtomValue(progressAtom);
+  const blockWhileProcessing = useProcessingGuard();
   const [batchFolderPath, setBatchFolderPath] = useState("");
   const [batchFiles, setBatchFiles] = useState<string[]>([]);
   const [upscaledBatchFolderPath, setUpscaledBatchFolderPath] = useState("");
@@ -141,7 +143,7 @@ const Home = () => {
 
   const loadVideoPath = useCallback(
     async (path: string) => {
-      if (!path) return;
+      if (!path || blockWhileProcessing()) return;
       logit("🎬 Selected Video Path: ", path);
       setVideoPath(path);
       setVideoDoneInfo(null);
@@ -167,21 +169,24 @@ const Home = () => {
         logit("⚠️ Could not probe video metadata: ", err);
       }
     },
-    [logit, rememberOutputFolder, setOutputPath],
+    [logit, rememberOutputFolder, setOutputPath, blockWhileProcessing],
   );
 
   const selectImageHandler = async () => {
+    if (blockWhileProcessing()) return;
     const path = await window.electron.invoke(ELECTRON_COMMANDS.SELECT_FILE);
     if (path !== null) loadImagePath(path);
   };
 
   const selectVideoHandler = async () => {
+    if (blockWhileProcessing()) return;
     const path = await window.electron.invoke(ELECTRON_COMMANDS.SELECT_VIDEO);
     if (path === null) return;
     await loadVideoPath(path);
   };
 
   const selectMultipleVideosHandler = async () => {
+    if (blockWhileProcessing()) return;
     const paths: string[] | null = await window.electron.invoke(
       ELECTRON_COMMANDS.SELECT_VIDEOS,
     );
@@ -190,6 +195,7 @@ const Home = () => {
   };
 
   const addBatchVideos = (paths: string[]) => {
+    if (blockWhileProcessing()) return;
     setVideoBatchMode(true);
     setBatchVideoResults([]);
     setVideoDoneInfo(null);
@@ -206,6 +212,7 @@ const Home = () => {
   };
 
   const resumeVideoSessionHandler = (sessionId: string) => {
+    if (blockWhileProcessing()) return;
     setVideoDoneInfo(null);
     setBatchVideoResults([]);
     setVideoProgress({
@@ -234,15 +241,16 @@ const Home = () => {
   };
 
   const resetVideoHandler = () => {
+    if (blockWhileProcessing()) return;
     setVideoPath("");
     setVideoInfo(null);
     setVideoDoneInfo(null);
     setBatchVideoResults([]);
     setVideoProgress(null);
-    setProgress("");
   };
 
   const loadBatch = (path: string, files: string[] = []) => {
+    if (blockWhileProcessing()) return;
     resetImagePaths();
     logit("🖼 Selected Batch Path: ", path);
     setBatchFolderPath(path);
@@ -253,17 +261,20 @@ const Home = () => {
   };
 
   const selectFolderHandler = async () => {
+    if (blockWhileProcessing()) return;
     const path = await window.electron.invoke(ELECTRON_COMMANDS.SELECT_FOLDER);
     if (path !== null) loadBatch(path);
     else logit("🚫 Folder selection cancelled");
   };
 
   const selectComicHandler = async () => {
+    if (blockWhileProcessing()) return;
     const path = await window.electron.invoke(ELECTRON_COMMANDS.SELECT_COMIC);
     if (path) loadBatch(path);
   };
 
   const loadImagePath = (path: string) => {
+    if (blockWhileProcessing()) return;
     resetImagePaths();
     logit("🖼 Selected Image Path: ", path);
     setImagePath(path);
@@ -275,14 +286,7 @@ const Home = () => {
 
   /** Show files that were dropped or opened from Explorer. */
   const openPaths = (items: OpenedPath[], keepVideoTab = false) => {
-    if (items.length === 0) return;
-    // Replacing the input would hide the job that is still running.
-    if (progress.length > 0) {
-      toast({
-        description: t("APP.SCALE_SELECTION.IN_PROGRESS_BUTTON_TITLE"),
-      });
-      return;
-    }
+    if (items.length === 0 || blockWhileProcessing()) return;
     const selection = resolveOpenedPaths(items);
     if (selection.kind === "videos") {
       setActiveTab(1);
@@ -341,6 +345,26 @@ const Home = () => {
   openPathsRef.current = openPaths;
   const batchModeRef = useRef(batchMode);
   batchModeRef.current = batchMode;
+
+  /** Show progress of the running job. Ignored when no job is running. */
+  const updateProgress = (text: string) => {
+    setProgress((current) => (current && text) || current);
+  };
+
+  const recordDuration = () => {
+    setUserStats((prev) => {
+      const duration = new Date().getTime() - prev.lastUsedAt;
+      return {
+        ...prev,
+        lastUpscaylDuration: duration,
+        averageUpscaylTime: addToAverage(
+          prev.averageUpscaylTime,
+          prev.totalUpscayls,
+          duration,
+        ),
+      };
+    });
+  };
 
   // ELECTRON EVENT LISTENERS
   // Registered once, so changing values are read through refs.
@@ -426,7 +450,7 @@ const Home = () => {
     listen(
       ELECTRON_COMMANDS.SCALING_AND_CONVERTING,
       (_, data: string) => {
-        setProgress(t("APP.PROGRESS.PROCESSING_TITLE"));
+        updateProgress(t("APP.PROGRESS.PROCESSING_TITLE"));
       },
     );
     // UPSCAYL WARNING
@@ -470,11 +494,11 @@ const Home = () => {
       ELECTRON_COMMANDS.UPSCAYL_PROGRESS,
       (_, data: string) => {
         if (data.length > 0 && data.length < 10) {
-          setProgress(data);
+          updateProgress(data);
         } else if (data.includes("converting")) {
-          setProgress(t("APP.PROGRESS.SCALING_CONVERTING_TITLE"));
+          updateProgress(t("APP.PROGRESS.SCALING_CONVERTING_TITLE"));
         } else if (data.includes("Successful")) {
-          setProgress(t("APP.PROGRESS.SUCCESS_TITLE"));
+          updateProgress(t("APP.PROGRESS.SUCCESS_TITLE"));
         }
         handleErrors(data);
         logit(`🚧 UPSCAYL_PROGRESS: `, data);
@@ -485,7 +509,7 @@ const Home = () => {
       ELECTRON_COMMANDS.MULTI_MODEL_UPSCAYL_PROGRESS,
       (_, data: MultiModelProgressInfo) => {
         setMultiModelProgress(data);
-        setProgress(`${data.overallPercent}%`);
+        updateProgress(`${data.overallPercent}%`);
         logit(`🔀 MULTI_MODEL_PROGRESS: `, JSON.stringify(data));
       },
     );
@@ -523,14 +547,7 @@ const Home = () => {
             }),
           });
         }
-        setUserStats((prev) => ({
-          ...prev,
-          lastUpscaylDuration: new Date().getTime() - prev.lastUsedAt,
-          averageUpscaylTime:
-            (prev.averageUpscaylTime * prev.totalUpscayls +
-              (new Date().getTime() - prev.lastUsedAt)) /
-            (prev.totalUpscayls + 1),
-        }));
+        recordDuration();
         logit(`💯 MULTI_MODEL_UPSCAYL_DONE: `, JSON.stringify(payload));
       },
     );
@@ -551,15 +568,15 @@ const Home = () => {
     listen(
       ELECTRON_COMMANDS.UPSCAYL_VIDEO_PROGRESS,
       (_, data: string) => {
-        setProgress(data);
+        updateProgress(data);
         logit(`🎬 UPSCAYL_VIDEO_PROGRESS: `, data);
       },
     );
     listen(
       ELECTRON_COMMANDS.UPSCAYL_VIDEO_PROGRESS_INFO,
       (_, data: VideoProgressInfo) => {
-        setVideoProgress(data);
-        setProgress(data.message);
+        setVideoProgress((current) => current && data);
+        updateProgress(data.message);
       },
     );
     // VIDEO UPSCAYL DONE
@@ -581,14 +598,7 @@ const Home = () => {
             description: data.outputPath,
           });
         }
-        setUserStats((prev) => ({
-          ...prev,
-          lastUpscaylDuration: new Date().getTime() - prev.lastUsedAt,
-          averageUpscaylTime:
-            (prev.averageUpscaylTime * prev.totalUpscayls +
-              (new Date().getTime() - prev.lastUsedAt)) /
-            (prev.totalUpscayls + 1),
-        }));
+        recordDuration();
         logit(`💯 UPSCAYL_VIDEO_DONE: `, JSON.stringify(data));
       },
     );
@@ -598,13 +608,16 @@ const Home = () => {
       (_, data: BatchVideoProgressInfo) => {
         const prefix = `[${data.videoIndex}/${data.totalVideos}] `;
         if (data.videoProgress) {
-          setVideoProgress({
-            ...data.videoProgress,
-            message: `${prefix}${data.videoProgress.message}`,
-          });
-          setProgress(`${prefix}${data.videoProgress.message}`);
+          setVideoProgress(
+            (current) =>
+              current && {
+                ...data.videoProgress,
+                message: `${prefix}${data.videoProgress.message}`,
+              },
+          );
+          updateProgress(`${prefix}${data.videoProgress.message}`);
         } else {
-          setProgress(`${prefix}${data.currentVideoPath}`);
+          updateProgress(`${prefix}${data.currentVideoPath}`);
         }
       },
     );
@@ -634,10 +647,10 @@ const Home = () => {
       ELECTRON_COMMANDS.FOLDER_UPSCAYL_PROGRESS,
       (_, data: string) => {
         if (data.includes("Successful")) {
-          setProgress(t("APP.PROGRESS.SUCCESS_TITLE"));
+          updateProgress(t("APP.PROGRESS.SUCCESS_TITLE"));
         }
         if (data.length > 0 && data.length < 10) {
-          setProgress(data);
+          updateProgress(data);
         }
         handleErrors(data);
         logit(`🚧 FOLDER_UPSCAYL_PROGRESS: `, data);
@@ -648,7 +661,7 @@ const Home = () => {
       ELECTRON_COMMANDS.DOUBLE_UPSCAYL_PROGRESS,
       (_, data: string) => {
         if (data.length > 0 && data.length < 10) {
-          setProgress(data);
+          updateProgress(data);
         }
         handleErrors(data);
         logit(`🚧 DOUBLE_UPSCAYL_PROGRESS: `, data);
@@ -688,14 +701,7 @@ const Home = () => {
       setUpscaylPass({ pass: 0, totalPasses: 0 });
       setBatchProgress({ pass: 0, totalPasses: 0, completed: 0, total: 0 });
       setUpscaledImagePath(data);
-      setUserStats((prev) => ({
-        ...prev,
-        lastUpscaylDuration: new Date().getTime() - prev.lastUsedAt,
-        averageUpscaylTime:
-          (prev.averageUpscaylTime * prev.totalUpscayls +
-            (new Date().getTime() - prev.lastUsedAt)) /
-          (prev.totalUpscayls + 1),
-      }));
+      recordDuration();
       logit("upscaledImagePath: ", data);
       logit(`💯 UPSCAYL_DONE: `, data);
     });
@@ -708,14 +714,7 @@ const Home = () => {
         setBatchProgress({ pass: 0, totalPasses: 0, completed: 0, total: 0 });
         setUpscaledBatchFolderPath(data);
         logit(`💯 FOLDER_UPSCAYL_DONE: `, data);
-        setUserStats((prev) => ({
-          ...prev,
-          lastUpscaylDuration: new Date().getTime() - prev.lastUsedAt,
-          averageUpscaylTime:
-            (prev.averageUpscaylTime * prev.totalUpscayls +
-              (new Date().getTime() - prev.lastUsedAt)) /
-            (prev.totalUpscayls + 1),
-        }));
+        recordDuration();
       },
     );
     // DOUBLE UPSCAYL DONE
@@ -723,18 +722,12 @@ const Home = () => {
       ELECTRON_COMMANDS.DOUBLE_UPSCAYL_DONE,
       (_, data: string) => {
         setProgress("");
-        setTimeout(() => setUpscaledImagePath(data), 500);
+        // At once: a delayed result could land beside the next input.
+        setUpscaledImagePath(data);
         setUpscaylPass({ pass: 0, totalPasses: 0 });
         setBatchProgress({ pass: 0, totalPasses: 0, completed: 0, total: 0 });
         logit(`💯 DOUBLE_UPSCAYL_DONE: `, data);
-        setUserStats((prev) => ({
-          ...prev,
-          lastUpscaylDuration: new Date().getTime() - prev.lastUsedAt,
-          averageUpscaylTime:
-            (prev.averageUpscaylTime * prev.totalUpscayls +
-              (new Date().getTime() - prev.lastUsedAt)) /
-            (prev.totalUpscayls + 1),
-        }));
+        recordDuration();
       },
     );
     // CUSTOM FOLDER LISTENER
@@ -794,7 +787,6 @@ const Home = () => {
       width: null,
       height: null,
     });
-    setProgress("");
     setMultiModelProgress(null);
     setMultiModelResults([]);
     setMultiModelStopped(false);

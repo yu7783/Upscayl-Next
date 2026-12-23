@@ -1,6 +1,8 @@
 import fs from "fs";
+import { app, BrowserWindow } from "electron";
 import path, { parse } from "path";
 import { getMainWindow } from "../main-window";
+import { commandOutcome, windowUi } from "../utils/window-ui";
 import {
   savedCustomModelsPath,
 } from "../utils/config-variables";
@@ -32,10 +34,22 @@ import { describeCrash } from "../utils/run-upscayl";
 import { buildMultiModelOutputPath } from "../../common/multi-model-helpers";
 import { isUpscalerError } from "../../common/upscaler-output";
 import { runFaceRestore } from "./face-restore";
+import { resolveOutput } from "../utils/output-index";
 
 const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
   const mainWindow = getMainWindow();
   if (!mainWindow) return;
+  const ui = windowUi(mainWindow);
+  const outcome = commandOutcome(ui);
+  await outcome.guard(() => upscaleTwice(payload, mainWindow, ui, outcome));
+};
+
+const upscaleTwice = async (
+  payload: DoubleUpscaylPayload,
+  mainWindow: BrowserWindow,
+  ui: ReturnType<typeof windowUi>,
+  outcome: ReturnType<typeof commandOutcome>,
+) => {
 
   const tileSize = payload.tileSize;
   const compression = payload.compression;
@@ -52,7 +66,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
       throw new Error("not a file");
     }
   } catch {
-    mainWindow.webContents.send(
+    ui.send(
       ELECTRON_COMMANDS.UPSCAYL_ERROR,
       `The selected image path is not a valid file: ${imagePath}`,
     );
@@ -68,7 +82,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
       throw new Error("not a directory");
     }
   } catch {
-    mainWindow.webContents.send(
+    ui.send(
       ELECTRON_COMMANDS.UPSCAYL_ERROR,
       `The output path is not a valid folder: ${outputDir}`,
     );
@@ -88,9 +102,9 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
     if (!match) return;
     const percent = Math.min(Math.max(parseFloat(match[1]), 0), 100);
     const overall = ((passNumber - 1) + percent / 100) / totalPasses;
-    mainWindow.setProgressBar(Math.max(0, Math.min(1, overall)));
+    ui.setProgressBar(Math.max(0, Math.min(1, overall)));
   };
-  mainWindow.webContents.send(ELECTRON_COMMANDS.UPSCAYL_PASS_INFO, {
+  ui.send(ELECTRON_COMMANDS.UPSCAYL_PASS_INFO, {
     pass: 1,
     totalPasses,
   });
@@ -110,8 +124,17 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
     doubleUpscale: true,
   });
 
+  // A double upscale always runs again. The record keeps other runs from
+  // taking this result for another source.
+  const output = resolveOutput(
+    app.getPath("userData"),
+    outFile,
+    imagePath,
+    true,
+  );
+
   // UPSCALE
-  const job = startJob("interactive");
+  const job = outcome.start(startJob("interactive"));
   const discardPartialOutput = trackPartialOutput(outFile);
   const preparedImage = await prepareJobImage(job, imagePath, saveImageAs);
   let memoryRetries = 0;
@@ -170,16 +193,19 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
       retrying = true;
       upscayl.kill();
       upscayl2?.kill();
-      mainWindow?.setProgressBar(-1);
+      ui.setProgressBar(-1);
       logit(
         `⚠️ Vulkan memory allocation failed. Retrying with tile size ${fallbackTileSize}px...`,
       );
-      mainWindow?.webContents.send(
+      ui.send(
         ELECTRON_COMMANDS.UPSCAYL_WARNING,
         `The GPU ran out of memory (vk Allocated memory failed). Retrying with a smaller tile size (${fallbackTileSize}px)...`,
       );
       // Give the driver a moment to release the failed allocation.
-      setTimeout(() => startFlow(fallbackTileSize), 750);
+      setTimeout(
+        () => outcome.guard(() => startFlow(fallbackTileSize)),
+        750,
+      );
       return true;
     };
 
@@ -187,24 +213,22 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
     const onError2 = (data: string | Buffer) => {
       if (!mainWindow || retrying || failed2 || job.stopped) return;
       const text = data.toString();
-      mainWindow.setProgressBar(-1);
+      ui.setProgressBar(-1);
       // SEND UPSCAYL PROGRESS TO RENDERER
-      mainWindow.webContents.send(
+      ui.send(
         ELECTRON_COMMANDS.DOUBLE_UPSCAYL_PROGRESS,
         text,
       );
       if (retryWithSmallerTile(text)) return;
       // SET FAILED TO TRUE
       failed2 = true;
-      mainWindow.webContents.send(
-        ELECTRON_COMMANDS.UPSCAYL_ERROR,
+      outcome.fail(
         isVulkanMemoryError(text)
           ? VULKAN_MEMORY_ERROR_MESSAGE
           : "Error upscaling image. Error: " + text,
       );
       showNotification("Upscayl Failure", "Failed to upscale image!");
       upscayl2?.kill();
-      finishJob(job);
       return;
     };
 
@@ -215,7 +239,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
       stderrTail = (stderrTail + text).slice(-800);
       updateProgressBar(2, text);
       // SEND UPSCAYL PROGRESS TO RENDERER
-      mainWindow.webContents.send(
+      ui.send(
         ELECTRON_COMMANDS.DOUBLE_UPSCAYL_PROGRESS,
         text,
       );
@@ -224,7 +248,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
       if (isUpscalerError(text)) {
         onError2(text);
       } else if (text.includes("Resizing")) {
-        mainWindow.webContents.send(ELECTRON_COMMANDS.SCALING_AND_CONVERTING);
+        ui.send(ELECTRON_COMMANDS.SCALING_AND_CONVERTING);
       }
     };
 
@@ -238,7 +262,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
       if (!failed2 && !job.stopped) {
         logit("💯 Done upscaling");
 
-        mainWindow.setProgressBar(-1);
+        ui.setProgressBar(-1);
         if (payload.faceRestore && fs.existsSync(outFile)) {
           const fr = await runFaceRestore(
             job,
@@ -246,7 +270,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
             payload.faceRestoreStrength,
           );
           if (!fr.applied && fr.warning) {
-            mainWindow.webContents.send(
+            ui.send(
               ELECTRON_COMMANDS.UPSCAYL_WARNING,
               fr.warning,
             );
@@ -257,7 +281,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
             await transferMetadata(imagePath, outFile, payload.copyMetadata);
           } catch (error) {
             logit("❌ Error copying metadata: ", error);
-            mainWindow.webContents.send(
+            ui.send(
               ELECTRON_COMMANDS.METADATA_ERROR,
               String(error),
             );
@@ -268,10 +292,8 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
           await discardPartialOutput();
           return;
         }
-        mainWindow.webContents.send(
-          ELECTRON_COMMANDS.DOUBLE_UPSCAYL_DONE,
-          outFile,
-        );
+        output.record();
+        outcome.done(ELECTRON_COMMANDS.DOUBLE_UPSCAYL_DONE, outFile);
         showNotification("Upscayled", "Image upscayled successfully!");
         return;
       }
@@ -282,24 +304,22 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
     const onError = (data: string | Buffer) => {
       if (!mainWindow || retrying || failed || job.stopped) return;
       const text = data.toString();
-      mainWindow.setProgressBar(-1);
+      ui.setProgressBar(-1);
       // SEND UPSCAYL PROGRESS TO RENDERER
-      mainWindow.webContents.send(
+      ui.send(
         ELECTRON_COMMANDS.DOUBLE_UPSCAYL_PROGRESS,
         text,
       );
       if (retryWithSmallerTile(text)) return;
       // SET FAILED TO TRUE
       failed = true;
-      mainWindow.webContents.send(
-        ELECTRON_COMMANDS.UPSCAYL_ERROR,
+      outcome.fail(
         isVulkanMemoryError(text)
           ? VULKAN_MEMORY_ERROR_MESSAGE
           : "Error upscaling image. Error: " + text,
       );
       showNotification("Upscayl Failure", "Failed to upscale image!");
       upscayl.kill();
-      finishJob(job);
       return;
     };
 
@@ -310,7 +330,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
       stderrTail = (stderrTail + text).slice(-800);
       updateProgressBar(1, text);
       // SEND UPSCAYL PROGRESS TO RENDERER
-      mainWindow.webContents.send(
+      ui.send(
         ELECTRON_COMMANDS.DOUBLE_UPSCAYL_PROGRESS,
         text,
       );
@@ -319,7 +339,7 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
       if (isUpscalerError(text)) {
         onError(text);
       } else if (text.includes("Resizing")) {
-        mainWindow.webContents.send(ELECTRON_COMMANDS.SCALING_AND_CONVERTING);
+        ui.send(ELECTRON_COMMANDS.SCALING_AND_CONVERTING);
       }
     };
 
@@ -336,14 +356,14 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
       if (failed || job.stopped) {
         discardPartialOutput();
       } else {
-        mainWindow.setProgressBar(0.5);
-        mainWindow.webContents.send(ELECTRON_COMMANDS.UPSCAYL_PASS_INFO, {
+        ui.setProgressBar(0.5);
+        ui.send(ELECTRON_COMMANDS.UPSCAYL_PASS_INFO, {
           pass: 2,
           totalPasses,
         });
         // Reset the percentage text so the second pass does not appear to start
         // at 100% while the first pass result is being re-upscaled.
-        mainWindow.webContents.send(
+        ui.send(
           ELECTRON_COMMANDS.DOUBLE_UPSCAYL_PROGRESS,
           "0.00%",
         );
@@ -371,16 +391,34 @@ const doubleUpscayl = async (event, payload: DoubleUpscaylPayload) => {
         job.track(secondPass);
         secondPass.process.stderr.on("data", onData2);
         secondPass.process.on("error", onError2);
-        secondPass.process.on("close", onClose2);
+        secondPass.process.on("close", (code) =>
+          outcome.guard(async () => {
+            try {
+              await onClose2(code);
+            } catch (error) {
+              await discardPartialOutput();
+              throw error;
+            }
+          }),
+        );
       }
     };
 
     upscayl.process.stderr.on("data", onData);
     upscayl.process.on("error", onError);
-    upscayl.process.on("close", onClose);
+    upscayl.process.on("close", (code) =>
+      outcome.guard(async () => {
+        try {
+          await onClose(code);
+        } catch (error) {
+          await discardPartialOutput();
+          throw error;
+        }
+      }),
+    );
   };
 
-  startFlow(tileSize);
+  await startFlow(tileSize);
 };
 
 export default doubleUpscayl;

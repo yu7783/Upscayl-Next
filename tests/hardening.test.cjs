@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const sharp = require("sharp");
+const isolatedEnv = require("./helpers/isolated-env.js");
 
 const { mapBatchOutputs } = require("../export/common/batch-output-helpers.js");
 const { isSafeExternalUrl } = require("../export/common/external-url.js");
@@ -248,12 +249,11 @@ test(
         ],
         {
           encoding: "utf8",
-          env: {
-            ...process.env,
+          env: isolatedEnv(dir, {
             UPSCAYL_BIN: bin,
             UPSCAYL_PYTHON: python,
             FAKE_UPSCAYL_LOG: log,
-          },
+          }),
         },
       );
       const calls = fs.readFileSync(log, "utf8").split("\n").filter(Boolean);

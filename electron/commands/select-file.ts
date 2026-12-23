@@ -47,7 +47,7 @@ const selectFile = async () => {
         message:
           "The selected file is not a valid image. Make sure you select a PNG, JPG, JFIF or WebP file.",
       };
-      if (!mainWindow) return null;
+      if (!mainWindow || mainWindow.isDestroyed()) return null;
       dialog.showMessageBoxSync(mainWindow, options);
       return null;
     }

@@ -36,11 +36,19 @@ const {
   INSTALL_INFO_NAME,
   UNINSTALL_KEY,
   UNINSTALLER_NAME,
+  assertExtracted,
   buildUninstallerScript,
+  ensureDirectory: ensureFolder,
+  escapePowerShell,
+  installTree,
   isAppRunning,
+  listZipEntries,
   listRelativeFiles,
   mergeFileLists,
+  powershellPath,
+  removeCreatedFolders,
   resolveInstallTarget,
+  systemTool,
 } = require("./install-files");
 
 const REPO = "yu7783/Upscayl-Next";
@@ -206,10 +214,6 @@ async function downloadFile(url, destination, onProgress) {
   onProgress({ received, total, speed: 0, eta: 0, percent: 100 });
 }
 
-function escapePowerShell(value) {
-  return String(value).replace(/'/g, "''");
-}
-
 function formatFsError(error) {
   const parts = [];
   if (error && error.message) parts.push(error.message);
@@ -223,37 +227,7 @@ function formatFsError(error) {
   return parts.join(" | ");
 }
 
-/**
- * Create a directory and tolerate a stale file at the final path (for example
- * `%LOCALAPPDATA%\Programs\Upscayl-Next` left as a file by an interrupted
- * install). If an intermediate path is a file we stop with a clear message
- * instead of Node's bare ENOTDIR.
- */
-function ensureDirectory(directory) {
-  const resolved = path.resolve(directory);
-  const root = path.parse(resolved).root;
-  const parts = resolved
-    .slice(root.length)
-    .split(path.sep)
-    .filter((part) => part.length > 0);
-
-  let current = root;
-  for (let index = 0; index < parts.length; index += 1) {
-    current = path.join(current, parts[index]);
-    if (fs.existsSync(current)) {
-      const stat = fs.lstatSync(current);
-      if (stat.isDirectory()) continue;
-      if (index === parts.length - 1) {
-        removePathSync(current);
-      } else {
-        throw new Error(
-          `The installation path contains a file where a folder is required: ${current}. Choose another folder.`,
-        );
-      }
-    }
-    fs.mkdirSync(current);
-  }
-}
+const ensureDirectory = (directory) => ensureFolder(directory, { fs });
 
 function removePathSync(target) {
   if (!fs.existsSync(target)) return;
@@ -475,12 +449,6 @@ async function waitForValidPackage(destination, timeoutMs = 15000) {
   return { ok: false, error: lastError };
 }
 
-function resolveTarExecutable() {
-  const systemRoot = process.env.SystemRoot || "C:\\Windows";
-  const systemTar = path.join(systemRoot, "System32", "tar.exe");
-  return fs.existsSync(systemTar) ? systemTar : "tar.exe";
-}
-
 async function extractZip(zipPath, destination) {
   // Each attempt uses its own directory. If the built-in extractor fails
   // halfway through, files can stay locked by antivirus or by the extractor
@@ -493,7 +461,7 @@ async function extractZip(zipPath, destination) {
       timeout: 60000,
       run: async (dir) => {
         const result = await runProcess(
-          resolveTarExecutable(),
+          systemTool("tar.exe"),
           ["-xf", zipPath, "-C", dir],
           (line) => sendLog(line),
         );
@@ -512,7 +480,7 @@ async function extractZip(zipPath, destination) {
           `Expand-Archive -LiteralPath '${escapePowerShell(zipPath)}' ` +
           `-DestinationPath '${escapePowerShell(dir)}' -Force`;
         const result = await runProcess(
-          "powershell.exe",
+          powershellPath(),
           ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command],
           (line) => sendLog(line),
         );
@@ -523,16 +491,18 @@ async function extractZip(zipPath, destination) {
     },
   ];
 
+  const entries = listZipEntries(zipPath, { fs });
   let lastError = null;
   for (const attempt of attempts) {
-    let runError = null;
     try {
       sendLog(`Extracting the package with ${attempt.name}...`);
       ensureDirectory(attempt.dir);
       await attempt.run(attempt.dir);
     } catch (error) {
-      runError = error;
+      // A tool that failed may have left damaged files behind.
+      lastError = error;
       sendLog(`${attempt.name} reported: ${formatFsError(error)}`);
+      continue;
     }
 
     // Extraction tools can return before all files are finalized, and
@@ -543,12 +513,12 @@ async function extractZip(zipPath, destination) {
       attempt.timeout || 15000,
     );
     if (validation.ok) {
-      if (runError) {
-        sendLog(
-          `${attempt.name} reported an error, but the extracted package is complete. Continuing.`,
-        );
+      try {
+        assertExtracted(attempt.dir, entries, { fs });
+        return attempt.dir;
+      } catch (error) {
+        validation.error = error;
       }
-      return attempt.dir;
     }
 
     lastError = validation.error;
@@ -566,42 +536,6 @@ async function extractZip(zipPath, destination) {
       lastError ? formatFsError(lastError) : ""
     } Make sure no antivirus is blocking the temporary folder.`.trim(),
   );
-}
-
-/**
- * Merge the staged package into the install folder while tolerating stale
- * file/directory type conflicts. This can happen if a previous installation
- * was interrupted or an older package used a different layout. Extra files
- * that only exist in the destination (for example resources/native/.venv) are
- * preserved.
- */
-function copyTree(source, destination) {
-  const sourceStat = fs.lstatSync(source);
-  if (sourceStat.isDirectory()) {
-    if (fs.existsSync(destination)) {
-      const destinationStat = fs.lstatSync(destination);
-      if (!destinationStat.isDirectory()) {
-        removePathSync(destination);
-      }
-    }
-    fs.mkdirSync(destination, { recursive: true });
-    for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
-      copyTree(
-        path.join(source, entry.name),
-        path.join(destination, entry.name),
-      );
-    }
-    return;
-  }
-
-  fs.mkdirSync(path.dirname(destination), { recursive: true });
-  if (fs.existsSync(destination)) {
-    const destinationStat = fs.lstatSync(destination);
-    if (destinationStat.isDirectory()) {
-      removePathSync(destination);
-    }
-  }
-  fs.copyFileSync(source, destination);
 }
 
 function writePowerShellScript(file, content) {
@@ -645,7 +579,7 @@ async function createShortcuts(installDir, options, tempDir) {
       "$launcher = Join-Path $work 'resources\\native\\setup-launcher.ps1'",
       "if (Test-Path -LiteralPath $launcher) {",
       `  $sc = $ws.CreateShortcut((Join-Path $startPrograms '${BACKEND_SHORTCUT_NAME}'))`,
-      "  $sc.TargetPath = 'powershell.exe'",
+      `  $sc.TargetPath = '${escapePowerShell(powershellPath())}'`,
       "  $sc.Arguments = '-NoProfile -ExecutionPolicy Bypass -File \"' + $launcher + '\"'",
       "  $sc.IconLocation = $icon",
       "  $sc.Save()",
@@ -658,7 +592,7 @@ async function createShortcuts(installDir, options, tempDir) {
   writePowerShellScript(scriptPath, lines.join("\r\n"));
   sendProgress("shortcuts", "Creating shortcuts...");
   const result = await runProcess(
-    "powershell.exe",
+    powershellPath(),
     ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath],
     (line) => sendLog(line),
   );
@@ -687,12 +621,8 @@ async function writeUninstaller(installDir, version, tempDir) {
     "utf8",
   );
 
-  const appExe = findAppExecutable(installDir);
-  if (!appExe) {
-    throw new Error(
-      "The installed package does not contain the application executable.",
-    );
-  }
+  // Written before the files are copied, so it cannot be looked up yet.
+  const appExe = path.join(installDir, APP_EXE_NAME);
 
   const registryLines = [
     "$ErrorActionPreference = 'Stop'",
@@ -703,7 +633,7 @@ async function writeUninstaller(installDir, version, tempDir) {
     "New-ItemProperty -Path $key -Name 'Publisher' -Value 'Upscayl-Next contributors' -PropertyType String -Force | Out-Null",
     `New-ItemProperty -Path $key -Name 'InstallLocation' -Value '${escapePowerShell(installDir)}' -PropertyType String -Force | Out-Null`,
     `New-ItemProperty -Path $key -Name 'DisplayIcon' -Value '${escapePowerShell(appExe)},0' -PropertyType String -Force | Out-Null`,
-    `New-ItemProperty -Path $key -Name 'UninstallString' -Value 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${escapePowerShell(uninstallPath)}"' -PropertyType String -Force | Out-Null`,
+    `New-ItemProperty -Path $key -Name 'UninstallString' -Value '"${escapePowerShell(powershellPath())}" -NoProfile -ExecutionPolicy Bypass -File "${escapePowerShell(uninstallPath)}"' -PropertyType String -Force | Out-Null`,
     "New-ItemProperty -Path $key -Name 'NoModify' -Value 1 -PropertyType DWord -Force | Out-Null",
     "New-ItemProperty -Path $key -Name 'NoRepair' -Value 1 -PropertyType DWord -Force | Out-Null",
   ];
@@ -711,13 +641,62 @@ async function writeUninstaller(installDir, version, tempDir) {
   writePowerShellScript(scriptPath, registryLines.join("\r\n"));
   sendProgress("uninstaller", "Registering the uninstaller...");
   const result = await runProcess(
-    "powershell.exe",
+    powershellPath(),
     ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath],
     (line) => sendLog(line),
   );
   if (result.code !== 0) {
     sendLog("Warning: the uninstaller registry entry could not be created.");
   }
+}
+
+const REGISTRY_KEY = `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${UNINSTALL_KEY}`;
+
+const reg = (...args) => runProcess(systemTool("reg.exe"), args);
+
+/**
+ * Put the package into place as one step. The uninstaller and its registry
+ * entry come first, so that even an interrupted installation can be removed.
+ * A failure restores what was there before and leaves foreign files alone.
+ */
+async function installFiles(installDir, staging, version, tempDir, finish) {
+  const own = [UNINSTALLER_NAME, FILE_LIST_NAME, INSTALL_INFO_NAME].map(
+    (name) => {
+      const file = path.join(installDir, name);
+      return {
+        file,
+        content: fs.existsSync(file) ? fs.readFileSync(file) : null,
+      };
+    },
+  );
+  // Another installation may own the entry at the moment.
+  const registryBackup = path.join(tempDir, "uninstall-entry.reg");
+  const hadEntry = (await reg("export", REGISTRY_KEY, registryBackup, "/y"))
+    .code === 0;
+
+  let tree = null;
+  try {
+    recordInstalledFiles(installDir, listRelativeFiles(staging, { fs }));
+    await writeUninstaller(installDir, version, tempDir);
+    tree = installTree(staging, installDir, { fs });
+    validateExtractedPackage(installDir);
+    finish();
+  } catch (error) {
+    const lost = tree ? tree.rollback() : error.lost || [];
+    if (lost.length > 0) {
+      // Keep the uninstaller: there is still something to remove.
+      sendLog(`Could not restore: ${lost.join(", ")}`);
+      throw error;
+    }
+    for (const { file, content } of own) {
+      if (content) fs.writeFileSync(file, content);
+      else removePathQuietly(file);
+    }
+    await reg("delete", REGISTRY_KEY, "/f");
+    if (hadEntry) await reg("import", registryBackup);
+    throw error;
+  }
+  tree.commit();
 }
 
 async function installBackend(installDir) {
@@ -737,7 +716,7 @@ async function installBackend(installDir) {
     "Installing the optional AI backend. This can take several minutes...",
   );
   const result = await runProcess(
-    "powershell.exe",
+    powershellPath(),
     ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", setupPath],
     (line) => sendLog(line),
     path.dirname(setupPath),
@@ -780,7 +759,10 @@ function validateInstallDir(directory) {
 /** Files in use cannot be replaced, which would mix two versions. */
 function assertAppClosed(installDir) {
   if (!isAppRunning(installDir, { fs })) return;
-  const error = new Error("Upscayl-Next is running. Close it and try again.");
+  // Nothing is stopped for the user: a running job would be lost.
+  const error = new Error(
+    "Upscayl-Next or one of its tools is running. Close it and try again.",
+  );
   error.code = "APP_RUNNING";
   throw error;
 }
@@ -826,44 +808,53 @@ async function installApp(options) {
     const staging = await extractZip(zipPath, path.join(tempDir, "app"));
 
     sendProgress("copy", "Installing Upscayl-Next...");
-    ensureDirectory(installDir);
-    assertAppClosed(installDir);
-    // Recorded first: an interrupted copy can then still be uninstalled.
-    recordInstalledFiles(installDir, listRelativeFiles(staging, { fs }));
-    copyTree(staging, installDir);
+    const created = ensureDirectory(installDir);
+    const manifestPath = path.join(installDir, INSTALL_INFO_NAME);
+    const writeManifest = (backendInstalled) =>
+      fs.writeFileSync(
+        manifestPath,
+        JSON.stringify(
+          {
+            version: release.version,
+            installedAt: new Date().toISOString(),
+            backendInstalled,
+            source: release.htmlUrl,
+          },
+          null,
+          2,
+        ),
+        "utf8",
+      );
+    // The environment of an earlier installation is kept.
+    const hasBackend = fs.existsSync(
+      path.join(
+        installDir,
+        "resources",
+        "native",
+        ".venv",
+        "Scripts",
+        "python.exe",
+      ),
+    );
+    try {
+      assertAppClosed(installDir);
+      await installFiles(installDir, staging, release.version, tempDir, () =>
+        writeManifest(hasBackend),
+      );
+    } catch (error) {
+      // A failed first installation leaves no empty folders behind.
+      removeCreatedFolders(created, { fs });
+      throw error;
+    }
     sendLog(`Installed application files to ${installDir}`);
 
     await createShortcuts(installDir, options, tempDir);
-    await writeUninstaller(installDir, release.version, tempDir);
 
     let backend = null;
     if (options.installBackend) {
       backend = await installBackend(installDir);
+      if (backend.ok && !hasBackend) writeManifest(true);
     }
-
-    const manifest = {
-      version: release.version,
-      installedAt: new Date().toISOString(),
-      // The environment of an earlier installation is kept.
-      backendInstalled:
-        (backend && backend.ok) ||
-        fs.existsSync(
-          path.join(
-            installDir,
-            "resources",
-            "native",
-            ".venv",
-            "Scripts",
-            "python.exe",
-          ),
-        ),
-      source: release.htmlUrl,
-    };
-    fs.writeFileSync(
-      path.join(installDir, INSTALL_INFO_NAME),
-      JSON.stringify(manifest, null, 2),
-      "utf8",
-    );
 
     sendProgress("done", "Installation complete.", { percent: 100 });
     send("installer:done", {

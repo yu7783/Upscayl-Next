@@ -55,6 +55,8 @@ async function refreshRendererCustomModels(modelsDir: string): Promise<void> {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   try {
     const models = await getModels(modelsDir, { silent: true });
+    // The window may have been closed while the folder was read.
+    if (mainWindow.isDestroyed()) return;
     mainWindow.webContents.send(
       ELECTRON_COMMANDS.CUSTOM_MODEL_FILES_LIST,
       models,

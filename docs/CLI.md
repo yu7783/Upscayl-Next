@@ -18,6 +18,13 @@ You can also invoke headless CLI mode through the Electron app binary by passing
 Upscayl-Next --cli image -i photo.jpg -o ./out -m high-fidelity-4x -s 4
 ```
 
+Every option that takes a value needs one, and numbers out of range are errors
+(exit code 2). Write a value that starts with `-` as `--option=value`.
+
+Tools are searched in `PATH` by absolute folder only, never in the current
+folder. `UPSCAYL_BIN`, `UPSCAYL_PYTHON`, `FFMPEG_PATH` and `FFPROBE_PATH`
+override the search.
+
 ## Commands
 
 ### 1. Single Image (`image`)
@@ -68,6 +75,16 @@ upscayl-next models --search anime
 
 - `image`, `batch` and `compare` skip results that already exist. Add
   `--overwrite` to create them again.
+- `image`, `batch`, `compare` and `blend` remember which source each result came from. A
+  different source with the same name is saved as `name (1).ext` instead of
+  being skipped.
+- Results appear under their final name only after every step succeeded. A
+  failed or interrupted run does not leave a file that a later run would skip.
+- `batch` refuses an output folder that is also a source folder. Images whose
+  results would share one file name (`a.jpg` and `A.png`, for example) get
+  different names.
+- `--double --width` resizes to the width in the second pass only.
+- `video` fails instead of encoding when a frame could not be upscaled.
 - `--double` (two passes) and `--face-restore` work with `image`, `batch` and
   `compare`. `video` and `blend` reject both options with exit code 2.
 - `--face-restore` needs GFPGAN from the optional Python backend. See

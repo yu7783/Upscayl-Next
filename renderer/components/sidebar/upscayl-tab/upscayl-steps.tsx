@@ -6,6 +6,7 @@ import useLogger from "../../hooks/use-logger";
 import {
   savedOutputPathAtom,
   progressAtom,
+  isProcessingAtom,
   rememberOutputFolderAtom,
   includeSubfoldersAtom,
   scaleAtom,
@@ -64,7 +65,8 @@ function UpscaylSteps({
 }: IProps) {
   const [scale, setScale] = useAtom(scaleAtom);
   const [outputPath, setOutputPath] = useAtom(savedOutputPathAtom);
-  const [progress, setProgress] = useAtom(progressAtom);
+  const progress = useAtomValue(progressAtom);
+  const isProcessing = useAtomValue(isProcessingAtom);
   const [includeSubfolders, setIncludeSubfolders] = useAtom(
     includeSubfoldersAtom,
   );
@@ -191,11 +193,11 @@ function UpscaylSteps({
             type="checkbox"
             className="toggle toggle-sm"
             checked={batchMode}
+            disabled={isProcessing}
             onChange={() => {
               if (!rememberOutputFolder) {
                 setOutputPath("");
               }
-              setProgress("");
               setBatchMode((oldValue) => {
                 const next = !oldValue;
                 if (next) {
@@ -220,8 +222,8 @@ function UpscaylSteps({
             type="checkbox"
             className="toggle toggle-primary toggle-sm"
             checked={multiModelMode && !batchMode}
+            disabled={isProcessing}
             onChange={() => {
-              setProgress("");
               setMultiModelMode((oldValue) => {
                 const next = !oldValue;
                 if (next) setBatchMode(false);
@@ -244,6 +246,7 @@ function UpscaylSteps({
               type="checkbox"
               className="toggle toggle-secondary toggle-sm"
               checked={roiMode}
+              disabled={isProcessing}
               onChange={(e) => setRoiMode(e.target.checked)}
             />
             <p
@@ -263,6 +266,7 @@ function UpscaylSteps({
         <button
           className="btn btn-primary"
           onClick={!batchMode ? selectImageHandler : selectFolderHandler}
+          disabled={isProcessing}
           data-tooltip-id="tooltip"
           data-tooltip-content={imagePath}
         >
@@ -276,6 +280,7 @@ function UpscaylSteps({
               type="button"
               className="btn btn-ghost btn-xs"
               onClick={selectComicHandler}
+              disabled={isProcessing}
             >
               {t("APP.BATCH_MODE.SELECT_COMIC")}
             </button>
@@ -288,6 +293,7 @@ function UpscaylSteps({
                 type="checkbox"
                 className="toggle toggle-primary toggle-sm"
                 checked={includeSubfolders}
+                disabled={isProcessing}
                 onChange={(e) => setIncludeSubfolders(e.target.checked)}
               />
               {t("APP.BATCH_MODE.SUBFOLDERS_TITLE")}

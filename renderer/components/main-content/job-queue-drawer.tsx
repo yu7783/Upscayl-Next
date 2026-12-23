@@ -152,6 +152,21 @@ const JobQueueDrawer = ({
                     {job.error && (
                       <p className="mt-0.5 text-[11px] text-error">{job.error}</p>
                     )}
+                    {job.status !== "running" && job.warnings?.length > 0 && (
+                      <div className="mt-0.5 text-[11px] text-warning">
+                        <p className="font-semibold">
+                          ⚠️{" "}
+                          {t("JOB_QUEUE.WARNINGS", {
+                            count: String(job.warnings.length),
+                          })}
+                        </p>
+                        <ul className="max-h-24 overflow-y-auto break-words">
+                          {job.warnings.map((warning, index) => (
+                            <li key={index}>{warning}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex shrink-0 items-center gap-0.5">

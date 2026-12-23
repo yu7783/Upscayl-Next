@@ -19,29 +19,40 @@ folder configured in Settings) appears in the model list automatically.
 
 ## Installation
 
+With the Windows Setup, use **Upscayl-Next - Set up AI backend** in the Start
+menu (Setup can also start it when it finishes). From the source code:
+
 ```powershell
 # Windows (from the upscayl/ folder)
 npm run native:setup
-# or with NVIDIA CUDA 12.4 wheels
-powershell -ExecutionPolicy Bypass -File native/setup.ps1 -Cuda cu124
+# or with NVIDIA CUDA wheels (cu126, cu130 or cu132)
+powershell -ExecutionPolicy Bypass -File native/setup.ps1 -Cuda cu126
 ```
 
 ```bash
 # Linux / macOS
 npm run native:setup:unix
 # or
-bash native/setup.sh --cuda cu124
+bash native/setup.sh --cuda cu126
 ```
 
 `setup.ps1` creates `native/.venv` and installs PyTorch, spandrel and
-onnxruntime. spandrel currently requires **Python 3.10/3.11** (< 3.12).
+onnxruntime at the versions pinned in `requirements*.txt` (the packages these
+depend on are not locked). spandrel currently requires **Python 3.10/3.11**
+(< 3.12). It needs no administrator rights: when the folder is protected (for
+example under Program Files) the environment is created in
+`%LOCALAPPDATA%\Upscayl-Next\native\.venv`. Uninstalling the app does not remove
+that folder.
+
+The face restoration models are stored in `~/.cache/upscayl-next` and compared
+with a fixed SHA-256 before they are loaded.
 
 The Python interpreter is detected in this order:
 
-1. `UPSCAYL_PYTHON` (path or command name)
+1. `UPSCAYL_PYTHON` (full path or command name)
 2. `native/.venv/Scripts/python.exe` (Windows) or `native/.venv/bin/python`
-3. `%APPDATA%/Upscayl-Next/native-backend/venv` for packaged builds
-4. `python3` / `python` on `PATH`
+3. `%LOCALAPPDATA%\Upscayl-Next\native\.venv` (Windows)
+4. `python` / `py` (Windows) or `python3` / `python` on `PATH`
 
 The application automatically routes HAT/DAT/SUPIR models to the Python worker.
 No manual switch is required; models unknown to the native worker are still sent
@@ -56,11 +67,14 @@ the SUPIR weights:
 git clone https://github.com/Fanghua-Yu/SUPIR.git
 ```
 
+Set `UPSCAYL_SUPIR_REPO` to the clone, or clone it as `native/SUPIR`. Its code
+is run, so it is not searched next to the model file or in the current folder.
+
 Then point the application at the clone and the base model:
 
 | Variable | Meaning | Default |
 | --- | --- | --- |
-| `UPSCAYL_SUPIR_REPO` | Path to the cloned SUPIR repository | searched next to the model and the app |
+| `UPSCAYL_SUPIR_REPO` | Path to the cloned SUPIR repository | `native/SUPIR` |
 | `UPSCAYL_SUPIR_OPTIONS` | Path to the SUPIR YAML | `<repo>/options/SUPIR_v0.yaml` |
 | `UPSCAYL_SUPIR_SDXL_CKPT` | Path to the SDXL base checkpoint | value already in the YAML |
 | `UPSCAYL_SUPIR_EDM_STEPS` | Diffusion steps (quality/speed) | `50` |
@@ -108,13 +122,15 @@ is respected for all native families:
 
 ## Troubleshooting
 
-- **"Native backend not installed"** – run `npm run native:setup`.
+- **"Native backend not installed"** – run **Upscayl-Next - Set up AI backend**
+  from the Start menu, or `npm run native:setup` in the source code.
 - **HAT/DAT still opens the ncnn worker** – the extension must be
   `.pth`, `.pt`, `.safetensors`, `.ckpt` or `.onnx`, and the file must exist in
   the selected models folder.
 - **Spandrel "Unsupported model"** – the checkpoint architecture is newer than
-  the installed spandrel version. Update with
-  `native/.venv/Scripts/python.exe -m pip install -U spandrel`.
+  the pinned spandrel version. You can try a newer one with
+  `<venv>/Scripts/python.exe -m pip install -U spandrel`; running the setup
+  again restores the pinned version.
 - **SUPIR "No module named SUPIR"** – set `UPSCAYL_SUPIR_REPO`.
 - **CUDA out of memory** – increase tile size only if the GPU has headroom;
   otherwise reduce it. For SUPIR use a smaller `--tile-size`.

@@ -561,6 +561,7 @@
     "STATUS_DONE": "Done",
     "STATUS_ERROR": "Error",
     "STATUS_CANCELLED": "Cancelled",
+    "WARNINGS": "Warnings ({count})",
     "SHOW_OUTPUT": "Show Output"
   }
 }

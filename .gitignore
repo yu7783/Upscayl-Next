@@ -75,6 +75,9 @@ nsis-build.log
 build-v*.log
 build-*.log
 
+# written by build/after-pack.js
+/build/uninstall-files.nsh
+
 # custom Electron installer build output
 /installer/dist/
 /installer/node_modules/

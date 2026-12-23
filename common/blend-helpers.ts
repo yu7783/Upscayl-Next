@@ -37,16 +37,20 @@ export function buildBlendOutputPath({
   saveImageAs: ImageFormat;
 }): string {
   const { percent } = clampBlendAlpha(alphaPercent);
-  const sanitizeTag = (s: string) =>
-    s
-      .trim()
-      .replace(/[^a-zA-Z0-9_-]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 32) || "img";
+  // Only what file names cannot hold is replaced, so Japanese names stay
+  // apart. Spaces in labels become "-" as before. Cut by code points so no surrogate pair is split.
+  const sanitize = (s: string, length: number) =>
+    Array.from(
+      s.trim().replace(/[<>:"/\\|?*\u0000-\u001f\u007f-\u009f]+/g, "-"),
+    )
+      .slice(0, length)
+      .join("")
+      .replace(/[. ]+$/, "") || "img";
 
-  const tagA = sanitizeTag(labelA);
-  const tagB = sanitizeTag(labelB);
-  return `${outputDir}${separator}${baseName}_blend_${tagA}_${100 - percent}_${tagB}_${percent}.${saveImageAs}`;
+  const tag = (label: string) => sanitize(label.trim().replace(/\s+/g, "-"), 32);
+  const tagA = tag(labelA);
+  const tagB = tag(labelB);
+  return `${outputDir}${separator}${sanitize(baseName, 100)}_blend_${tagA}_${100 - percent}_${tagB}_${percent}.${saveImageAs}`;
 }
 
 /**

@@ -26,6 +26,8 @@ const customModelsSelect = async (event, message) => {
     securityScopedBookmarks: true,
     message: "Select Custom Models Folder that is named 'models'",
   });
+  // The window may have been closed while the dialog was open.
+  if (mainWindow.isDestroyed()) return null;
 
   if (FEATURE_FLAGS.APP_STORE_BUILD && bookmarks && bookmarks.length > 0) {
     console.log("🚨 Setting Bookmark: ", bookmarks);
@@ -58,10 +60,12 @@ const customModelsSelect = async (event, message) => {
     if (!models) return null;
     // Only a usable folder replaces the previous one.
     setSavedCustomModelsPath(folderPath);
-    mainWindow.webContents.send(
-      ELECTRON_COMMANDS.CUSTOM_MODEL_FILES_LIST,
-      models,
-    );
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(
+        ELECTRON_COMMANDS.CUSTOM_MODEL_FILES_LIST,
+        models,
+      );
+    }
 
     logit("📁 Custom Folder Path: ", savedCustomModelsPath);
     return savedCustomModelsPath;

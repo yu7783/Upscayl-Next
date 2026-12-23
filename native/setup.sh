@@ -15,14 +15,17 @@ if [[ ! "$VERSION" =~ ^3\.(10|11)$ ]]; then
 fi
 
 "$PYTHON_BIN" -m venv "$VENV"
-"$VENV/bin/python" -m pip install --upgrade pip
+"$VENV/bin/python" -m pip install pip==26.3
+
+# The same versions for every build of PyTorch.
+TORCH=($(grep -E '^torch(vision)?==' "$ROOT/requirements.txt" | tr -d '\r'))
 
 if [[ "${1:-}" == "--cuda" ]]; then
-  INDEX="${2:-cu124}"
-  "$VENV/bin/python" -m pip install torch torchvision \
+  INDEX="${2:-cu126}"
+  "$VENV/bin/python" -m pip install "${TORCH[@]}" \
     --index-url "https://download.pytorch.org/whl/$INDEX"
 else
-  "$VENV/bin/python" -m pip install torch torchvision
+  "$VENV/bin/python" -m pip install "${TORCH[@]}"
 fi
 
 "$VENV/bin/python" -m pip install -r "$ROOT/requirements.txt"

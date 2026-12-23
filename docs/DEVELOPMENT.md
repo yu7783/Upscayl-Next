@@ -92,8 +92,16 @@ pages:
 
 The pages also create a Start Menu shortcut named
 **Upscayl-Next – Set up AI backend**, which runs
-`native/setup-launcher.ps1` and self-elevates. The optional backend can be
-installed during setup or later from that shortcut.
+`native/setup-launcher.ps1`. The optional backend is installed as the normal
+user, in its own window after setup (never in silent installs), or later from
+that shortcut. Under Program Files its environment is created in
+`%LOCALAPPDATA%\Upscayl-Next\native\.venv`.
+
+Setup only installs into a new or empty folder or over an earlier installation
+(exe and uninstaller present); otherwise it appends `\Upscayl-Next`. The
+uninstaller removes only the files listed at build time by
+`build/after-pack.js` (`build/upn-files.nsh` has the logic), so a build with
+`--prepackaged` needs the `build/uninstall-files.nsh` of the same package.
 
 All artwork is generated from `build/icon.png`; no third-party photos, icons,
 music or video clips are embedded. The script also writes the static

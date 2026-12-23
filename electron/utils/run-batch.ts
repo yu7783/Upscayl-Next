@@ -6,6 +6,7 @@ import {
   isComicArchive,
 } from "../../common/batch-folder-helpers";
 import { BatchOutput, mapBatchOutputs } from "../../common/batch-output-helpers";
+import getModelScale from "../../common/check-model-scale";
 import countOccurrences from "../../common/count-occurrences";
 import decodePath from "../../common/decode-path";
 import { MODELS } from "../../common/models-list";
@@ -18,7 +19,7 @@ import {
   removeIntermediateDir,
   snapshotFolder,
 } from "./batch-files";
-import { collectBatchFolders } from "./batch-folders";
+import { assertSeparateFolders, collectBatchFolders } from "./batch-folders";
 import {
   countComicPages,
   extractComicPages,
@@ -114,6 +115,8 @@ export async function runBatchUpscale(
     });
   }
 
+  assertSeparateFolders(inputDir, outputRoot, folders);
+
   const pageCounts = new Map<string, number>();
   let total = 0;
   for (const { relative, images, comics } of folders) {
@@ -201,6 +204,9 @@ export async function runBatchUpscale(
             tileSize = currentTileSize;
             let completed = 0;
             reportProgress(pass, images.length, 0);
+            // As for single images, the width applies to the last pass only.
+            // Without it the earlier pass runs at the scale of the model.
+            const earlier = pass < totalPasses && customWidth !== "";
             await runUpscayl({
               job,
               label: path.basename(sourceDir),
@@ -211,8 +217,8 @@ export async function runBatchUpscale(
                 model,
                 gpuId: payload.gpuId,
                 saveImageAs,
-                scale,
-                customWidth,
+                scale: earlier ? getModelScale(model) : scale,
+                customWidth: earlier ? "" : customWidth,
                 compression: payload.compression,
                 tileSize: currentTileSize,
                 ttaMode: payload.ttaMode,

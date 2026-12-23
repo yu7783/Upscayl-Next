@@ -94,17 +94,16 @@ test("a trailing separator still resolves to the parent directory", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Windows allows a literal "%" in folder names. decodeURIComponent throws on
-// those raw paths, so decodePath must fall back instead of crashing the whole
-// upscale command.
+// The renderer sends raw paths. A literal "%" in a name must stay as it is.
 // ---------------------------------------------------------------------------
 test("a literal percent in a raw Windows path does not throw", () => {
   const raw = "D:\\50% off\\a.png";
   assert.equal(decodePath(raw), path.normalize(raw));
 });
 
-test("an encoded percent sign is still decoded", () => {
-  assert.equal(decodePath("D:\\50%25 off\\a.png"), "D:\\50% off\\a.png");
+test("percent sequences in a file name are not decoded", () => {
+  const raw = path.join("photos", "a%20b%25.png");
+  assert.equal(decodePath(raw), raw);
 });
 
 test("a single image is queued under the type the queue understands", () => {

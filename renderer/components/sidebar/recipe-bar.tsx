@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
-import { useAtom } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import {
   blendAlphaAtom,
   blendSecondModelAtom,
@@ -11,6 +11,7 @@ import {
   doubleUpscaylAtom,
   faceRestoreAtom,
   faceRestoreStrengthAtom,
+  isProcessingAtom,
   multiModelModeAtom,
   saveImageAsAtom,
   scaleAtom,
@@ -31,6 +32,7 @@ import {
   videoUseHwEncodeAtom,
 } from "@/atoms/user-settings-atom";
 import {
+  assignRecipeIds,
   BUILTIN_RECIPES,
   parseRecipesJson,
   serializeRecipes,
@@ -42,6 +44,8 @@ import useTranslation from "../hooks/use-translation";
 const RecipeBar = () => {
   const t = useTranslation();
   const { toast } = useToast();
+  // A recipe switches modes, which would swap the view of the running job.
+  const isProcessing = useAtomValue(isProcessingAtom);
 
   const [customRecipes, setCustomRecipes] = useAtom(customRecipesAtom);
   const [selectedModelId, setSelectedModelId] = useAtom(selectedModelIdAtom);
@@ -205,13 +209,10 @@ const RecipeBar = () => {
       if (imported.length === 0) {
         throw new Error("empty");
       }
-      setCustomRecipes((prev) => {
-        const existingIds = new Set(prev.map((r) => r.id));
-        const deduped = imported.map((r) =>
-          existingIds.has(r.id) ? { ...r, id: `${r.id}-${Date.now()}` } : r,
-        );
-        return [...deduped, ...prev];
-      });
+      setCustomRecipes((prev) => [
+        ...assignRecipeIds(imported, prev),
+        ...prev,
+      ]);
       toast({
         description: t("RECIPES.IMPORTED_TOAST", {
           count: String(imported.length),
@@ -266,6 +267,7 @@ const RecipeBar = () => {
         <select
           className="select select-bordered select-xs flex-1"
           value={selectedRecipeId}
+          disabled={isProcessing}
           onChange={(e) => {
             const id = e.target.value;
             setSelectedRecipeId(id);

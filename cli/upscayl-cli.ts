@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from "child_process";
+import crypto from "crypto";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -21,7 +22,11 @@ import { MODELS } from "../common/models-list";
 import { buildMultiModelOutputPath } from "../common/multi-model-helpers";
 import { isGifPath } from "../common/gif-helpers";
 import { parseSourceStreams } from "../common/media-streams";
-import { collectBatchFolders } from "../electron/utils/batch-folders";
+import { isHdrSource, resolveSourceColor } from "../common/video-color";
+import {
+  assertSeparateFolders,
+  collectBatchFolders,
+} from "../electron/utils/batch-folders";
 import {
   extractComicPages,
   writeUpscaledComic,
@@ -31,7 +36,9 @@ import {
   transferMetadata,
 } from "../electron/utils/copy-metadata";
 import { findManagedBinary } from "../electron/utils/ffmpeg-location";
+import { findExecutable } from "../electron/utils/find-executable";
 import { upscaleGif } from "../electron/utils/gif-upscale";
+import { resolveOutput } from "../electron/utils/output-index";
 import {
   keepsTransparency,
   prepareFolderEdges,
@@ -82,22 +89,19 @@ const resolveUpscaylBinary = (): string | null => {
         ? "mac"
         : "linux";
   const binName = process.platform === "win32" ? "upscayl-bin.exe" : "upscayl-bin";
+  const explicit = process.env.UPSCAYL_BIN || "";
   const candidates = [
-    process.env.UPSCAYL_BIN || "",
+    explicit && fs.existsSync(explicit)
+      ? path.resolve(explicit)
+      : findExecutable(explicit) || "",
     path.join(resolveRepoRoot(), "resources", plat, "bin", binName),
     process.resourcesPath ? path.join(process.resourcesPath, "bin", binName) : "",
-    binName,
   ].filter(Boolean);
 
-  for (const candidate of candidates) {
-    if (candidate === binName) {
-      const check = spawnSync(candidate, ["-h"], { encoding: "utf8", timeout: 3000 });
-      if (check.error === undefined) return candidate;
-    } else if (fs.existsSync(candidate)) {
-      return candidate;
-    }
-  }
-  return null;
+  return (
+    candidates.find((candidate) => fs.existsSync(candidate)) ??
+    findExecutable(binName)
+  );
 };
 
 const runCommand = (
@@ -117,31 +121,62 @@ const runCommand = (
     });
   });
 
-/** PATH first, then the copy that was installed from inside the app. */
-const findFfmpegTool = (tool: "ffmpeg" | "ffprobe"): string => {
-  const check = spawnSync(tool, ["-version"], { timeout: 10000 });
-  const appData = process.env.APPDATA;
-  if (check.status === 0 || !appData) return tool;
-  return findManagedBinary(path.join(appData, "Upscayl-Next"), tool) ?? tool;
+/** The app's userData folder, which holds its FFmpeg copy and output index. */
+const resolveUserDataDir = (): string => {
+  const home = os.homedir();
+  const base =
+    process.platform === "win32"
+      ? process.env.APPDATA || path.join(home, "AppData", "Roaming")
+      : process.platform === "darwin"
+        ? path.join(home, "Library", "Application Support")
+        : process.env.XDG_CONFIG_HOME || path.join(home, ".config");
+  return path.join(base, "Upscayl-Next");
 };
 
-/** Same lookup order as the app: explicit path, bundled venv, then PATH. */
+/** A tool named in the environment: a bare name is looked up in PATH. */
+const fromEnv = (name: string): string | null => {
+  const value = process.env[name]?.trim();
+  if (!value) return null;
+  if (!/[\\/]/.test(value)) return findExecutable(value);
+  return path.resolve(value);
+};
+
+/** PATH first, then the copy that was installed from inside the app. */
+const findFfmpegTool = (tool: "ffmpeg" | "ffprobe"): string | null => {
+  const found = findExecutable(tool);
+  if (found && spawnSync(found, ["-version"], { timeout: 10000 }).status === 0) {
+    return found;
+  }
+  return findManagedBinary(resolveUserDataDir(), tool) ?? found;
+};
+
+/** Same lookup order as the app: explicit path, venv, then PATH. */
 const resolvePython = (): string | null => {
   const venvPython =
     process.platform === "win32"
       ? path.join(".venv", "Scripts", "python.exe")
       : path.join(".venv", "bin", "python");
-  const explicit = process.env.UPSCAYL_PYTHON?.trim();
+  const explicit = fromEnv("UPSCAYL_PYTHON");
   if (explicit) return explicit;
-  const local = path.join(resolveNativeDir(), venvPython);
-  if (fs.existsSync(local)) return local;
+  const venvRoots = [resolveNativeDir()];
+  if (process.platform === "win32" && process.env.LOCALAPPDATA) {
+    venvRoots.push(
+      path.join(process.env.LOCALAPPDATA, "Upscayl-Next", "native"),
+    );
+  }
+  for (const root of venvRoots) {
+    const local = path.join(root, venvPython);
+    if (fs.existsSync(local)) return local;
+  }
   const commands =
     process.platform === "win32" ? ["python", "py"] : ["python3", "python"];
-  return (
-    commands.find(
-      (command) => spawnSync(command, ["--version"], { timeout: 10000 }).status === 0,
-    ) ?? null
-  );
+  for (const command of commands) {
+    const found = findExecutable(command);
+    if (found && spawnSync(found, ["--version"], { timeout: 10000 }).status === 0) {
+      return found;
+    }
+  }
+  return null;
 };
 
 const resolveNativeDir = (): string => {
@@ -186,10 +221,48 @@ const runUpscaler = async (
   );
 };
 
+/**
+ * Results are written here first. A failed run must not leave a file that the
+ * next one skips as "already exists", and an old result must not count as new.
+ */
+const temporaryName = (target: string) =>
+  path.join(
+    path.dirname(target),
+    `.upscayl-tmp-${crypto.randomBytes(4).toString("hex")}${path.extname(target)}`,
+  );
+
+const hasContent = (file: string) =>
+  fs.existsSync(file) && fs.statSync(file).size > 0;
+
 /** upscayl-bin can report an error and still exit with code 0. */
-const assertCreated = (file: string) => {
-  if (!fs.existsSync(file)) {
-    throw new Error(`No output file was created: ${file}`);
+const assertCreated = (file: string, name = file) => {
+  if (!hasContent(file)) {
+    throw new Error(`No output file was created: ${name}`);
+  }
+};
+
+/** False for the half written image of a crashed run. */
+const isCompleteImage = async (file: string) => {
+  try {
+    await sharp(file, { failOn: "truncated" }).stats();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Run `write` on a temporary file and move it to `target` if it succeeded. */
+const writeThenRename = async (
+  target: string,
+  write: (temporary: string) => Promise<void>,
+) => {
+  const temporary = temporaryName(target);
+  try {
+    await write(temporary);
+    assertCreated(temporary, target);
+    fs.renameSync(temporary, target);
+  } finally {
+    fs.rmSync(temporary, { force: true });
   }
 };
 
@@ -261,8 +334,7 @@ const buildBinArgs = ({
     inputPath,
     "-o",
     outputPath,
-    "-s",
-    scale,
+    ...(scale ? ["-s", scale] : []),
     "-m",
     modelsDir,
     "-n",
@@ -289,6 +361,12 @@ const buildBinArgs = ({
   }
   return args;
 };
+
+/**
+ * `output` is what the upscaler writes. `target` is the final name when that
+ * one already holds the result of another source.
+ */
+type PendingOutput = BatchOutput & { target?: string; record?: () => void };
 
 export async function runCli(argv: string[]): Promise<number> {
   try {
@@ -380,7 +458,7 @@ async function runCommandLine(argv: string[]): Promise<number> {
       sharp(imgB).ensureAlpha().raw().toBuffer(),
     ]);
     const outBuf = blendRgbaBuffers(rawA, rawB, alpha);
-    const outFile = buildBlendOutputPath({
+    const baseFile = buildBlendOutputPath({
       outputDir: outDir,
       separator: path.sep,
       baseName: path.parse(imgB).name,
@@ -389,6 +467,13 @@ async function runCommandLine(argv: string[]): Promise<number> {
       alphaPercent: percent,
       saveImageAs: parsed.format,
     });
+    const output = resolveOutput(
+      resolveUserDataDir(),
+      baseFile,
+      [imgA, imgB],
+      parsed.overwrite,
+    );
+    const outFile = output.file;
     if (skipExisting(outFile)) return 0;
     let pipeline = sharp(Buffer.from(outBuf), {
       raw: { width: metaB.width, height: metaB.height, channels: 4 },
@@ -399,9 +484,16 @@ async function runCommandLine(argv: string[]): Promise<number> {
     } else if (parsed.format === "webp") {
       pipeline = pipeline.webp({ quality });
     } else {
-      pipeline = pipeline.png();
+      pipeline = pipeline.png({
+        compressionLevel: Math.min(9, Math.round((parsed.compression / 100) * 9)),
+      });
     }
-    await pipeline.toFile(outFile);
+    await writeThenRename(outFile, async (temporary) => {
+      await pipeline.toFile(temporary);
+      // Like the app: keep the EXIF orientation of the photo.
+      await transferMetadata(imgB, temporary, false);
+    });
+    output.record();
     console.log(`Blended image saved: ${outFile}`);
     return 0;
   }
@@ -430,7 +522,6 @@ async function runCommandLine(argv: string[]): Promise<number> {
   }
 
   const finishImage = async (original: string, outFile: string) => {
-    assertCreated(outFile);
     await restoreFaces?.(outFile);
     await transferMetadata(original, outFile, false);
   };
@@ -442,7 +533,9 @@ async function runCommandLine(argv: string[]): Promise<number> {
     model: string,
     intermediatePath: string,
   ) => {
-    const runPass = (from: string, to: string) =>
+    // As in the app, --width applies to the last pass only. Otherwise the
+    // second pass would shrink an already resized image again.
+    const runPass = (from: string, to: string, last = true) =>
       runUpscaler(
         bin,
         resolveModelsDir(model),
@@ -452,28 +545,28 @@ async function runCommandLine(argv: string[]): Promise<number> {
           outputPath: to,
           modelsDir: resolveModelsDir(model),
           model,
-          scale: parsed.scale,
+          scale: !last && parsed.customWidth ? "" : parsed.scale,
           format: parsed.format,
           compression: parsed.compression,
           tileSize: parsed.tileSize,
           gpuId: parsed.gpuId,
           threads: parsed.threads,
           tta: parsed.tta,
-          customWidth: parsed.customWidth,
+          customWidth: last ? parsed.customWidth : undefined,
         }),
       );
     if (!parsed.doubleUpscale) {
       await runPass(inputPath, outputPath);
       return;
     }
-    await runPass(inputPath, intermediatePath);
+    await runPass(inputPath, intermediatePath, false);
     await runPass(intermediatePath, outputPath);
   };
 
   const upscaleImages = async (
     inDir: string,
     outDir: string,
-    images: BatchOutput[],
+    images: PendingOutput[],
     wholeFolder: boolean,
   ) => {
     const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "upscayl-cli-batch-"));
@@ -501,12 +594,58 @@ async function runCommandLine(argv: string[]): Promise<number> {
         parsed.format,
         makeDir("edges"),
       );
-      await upscale(source, outDir, parsed.model, makeDir("pass1"));
+      await writeBatch(source, inDir, outDir, images, makeDir("pass1"));
     } finally {
       fs.rmSync(workDir, { recursive: true, force: true });
     }
-    for (const { input, output } of images) {
-      await finishImage(path.join(inDir, input), path.join(outDir, output));
+  };
+
+  /**
+   * Upscale `source` into a temporary folder of `outDir` and move the results
+   * that are complete into place.
+   */
+  const writeBatch = async (
+    source: string,
+    inDir: string,
+    outDir: string,
+    images: PendingOutput[],
+    passDir: string,
+  ) => {
+    // Folders of this name are never collected as input.
+    const tempRoot = path.join(outDir, ".upscayl-tmp");
+    fs.mkdirSync(tempRoot, { recursive: true });
+    const stage = fs.mkdtempSync(path.join(tempRoot, "cli-"));
+    try {
+      let failure: unknown;
+      try {
+        await upscale(source, stage, parsed.model, passDir);
+      } catch (error) {
+        failure = error;
+      }
+      const missing: string[] = [];
+      for (const { input, output, target, record } of images) {
+        const result = path.join(stage, output);
+        if (!hasContent(result)) {
+          missing.push(input);
+          continue;
+        }
+        // After a crash, keep only what was written completely.
+        if (failure && !(await isCompleteImage(result))) continue;
+        await finishImage(path.join(inDir, input), result);
+        fs.renameSync(result, path.join(outDir, target ?? output));
+        record?.();
+      }
+      if (failure) throw failure;
+      if (missing.length > 0) {
+        throw new Error(`No output file was created for: ${missing.join(", ")}`);
+      }
+    } finally {
+      fs.rmSync(stage, { recursive: true, force: true });
+      try {
+        fs.rmdirSync(tempRoot);
+      } catch {
+        // Another run still uses it.
+      }
     }
   };
 
@@ -549,11 +688,19 @@ async function runCommandLine(argv: string[]): Promise<number> {
       const copy = path.join(workDir, "input.png");
       const useCopy =
         keepsTransparency(parsed.format) && (await writeCleanEdges(inFile, copy));
-      await upscale(useCopy ? copy : inFile, outFile, model, outFile);
+      await writeThenRename(outFile, async (temporary) => {
+        await upscale(
+          useCopy ? copy : inFile,
+          temporary,
+          model,
+          path.join(workDir, `pass1.${parsed.format}`),
+        );
+        assertCreated(temporary, outFile);
+        await finishImage(inFile, temporary);
+      });
     } finally {
       fs.rmSync(workDir, { recursive: true, force: true });
     }
-    await finishImage(inFile, outFile);
   };
 
   if (parsed.command === "image") {
@@ -565,7 +712,7 @@ async function runCommandLine(argv: string[]): Promise<number> {
     const outDir = path.resolve(parsed.output);
     fs.mkdirSync(outDir, { recursive: true });
     const baseName = path.parse(inFile).name;
-    const outFile = buildMultiModelOutputPath({
+    const baseFile = buildMultiModelOutputPath({
       outputDir: outDir,
       separator: path.sep,
       fileName: baseName,
@@ -576,8 +723,16 @@ async function runCommandLine(argv: string[]): Promise<number> {
       saveImageAs: parsed.format,
       doubleUpscale: parsed.doubleUpscale,
     });
+    const output = resolveOutput(
+      resolveUserDataDir(),
+      baseFile,
+      inFile,
+      parsed.overwrite,
+    );
+    const outFile = output.file;
     if (skipExisting(outFile)) return 0;
     await upscaleImage(inFile, outFile, parsed.model);
+    output.record();
     console.log(`Saved: ${outFile}`);
     return 0;
   }
@@ -601,14 +756,33 @@ async function runCommandLine(argv: string[]): Promise<number> {
     if (folders.length === 0) {
       throw new Error(`No PNG, JPG, WebP or CBZ files were found in: ${input}`);
     }
+    assertSeparateFolders(inDir, outDir, folders);
     for (const { relative, images, comics } of folders) {
       const sourceDir = path.join(inDir, relative);
       const targetDir = path.join(outDir, relative);
       fs.mkdirSync(targetDir, { recursive: true });
       const outputs = mapBatchOutputs(images, parsed.format);
-      const pending = outputs.filter(
-        ({ output }) => !skipExisting(path.join(targetDir, output)),
-      );
+      // Another input folder may have left results of the same names here.
+      const names = new Set(outputs.map(({ output }) => output.toLowerCase()));
+      const pending: PendingOutput[] = [];
+      for (const { input, output } of outputs) {
+        const result = resolveOutput(
+          resolveUserDataDir(),
+          path.join(targetDir, output),
+          path.join(sourceDir, input),
+          parsed.overwrite,
+          {
+            isTaken: (file) => {
+              const name = path.basename(file).toLowerCase();
+              return names.has(name);
+            },
+          },
+        );
+        if (skipExisting(result.file)) continue;
+        const target = path.basename(result.file);
+        names.add(target.toLowerCase());
+        pending.push({ input, output, target, record: result.record });
+      }
       if (pending.length > 0) {
         await upscaleImages(
           sourceDir,
@@ -618,15 +792,19 @@ async function runCommandLine(argv: string[]): Promise<number> {
         );
       }
       for (const comic of comics) {
-        const target = path.join(targetDir, comic);
         const source = path.join(sourceDir, comic);
-        if (path.resolve(source) === target) {
-          throw new Error(
-            `The output folder must not be the folder of ${comic}.`,
-          );
-        }
+        const result = resolveOutput(
+          resolveUserDataDir(),
+          path.join(targetDir, comic),
+          source,
+          parsed.overwrite,
+          // "name (1).cbz" may be another book of this folder.
+          { isTaken: (file) => comics.includes(path.basename(file)) },
+        );
+        const target = result.file;
         if (skipExisting(target)) continue;
         await upscaleComic(source, target);
+        result.record();
         console.log(`Saved: ${target}`);
       }
     }
@@ -646,7 +824,7 @@ async function runCommandLine(argv: string[]): Promise<number> {
     fs.mkdirSync(outDir, { recursive: true });
     const baseName = path.parse(inFile).name;
     for (const modelId of parsed.models) {
-      const outFile = buildMultiModelOutputPath({
+      const baseFile = buildMultiModelOutputPath({
         outputDir: outDir,
         separator: path.sep,
         fileName: baseName,
@@ -658,8 +836,16 @@ async function runCommandLine(argv: string[]): Promise<number> {
         doubleUpscale: parsed.doubleUpscale,
       });
       console.log(`Running model: ${modelId}...`);
+      const output = resolveOutput(
+        resolveUserDataDir(),
+        baseFile,
+        inFile,
+        parsed.overwrite,
+      );
+      const outFile = output.file;
       if (skipExisting(outFile)) continue;
       await upscaleImage(inFile, outFile, modelId);
+      output.record();
       console.log(`  -> ${outFile}`);
     }
     return 0;
@@ -673,8 +859,12 @@ async function runCommandLine(argv: string[]): Promise<number> {
     const inVideo = path.resolve(parsed.input);
     const outDir = path.resolve(parsed.output);
     fs.mkdirSync(outDir, { recursive: true });
-    const ffmpeg = process.env.FFMPEG_PATH || findFfmpegTool("ffmpeg");
-    const ffprobe = process.env.FFPROBE_PATH || findFfmpegTool("ffprobe");
+    const ffmpeg = fromEnv("FFMPEG_PATH") || findFfmpegTool("ffmpeg");
+    const ffprobe = fromEnv("FFPROBE_PATH") || findFfmpegTool("ffprobe");
+    if (!ffmpeg || !ffprobe) {
+      console.error("Error: FFmpeg (ffmpeg and ffprobe) is not installed.");
+      return 1;
+    }
     const probe = spawnSync(
       ffprobe,
       ["-v", "error", "-print_format", "json", "-show_streams", "-show_format", inVideo],
@@ -725,9 +915,10 @@ async function runCommandLine(argv: string[]): Promise<number> {
       if (skipExisting(gifFile)) return 0;
       const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "upscayl-cli-gif-"));
       try {
+        await writeThenRename(gifFile, async (temporary) => {
         await upscaleGif({
           input: inVideo,
-          outputFile: gifFile,
+          outputFile: temporary,
           workDir,
           ffprobe,
           trim: trimRange,
@@ -752,6 +943,7 @@ async function runCommandLine(argv: string[]): Promise<number> {
                 customWidth: parsed.customWidth,
               }),
             ),
+        });
         });
       } finally {
         fs.rmSync(workDir, { recursive: true, force: true });
@@ -780,6 +972,23 @@ async function runCommandLine(argv: string[]): Promise<number> {
       const upDir = path.join(tempDir, "up");
       fs.mkdirSync(rawDir, { recursive: true });
       fs.mkdirSync(upDir, { recursive: true });
+      // Convert the colours of the source explicitly, as the app does.
+      const sourceColor = resolveSourceColor(vStream);
+      let toneMap = false;
+      if (isHdrSource(sourceColor)) {
+        const listed = spawnSync(ffmpeg, ["-hide_banner", "-filters"], {
+          encoding: "utf8",
+          timeout: 10000,
+        });
+        toneMap = [" zscale ", " tonemap "].every((name) =>
+          listed.stdout?.includes(name),
+        );
+        if (!toneMap) {
+          console.warn(
+            "Warning: this FFmpeg build cannot tone-map HDR video. Colours may look washed out.",
+          );
+        }
+      }
       console.log("1/3 Extracting frames...");
       await runCommand(
         ffmpeg,
@@ -790,6 +999,8 @@ async function runCommandLine(argv: string[]): Promise<number> {
           intermediateFormat: "jpg",
           trimStartSeconds: trimRange?.start ?? null,
           trimDurationSeconds: trimRange?.duration ?? null,
+          sourceColor,
+          toneMap,
         }),
       );
       console.log("2/3 Upscaling frames...");
@@ -812,13 +1023,23 @@ async function runCommandLine(argv: string[]): Promise<number> {
           customWidth: parsed.customWidth,
         }),
       );
+      // FFmpeg would silently encode a shorter or stuttering video.
+      const frames = fs.readdirSync(rawDir).filter((n) => n.endsWith(".jpg"));
+      const lost = frames.filter((name) => !hasContent(path.join(upDir, name)));
+      if (frames.length === 0 || lost.length > 0) {
+        throw new Error(
+          frames.length === 0
+            ? "No frames could be extracted from the video."
+            : `${lost.length} of ${frames.length} frames were not upscaled.`,
+        );
+      }
       console.log("3/3 Encoding video...");
-      await runCommand(
+      await writeThenRename(outFile, (temporary) => runCommand(
         ffmpeg,
         buildVideoEncodeArgs({
           fpsRational,
           inputVideo: inVideo,
-          outputFile: outFile,
+          outputFile: temporary,
           codec: parsed.codec,
           container: parsed.container,
           quality: parsed.quality,
@@ -832,9 +1053,9 @@ async function runCommandLine(argv: string[]): Promise<number> {
           trimDurationSeconds: trimRange?.duration ?? null,
           ffmpegInterpolateFps:
             parsed.fpsMult > 1 ? scaleRationalFps(fpsRational, parsed.fpsMult) : null,
-          interpolatedFrameCount: fs.readdirSync(rawDir).length * parsed.fpsMult,
+          interpolatedFrameCount: frames.length * parsed.fpsMult,
         }),
-      );
+      ));
       console.log(`Video saved: ${outFile}`);
       return 0;
     } finally {

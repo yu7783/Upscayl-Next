@@ -66,7 +66,7 @@ const INSTALLER_TRANSLATIONS = {
       "{message} GitHub のリリースページから手動でダウンロードすることもできます。",
     errInstallFailed: "インストールに失敗しました。",
     errAppRunning:
-      "Upscayl-Next が起動中です。終了してから、もう一度お試しください。",
+      "Upscayl-Next またはそのツールが実行中です。終了してから、もう一度お試しください。",
     errInstallRetry:
       "インストールに失敗しました。ネットワーク接続を確認して再試行してください。",
     errLaunch: "Upscayl-Next を起動できませんでした。",
@@ -129,7 +129,7 @@ const INSTALLER_TRANSLATIONS = {
     errReleaseManual:
       "{message} You can also download manually from the GitHub Releases page.",
     errInstallFailed: "Installation failed.",
-    errAppRunning: "Upscayl-Next is running. Close it and try again.",
+    errAppRunning: "Upscayl-Next or one of its tools is running. Close it and try again.",
     errInstallRetry:
       "Installation failed. Please check your network connection and try again.",
     errLaunch: "Could not launch Upscayl-Next.",
@@ -190,7 +190,7 @@ const INSTALLER_TRANSLATIONS = {
     errInit: "安装程序初始化失败。",
     errReleaseManual: "{message} 您也可以前往 GitHub Releases 页面手动下载。",
     errInstallFailed: "安装失败。",
-    errAppRunning: "Upscayl-Next 正在运行。请关闭后重试。",
+    errAppRunning: "Upscayl-Next 或其工具正在运行。请关闭后重试。",
     errInstallRetry: "安装失败，请检查网络连接后重试。",
     errLaunch: "无法启动 Upscayl-Next。",
     errOpenFolder: "无法打开安装目录。",
@@ -252,7 +252,7 @@ const INSTALLER_TRANSLATIONS = {
     errReleaseManual:
       "{message} GitHub 릴리스 페이지에서 직접 다운로드할 수도 있습니다.",
     errInstallFailed: "설치에 실패했습니다.",
-    errAppRunning: "Upscayl-Next이 실행 중입니다. 종료한 후 다시 시도하세요.",
+    errAppRunning: "Upscayl-Next 또는 해당 도구가 실행 중입니다. 종료한 후 다시 시도하세요.",
     errInstallRetry:
       "설치에 실패했습니다. 네트워크 연결을 확인하고 다시 시도하세요.",
     errLaunch: "Upscayl-Next를 실행하지 못했습니다.",

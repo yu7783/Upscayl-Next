@@ -15,6 +15,18 @@ const openExternalUrl = (url: string) => {
   if (isSafeExternalUrl(url)) shell.openExternal(url);
 };
 
+/** The page only copies text and shows videos full screen. */
+const ALLOWED_PERMISSIONS = ["clipboard-sanitized-write", "fullscreen"];
+
+const restrictPermissions = (session: Electron.Session) => {
+  session.setPermissionRequestHandler((_contents, permission, callback) =>
+    callback(ALLOWED_PERMISSIONS.includes(permission)),
+  );
+  session.setPermissionCheckHandler((_contents, permission) =>
+    ALLOWED_PERMISSIONS.includes(permission),
+  );
+};
+
 const createMainWindow = () => {
   console.log("📂 DIRNAME", __dirname);
   console.log("🚃 App Path: ", app.getAppPath());
@@ -75,6 +87,12 @@ const createMainWindow = () => {
   });
 
   mainWindow.setMenuBarVisibility(false);
+  restrictPermissions(mainWindow.webContents.session);
+
+  // Jobs may still report while the app quits: they must find no window.
+  mainWindow.on("closed", () => {
+    mainWindow = undefined;
+  });
 };
 
 const getMainWindow = () => {

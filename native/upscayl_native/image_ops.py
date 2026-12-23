@@ -41,10 +41,27 @@ def tensor_to_pil(tensor: torch.Tensor) -> Image.Image:
     return Image.fromarray(array, mode="RGB")
 
 
+def _to_8bit(image: Image.Image) -> tuple[Image.Image, Image.Image | None]:
+    """Scale a 16-bit or float greyscale image; convert() would clip it to white."""
+    array = np.asarray(image, dtype=np.float32)
+    alpha = None
+    transparency = image.info.get("transparency")
+    if isinstance(transparency, int):
+        alpha = Image.fromarray(np.where(array == transparency, 0, 255).astype(np.uint8))
+    if image.mode != "F" or array.max() > 255.0:
+        array = array / 257.0
+    elif array.max() <= 1.0:
+        array = array * 255.0
+    array = np.rint(np.clip(array, 0.0, 255.0)).astype(np.uint8)
+    return Image.fromarray(array).convert("RGB"), alpha
+
+
 def load_image(path: str) -> tuple[Image.Image, Image.Image | None]:
     """Load an image and keep its alpha channel separate when present."""
     with Image.open(path) as opened:
         opened.load()
+        if opened.mode == "F" or opened.mode.startswith("I"):
+            return _to_8bit(opened)
         # Palette images store transparency outside of their bands.
         has_alpha = "A" in opened.getbands() or "transparency" in opened.info
         image = opened.convert("RGBA") if has_alpha else opened.convert("RGB")

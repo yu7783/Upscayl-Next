@@ -138,6 +138,16 @@ export type VideoMediaInfo = {
   /** Null only for sessions saved by older versions. */
   sourceStreams: SourceStreams | null;
   fileSize: number;
+  /** Missing where only session data is available. */
+  color?: VideoSourceColor;
+};
+
+export type VideoSourceColor = {
+  matrix: "bt709" | "bt601" | "bt2020" | "fcc" | "smpte240m" | "rgb";
+  range: "tv" | "pc";
+  transfer: string | null;
+  primaries: string | null;
+  chroma: "420" | "422" | "444";
 };
 
 export type VideoProgressStage =
@@ -212,6 +222,13 @@ export type VideoSessionManifest = {
   skippedDuplicateFrames: number;
   createdAt: number;
   updatedAt: number;
+  /** Size and time of the source, to notice that it was replaced. Missing in older sessions. */
+  sourceSize?: number;
+  sourceMtimeMs?: number;
+  /** Encoder of the finished segments. All segments must use the same one. */
+  usedEncoder?: string;
+  /** 1 = explicit BT.709 conversion. Missing in sessions of older versions. */
+  colorPipeline?: number;
 };
 
 export type BatchVideoUpscaylPayload = Omit<

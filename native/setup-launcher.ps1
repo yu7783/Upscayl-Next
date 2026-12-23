@@ -3,9 +3,9 @@
 # Copyright (C) 2024-2026 Upscayl-Next contributors.
 #
 # This script is installed with the application and is used by the
-# "Set up AI backend" Start Menu shortcut. It asks Windows for elevation when
-# the folder needs it and then runs native/setup.ps1 from the same folder. Keeping the launcher next
-# to setup.ps1 means the shortcut keeps working after updates.
+# "Set up AI backend" Start Menu shortcut and by Setup.exe. It runs
+# native/setup.ps1 as the current user and keeps the window open. Keeping the
+# launcher next to setup.ps1 means the shortcut keeps working after updates.
 
 $ErrorActionPreference = "Stop"
 
@@ -18,29 +18,13 @@ if (-not (Test-Path -LiteralPath $scriptPath)) {
 
 Write-Host "Upscayl-Next optional AI backend setup" -ForegroundColor Cyan
 
-# The virtual environment is created inside the application folder. Only
-# installations in protected folders such as Program Files need elevation.
-$probe = Join-Path $PSScriptRoot ".write-test"
-$startOptions = @{}
-try {
-    [IO.File]::WriteAllText($probe, "")
-    Remove-Item -LiteralPath $probe -Force
-} catch {
-    $startOptions.Verb = "RunAs"
-    Write-Host "The next step asks for administrator permission because the"
-    Write-Host "Python virtual environment is created inside the application folder."
-}
 Write-Host ""
 
 try {
-    $process = Start-Process -FilePath "powershell.exe" @startOptions -Wait -PassThru -ArgumentList @(
-        "-NoProfile",
-        "-ExecutionPolicy", "Bypass",
-        "-File", "`"$scriptPath`""
-    )
-
-    if ($process.ExitCode -ne 0) {
-        Write-Host "The AI backend setup exited with code $($process.ExitCode)." -ForegroundColor Yellow
+    $powershell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+    & $powershell -NoProfile -ExecutionPolicy Bypass -File $scriptPath
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "The AI backend setup exited with code $LASTEXITCODE." -ForegroundColor Yellow
         Write-Host "Check that Python 3.10 or 3.11 is installed and try again."
     } else {
         Write-Host "The AI backend setup finished successfully." -ForegroundColor Green

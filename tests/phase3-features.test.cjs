@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const sharp = require("sharp");
+const isolatedEnv = require("./helpers/isolated-env.js");
 
 const {
   MODEL_CATALOG,
@@ -159,28 +160,34 @@ test("parseCliArgs parses image, compare, video, blend, models, and validates ba
 
 test("compiled CLI executes --help, models --search, and blend end-to-end", async () => {
   const cliEntry = path.join(__dirname, "..", "export", "cli", "upscayl-cli.js");
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "upscayl-cli-profile-"));
+  test.after(() => fs.rmSync(profile, { recursive: true, force: true }));
+  const env = isolatedEnv(profile);
 
   const helpRun = spawnSync(process.execPath, [cliEntry, "--help"], {
     encoding: "utf8",
+    env,
   });
   assert.equal(helpRun.status, 0);
   assert.ok(helpRun.stdout.includes(`Upscayl-Next CLI v${require("../package.json").version} (Sirius)`));
 
   const versionRun = spawnSync(process.execPath, [cliEntry, "--version"], {
     encoding: "utf8",
+    env,
   });
   assert.equal(versionRun.status, 0);
   assert.ok(versionRun.stdout.includes(`v${require("../package.json").version} (Sirius)`));
 
   const badRun = spawnSync(process.execPath, [cliEntry, "unknowncmd"], {
     encoding: "utf8",
+    env,
   });
   assert.equal(badRun.status, 2);
 
   const modelsRun = spawnSync(
     process.execPath,
     [cliEntry, "models", "--search", "anime"],
-    { encoding: "utf8" },
+    { encoding: "utf8", env },
   );
   assert.equal(modelsRun.status, 0);
   assert.ok(modelsRun.stdout.includes("4xHFA2k"));
@@ -204,7 +211,7 @@ test("compiled CLI executes --help, models --search, and blend end-to-end", asyn
     const blendRun = spawnSync(
       process.execPath,
       [cliEntry, "blend", "--a", imgA, "--b", imgB, "-o", tmpDir, "--alpha", "50", "-f", "png"],
-      { encoding: "utf8" },
+      { encoding: "utf8", env },
     );
     assert.equal(blendRun.status, 0, blendRun.stderr);
     assert.ok(blendRun.stdout.includes("Blended image saved:"));

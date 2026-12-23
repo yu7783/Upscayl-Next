@@ -15,6 +15,7 @@ import {
   savedOutputPathAtom,
   overwriteAtom,
   progressAtom,
+  isProcessingAtom,
   scaleAtom,
   customWidthAtom,
   useCustomWidthAtom,
@@ -86,6 +87,7 @@ import { ELECTRON_COMMANDS } from "@common/electron-commands";
 import { getQueueJobType, resolveUpscaylMode } from "@common/resolve-upscayl-mode";
 import useUpscaylVersion from "../hooks/use-upscayl-version";
 import useTranslation from "../hooks/use-translation";
+import useProcessingGuard from "../hooks/use-processing-guard";
 import UpscaylLogo from "./upscayl-logo";
 import SidebarToggleButton from "./sidebar-button";
 
@@ -163,6 +165,7 @@ const Sidebar = ({
 
   const [selectedTab, setSelectedTab] = useAtom(activeTabAtom);
   const [showCloudModal, setShowCloudModal] = useState(false);
+  const [previousTab, setPreviousTab] = useState(0);
 
   // ATOMIC STATES
   const overwrite = useAtomValue(overwriteAtom);
@@ -206,7 +209,12 @@ const Sidebar = ({
   const setUpscaylPass = useSetAtom(upscaylPassAtom);
   const setBatchProgress = useSetAtom(batchProgressAtom);
 
+  // Never a second GPU job next to the running one.
+  const blockWhileProcessing = useProcessingGuard();
+  const isProcessing = useAtomValue(isProcessingAtom);
+
   const upscaylHandler = async () => {
+    if (blockWhileProcessing()) return;
     logit("🔄 Resetting Upscaled Image Path");
     setUpscaledImagePath("");
     setUpscaledBatchFolderPath("");
@@ -378,6 +386,7 @@ const Sidebar = ({
   };
 
   const roiUpscaleHandler = async () => {
+    if (blockWhileProcessing()) return;
     if (!imagePath) {
       toast({
         title: t("ERRORS.NO_IMAGE_ERROR.TITLE"),
@@ -443,6 +452,7 @@ const Sidebar = ({
     trimEndSeconds?: number | null;
     resumable?: boolean;
   }) => {
+    if (blockWhileProcessing()) return;
     if (!videoPath) {
       toast({
         title: t("ERRORS.NO_IMAGE_ERROR.TITLE"),
@@ -528,6 +538,7 @@ const Sidebar = ({
   };
 
   const batchVideoHandler = async () => {
+    if (blockWhileProcessing()) return;
     if (videoBatchPaths.length === 0) {
       toast({
         title: t("ERRORS.NO_IMAGE_ERROR.TITLE"),
@@ -823,7 +834,12 @@ const Sidebar = ({
 
         <Tabs
           selectedTab={selectedTab}
-          setSelectedTab={setSelectedTab}
+          setSelectedTab={(tab) => {
+            // Settings goes back to the tab it was opened from.
+            if (selectedTab !== 2) setPreviousTab(selectedTab);
+            setSelectedTab(tab);
+          }}
+          locked={isProcessing}
           onOpenModelManager={() => setModelManagerOpen(true)}
           onOpenQueue={() => setQueueDrawerOpen(true)}
           queueActiveCount={queueSummary.pending + queueSummary.running}
@@ -879,7 +895,7 @@ const Sidebar = ({
               show={showCloudModal}
               setShow={setShowCloudModal}
               setDontShowCloudModal={setDontShowCloudModal}
-              onClose={() => setSelectedTab(0)}
+              onClose={() => setSelectedTab(previousTab)}
             />
           </div>
         )}

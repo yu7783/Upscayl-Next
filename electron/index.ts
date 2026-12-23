@@ -9,7 +9,11 @@ import selectFolder from "./commands/select-folder";
 import selectFile from "./commands/select-file";
 import selectComic from "./commands/select-comic";
 import { handleSyncExplorerMenu } from "./commands/explorer-menu";
-import { claimSingleInstance, handleGetOpenedPaths } from "./utils/opened-paths";
+import {
+  claimSingleInstance,
+  handleGetOpenedPaths,
+  useSafeWorkingDirectory,
+} from "./utils/opened-paths";
 import selectVideo, { selectMultipleVideos } from "./commands/select-video";
 import videoUpscayl, { resumeVideoSession } from "./commands/video-upscayl";
 import batchVideoUpscayl from "./commands/batch-video-upscayl";
@@ -56,6 +60,7 @@ import { closeMetadataTool } from "./utils/copy-metadata";
 import { cleanupAllTempDirs, setTurnOffNotifications } from "./utils/config-variables";
 import { stopAllJobs } from "./utils/job-context";
 import path from "path";
+import runAll from "../common/run-all";
 
 // INITIALIZATION
 log.initialize({ preload: true });
@@ -65,6 +70,11 @@ const isHeadlessCliMode = cliFlagIndex !== -1;
 
 // Files opened from Explorer go to the window that is already there.
 if (!isHeadlessCliMode && !claimSingleInstance()) app.exit(0);
+
+// Explorer starts the app inside the folder of the opened file, and Windows
+// looks for programs and libraries there first. Leave it once the command line
+// has been resolved. The command line mode keeps it for its relative paths.
+if (!isHeadlessCliMode && app.isPackaged) useSafeWorkingDirectory();
 
 app.on("ready", async () => {
   if (isHeadlessCliMode) {
@@ -125,10 +135,11 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", () => {
-  stopAllJobs();
-  cancelFfmpegInstall();
-  closeMetadataTool();
-  cleanupAllTempDirs();
+  // Each step runs even if an earlier one fails.
+  runAll(
+    [stopAllJobs, cancelFfmpegInstall, closeMetadataTool, cleanupAllTempDirs],
+    (error) => log.error("Clean up before quitting failed:", error),
+  );
 });
 
 // ! ENABLE THIS FOR MACOS APP STORE BUILD

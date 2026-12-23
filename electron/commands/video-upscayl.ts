@@ -18,12 +18,14 @@ import {
 } from "../utils/job-context";
 import { getUniqueOutputPath } from "../utils/unique-output-path";
 import { writeBufferToStream } from "../utils/stream-write";
+import { windowUi } from "../utils/window-ui";
 import logit from "../utils/logit";
 import { spawnUpscayl } from "../utils/spawn-upscayl";
 import { getBatchArguments } from "../utils/get-arguments";
 import { modelsPath } from "../utils/get-resource-paths";
 import { ELECTRON_COMMANDS } from "../../common/electron-commands";
 import {
+  HardwareVideoEncoder,
   VideoDoneInfo,
   VideoIntermediateFormat,
   VideoInterpolationEngine,
@@ -58,6 +60,7 @@ import {
   buildVideoExtractArgs,
   buildVideoOutputFilename,
   calculateVideoOverallProgress,
+  estimateVideoOutputDimensions,
   computeChunkRanges,
   computeOptimalChunkSize,
   getVideoThreadCount,
@@ -68,9 +71,16 @@ import {
   resolveVideoTrimRange,
   scaleRationalFps,
 } from "../../common/video-upscayl-helpers";
+import { isHdrSource } from "../../common/video-color";
 import { isUpscalerError } from "../../common/upscaler-output";
 import { runGifUpscaylJob } from "./gif-upscayl";
-import { checkFfmpegStatus, probeVideoMediaInfo } from "./video-info";
+import {
+  canEncodeAtSize,
+  checkFfmpegStatus,
+  hasToneMapFilters,
+  probeVideoMediaInfo,
+  readEncoderTag,
+} from "./video-info";
 import {
   discardVideoSession,
   getVideoSessionDir,
@@ -228,11 +238,27 @@ async function processVideo(
     );
   }
 
+  const sourceStat = fs.statSync(inputVideo);
+  // Sessions of older versions have neither value.
+  if (
+    manifest &&
+    ((manifest.sourceSize !== undefined &&
+      manifest.sourceSize !== sourceStat.size) ||
+      (manifest.sourceMtimeMs !== undefined &&
+        Math.abs(manifest.sourceMtimeMs - sourceStat.mtimeMs) > 1))
+  ) {
+    throw new Error(
+      "The source video was changed or replaced since this session was started, so it cannot be resumed. Discard the session and start the video again.",
+    );
+  }
+
+  const probed = probeVideoMediaInfo(inputVideo);
   const mediaInfo = manifest
     ? {
         path: manifest.inputVideo,
-        width: 0,
-        height: 0,
+        width: probed?.width ?? 0,
+        height: probed?.height ?? 0,
+        color: probed?.color,
         fps: manifest.fps,
         fpsRational: manifest.fpsRational,
         duration: manifest.duration,
@@ -240,10 +266,10 @@ async function processVideo(
         hasAudio: manifest.hasAudio,
         videoCodec: null,
         audioCodec: null,
-        sourceStreams: null,
+        sourceStreams: probed?.sourceStreams ?? null,
         fileSize: 0,
       }
-    : probeVideoMediaInfo(inputVideo);
+    : probed;
 
   if (!mediaInfo) {
     throw new Error(
@@ -318,10 +344,59 @@ async function processVideo(
       : (payload.videoQuality ?? "balanced"),
   });
 
-  const selectedHwEncoder = useHardwareEncoding
+  const outputSize = estimateVideoOutputDimensions({
+    width: mediaInfo.width,
+    height: mediaInfo.height,
+    scale,
+    useCustomWidth,
+    customWidth: Number(customWidth),
+  });
+  const fitsEncoder = (encoder: HardwareVideoEncoder) =>
+    !outputSize ||
+    canEncodeAtSize(ffmpegBin, encoder, outputSize.width, outputSize.height);
+
+  let selectedHwEncoder = useHardwareEncoding
     ? resolveHardwareEncoder(encodingProfile.codec, ffmpegStatus.hwEncoders)
     : null;
+  if (selectedHwEncoder && !fitsEncoder(selectedHwEncoder)) {
+    callbacks.onWarning?.(
+      `${selectedHwEncoder} cannot encode ${outputSize!.width}x${outputSize!.height}. Using the slower ${encodingProfile.videoEncoder} instead.`,
+    );
+    selectedHwEncoder = null;
+  }
+
+  // Segments are joined without re-encoding, so a resumed session has to stay
+  // with the encoder that made the finished ones.
+  let previousEncoder = manifest?.usedEncoder ?? null;
+  const finishedChunks = manifest?.completedChunks.length ?? 0;
+  if (manifest && !previousEncoder && finishedChunks > 0) {
+    // Sessions of older versions did not note it.
+    previousEncoder =
+      readEncoderTag(
+        path.join(
+          getVideoSessionDir(manifest.sessionId),
+          "segments",
+          segmentFileName(
+            manifest.completedChunks[0],
+            encodingProfile.container,
+          ),
+        ),
+      ) ?? "unknown";
+  }
+  if (previousEncoder === encodingProfile.videoEncoder) {
+    selectedHwEncoder = null;
+  } else {
+    const previousHw = ffmpegStatus.hwEncoders.find(
+      (encoder) => encoder === previousEncoder,
+    );
+    if (previousHw && fitsEncoder(previousHw)) selectedHwEncoder = previousHw;
+  }
   const usedEncoderLabel = selectedHwEncoder ?? encodingProfile.videoEncoder;
+
+  const legacyColor = Boolean(manifest && !manifest.colorPipeline);
+  const sourceColor = legacyColor ? null : (mediaInfo.color ?? null);
+  const hdr = sourceColor !== null && isHdrSource(sourceColor);
+  const toneMap = hdr && hasToneMapFilters(ffmpegBin);
 
   // Decide active interpolation engine when frameInterpolation > 1
   const useRife =
@@ -344,22 +419,22 @@ async function processVideo(
 
   const scaleLabel = useCustomWidth ? `${customWidth}px` : `${scale}x`;
   const inputParsed = path.parse(inputVideo);
-  const outputFile = manifest
-    ? manifest.outputFile
-    : getUniqueOutputPath(
-        outputBasePath,
-        buildVideoOutputFilename({
-          inputName: inputParsed.name,
-          model,
-          scale,
-          useCustomWidth,
-          customWidth,
-          codec: encodingProfile.codec,
-          container: encodingProfile.container,
-          trimRange,
-          interpolationFactor: frameInterpolation,
-        }),
-      );
+  const outputName = buildVideoOutputFilename({
+    inputName: inputParsed.name,
+    model,
+    scale,
+    useCustomWidth,
+    customWidth,
+    codec: encodingProfile.codec,
+    container: encodingProfile.container,
+    trimRange,
+    interpolationFactor: frameInterpolation,
+  });
+  // A file that appeared since the session was started is not ours to replace.
+  let outputFile =
+    manifest && !fs.existsSync(manifest.outputFile)
+      ? manifest.outputFile
+      : getUniqueOutputPath(outputBasePath, outputName);
 
   const sessionId = manifest
     ? manifest.sessionId
@@ -382,6 +457,37 @@ async function processVideo(
     if (resumable) saveVideoSessionManifest(current);
   };
 
+  // FFmpeg writes here. Only a complete video gets the real name.
+  const partialOutput = path.join(
+    path.dirname(outputFile),
+    `upscayl-part-${sessionId}.${encodingProfile.container}`,
+  );
+  const removePartialOutput = async () => {
+    try {
+      // A process that was just killed can hold the file a little longer.
+      await fs.promises.rm(partialOutput, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 200,
+      });
+    } catch (error) {
+      logit("⚠️ Could not remove incomplete output video: ", error);
+    }
+  };
+  const publishOutput = () => {
+    if (!fs.existsSync(partialOutput) || fs.statSync(partialOutput).size === 0) {
+      throw new Error(
+        "FFmpeg completed, but the output video file was missing or empty.",
+      );
+    }
+    // Something else may have taken the name meanwhile.
+    if (fs.existsSync(outputFile)) {
+      outputFile = getUniqueOutputPath(outputBasePath, outputName);
+    }
+    fs.renameSync(partialOutput, outputFile);
+  };
+
   const inputFramesDir = path.join(workRoot, "input");
   const segmentsDir = path.join(workRoot, "segments");
   fs.mkdirSync(inputFramesDir, { recursive: true });
@@ -389,7 +495,7 @@ async function processVideo(
     fs.mkdirSync(segmentsDir, { recursive: true });
   }
 
-  const cleanupWorkRoot = (removePartialOutput = false) => {
+  const cleanupWorkRoot = () => {
     if (!resumable) {
       try {
         fs.rmSync(workRoot, { recursive: true, force: true });
@@ -397,15 +503,6 @@ async function processVideo(
         logit("🧹 Removed video temporary folder");
       } catch (error) {
         logit("⚠️ Could not remove video temporary folder: ", error);
-      }
-    }
-
-    if (removePartialOutput && fs.existsSync(outputFile)) {
-      try {
-        fs.unlinkSync(outputFile);
-        logit("🧹 Removed incomplete output video: ", outputFile);
-      } catch (error) {
-        logit("⚠️ Could not remove incomplete output video: ", error);
       }
     }
   };
@@ -465,7 +562,10 @@ async function processVideo(
   const cpuCount = os.cpus().length;
   const effectiveDuration = trimRange ? trimRange.duration : mediaInfo.duration;
 
-  const runExtractPass = (useHwDecode: boolean): Promise<number> =>
+  const runExtractPass = (
+    framesDir: string,
+    useHwDecode: boolean,
+  ): Promise<number> =>
     new Promise((resolve, reject) => {
       logit(
         `🎞 Extracting video frames (${intermediateFormat.toUpperCase()}, ${
@@ -478,12 +578,14 @@ async function processVideo(
 
       const extractArgs = buildVideoExtractArgs({
         inputVideo,
-        outputPattern: path.join(inputFramesDir, `frame_%08d${frameExt}`),
+        outputPattern: path.join(framesDir, `frame_%08d${frameExt}`),
         fpsRational: mediaInfo.fpsRational,
         intermediateFormat,
         useHwDecode,
         trimStartSeconds: trimRange?.start ?? null,
         trimDurationSeconds: trimRange?.duration ?? null,
+        sourceColor,
+        toneMap,
       });
 
       const child = spawn(ffmpegBin, extractArgs, { windowsHide: true });
@@ -532,7 +634,7 @@ async function processVideo(
         }
 
         const frames = fs
-          .readdirSync(inputFramesDir)
+          .readdirSync(framesDir)
           .filter((file) => file.toLowerCase().endsWith(frameExt))
           .sort();
 
@@ -553,18 +655,47 @@ async function processVideo(
       });
     });
 
-  const extractFrames = async (): Promise<number> => {
+  const extractFrames = async (framesDir: string): Promise<number> => {
+    if (hdr && !toneMap) {
+      callbacks.onWarning?.(
+        "This is an HDR video, but this FFmpeg build cannot tone-map it (zscale and tonemap filters are missing). Colours of the result may look washed out.",
+      );
+    }
     try {
-      return await runExtractPass(true);
+      return await runExtractPass(framesDir, true);
     } catch (err: any) {
       if (job.stopped) throw err;
       logit(
         "⚠️ Hardware-accelerated frame decode failed; falling back to software decode: ",
         err?.message ?? err,
       );
-      fs.rmSync(inputFramesDir, { recursive: true, force: true });
-      fs.mkdirSync(inputFramesDir, { recursive: true });
-      return await runExtractPass(false);
+      fs.rmSync(framesDir, { recursive: true, force: true });
+      fs.mkdirSync(framesDir, { recursive: true });
+      return await runExtractPass(framesDir, false);
+    }
+  };
+
+  /** Bring back frames of unfinished chunks that are no longer in the session. */
+  const restoreInputFrames = async (names: string[]) => {
+    const restoreDir = path.join(workRoot, "input_restore");
+    fs.rmSync(restoreDir, { recursive: true, force: true });
+    fs.mkdirSync(restoreDir, { recursive: true });
+    try {
+      // Extracting elsewhere first: a stop must not leave half a frame behind.
+      await extractFrames(restoreDir);
+      if (names.some((name) => !fs.existsSync(path.join(restoreDir, name)))) {
+        throw new Error(
+          "Extracted frames of this session are missing and the source video no longer yields them. Discard the session and start the video again.",
+        );
+      }
+      for (const name of names) {
+        fs.renameSync(
+          path.join(restoreDir, name),
+          path.join(inputFramesDir, name),
+        );
+      }
+    } finally {
+      fs.rmSync(restoreDir, { recursive: true, force: true });
     }
   };
 
@@ -624,6 +755,8 @@ async function processVideo(
 
         const tracked: TrackedChildProcess = upscayl;
         job.track(tracked);
+        // Nothing reads it, and a full pipe would block the Python worker.
+        upscayl.process.stdout?.resume();
 
         let uniqueDone = 0;
         let retrying = false;
@@ -763,6 +896,7 @@ async function processVideo(
         kill: () => child.kill(),
       };
       job.track(tracked);
+      child.stdout.resume();
 
       let stderrTail = "";
       child.stderr.on("data", (d) => {
@@ -899,7 +1033,7 @@ async function processVideo(
    */
   const sendFrame = async (
     encoder: ChildProcessWithoutNullStreams,
-    encoderClosed: Promise<void>,
+    encoderClosed: Promise<unknown>,
     frame: Buffer,
   ) => {
     try {
@@ -920,11 +1054,21 @@ async function processVideo(
     if (manifest) {
       totalFrames = manifest.totalFrames;
       chunkSize = manifest.chunkSize;
+      if (previousEncoder && previousEncoder !== usedEncoderLabel) {
+        callbacks.onWarning?.(
+          `The encoder of this session (${previousEncoder}) is not available. Finished parts are processed again with ${usedEncoderLabel}.`,
+        );
+        manifest.completedChunks = [];
+        manifest.skippedDuplicateFrames = 0;
+      }
+      manifest.usedEncoder = usedEncoderLabel;
+      manifest.outputFile = outputFile;
+      saveManifest(manifest);
       logit(
         `♻️ Resuming video session ${sessionId}: ${manifest.completedChunks.length}/${manifest.totalChunks} chunks already done`,
       );
     } else {
-      totalFrames = await extractFrames();
+      totalFrames = await extractFrames(inputFramesDir);
       if (job.stopped) {
         throw new Error(STOPPED_ERROR);
       }
@@ -965,6 +1109,10 @@ async function processVideo(
           totalChunks: initialChunks.length,
           completedChunks: [],
           skippedDuplicateFrames: 0,
+          sourceSize: sourceStat.size,
+          sourceMtimeMs: sourceStat.mtimeMs,
+          usedEncoder: usedEncoderLabel,
+          colorPipeline: 1,
           createdAt: Date.now(),
           updatedAt: Date.now(),
         };
@@ -983,11 +1131,35 @@ async function processVideo(
     // while chunk N+1 upscales on GPU. Completed chunks are saved to manifest.
     // -------------------------------------------------------------------------
     if (useSegments && manifest) {
+      const pendingFrames: string[] = [];
       let completedFramesCount = 0;
       for (const r of chunks) {
         if (completedSet.has(r.chunkIndex)) {
+          const segment = path.join(
+            segmentsDir,
+            segmentFileName(r.chunkIndex, encodingProfile.container),
+          );
+          if (!fs.existsSync(segment) || fs.statSync(segment).size === 0) {
+            completedSet.delete(r.chunkIndex);
+          }
+        }
+        if (!completedSet.has(r.chunkIndex)) {
+          for (let idx = r.start + 1; idx <= r.end; idx += 1) {
+            pendingFrames.push(frameFileName(idx, frameExt));
+          }
+        }
+        if (completedSet.has(r.chunkIndex)) {
           completedFramesCount += r.end - r.start;
         }
+      }
+      manifest.completedChunks = Array.from(completedSet).sort((a, b) => a - b);
+
+      if (
+        pendingFrames.some(
+          (name) => !fs.existsSync(path.join(inputFramesDir, name)),
+        )
+      ) {
+        await restoreInputFrames(pendingFrames);
       }
 
       let segmentError: Error | null = null;
@@ -1072,6 +1244,7 @@ async function processVideo(
             ffmpegInterpolateFps: useFfmpegMci ? targetOutputFpsRational : null,
             interpolatedFrameCount: plan.emitOrder.length * frameInterpolation,
             segmentOnly: true,
+            legacyColor,
           });
 
           const segEncoder = spawn(ffmpegBin, segEncodeArgs, {
@@ -1086,18 +1259,14 @@ async function processVideo(
           job.track(trackedSeg);
 
           let segStderr = "";
-          const segClosePromise = new Promise<void>((resolve, reject) => {
+          const segClosePromise = new Promise<number | null>((resolve, reject) => {
             segEncoder.stderr.on("data", (d) => {
               segStderr = (segStderr + d.toString()).slice(-STDERR_TAIL_LIMIT);
             });
             segEncoder.on("error", (err) => reject(err));
             segEncoder.on("close", (code) => {
               job.untrack(trackedSeg);
-              if (job.stopped) {
-                resolve();
-                return;
-              }
-              if (code !== 0) {
+              if (code !== 0 && !job.stopped) {
                 reject(
                   new Error(
                     `FFmpeg segment encode failed (exit ${code}). ${extractLastErrorLine(segStderr)}`,
@@ -1105,7 +1274,7 @@ async function processVideo(
                 );
                 return;
               }
-              resolve();
+              resolve(code);
             });
           });
           segClosePromise.catch(() => {});
@@ -1140,23 +1309,22 @@ async function processVideo(
             }
           }
 
-          if (job.stopped) {
+          // A stop kills the encoder, which leaves a truncated segment. Only
+          // exit code 0 after all frames proves that it is complete.
+          let finished = false;
+          if (!job.stopped) {
+            segEncoder.stdin.end();
+            finished = (await segClosePromise) === 0;
+          }
+          if (!finished) {
             try {
               segEncoder.stdin.destroy();
               segEncoder.kill();
             } catch {}
+            await segClosePromise.catch(() => {});
             await fs.promises.rm(tmpSegmentPath, { force: true }).catch(() => {});
           } else {
-            segEncoder.stdin.end();
-            await segClosePromise;
             fs.renameSync(tmpSegmentPath, segmentPath);
-
-            // Only delete source input frames for this chunk AFTER segment succeeds
-            for (const fName of chunkFrames) {
-              await fs.promises
-                .unlink(path.join(inputFramesDir, fName))
-                .catch(() => {});
-            }
 
             completedSet.add(chunkIndex);
             manifest!.completedChunks = Array.from(completedSet).sort(
@@ -1165,6 +1333,14 @@ async function processVideo(
             manifest!.skippedDuplicateFrames = totalSkippedDuplicates;
             manifest!.updatedAt = Date.now();
             saveManifest(manifest!);
+
+            // Only delete source input frames for this chunk AFTER the segment
+            // is recorded as done.
+            for (const fName of chunkFrames) {
+              await fs.promises
+                .unlink(path.join(inputFramesDir, fName))
+                .catch(() => {});
+            }
 
             emitProgress("upscaling", afterCompletedFrames / totalFrames, {
               message: `Upscaling frames... ${afterCompletedFrames}/${totalFrames}`,
@@ -1198,16 +1374,7 @@ async function processVideo(
         if (segmentError) throw segmentError;
 
         // Skip chunks already completed in a previous run
-        if (completedSet.has(range.chunkIndex)) {
-          const existingSeg = path.join(
-            segmentsDir,
-            segmentFileName(range.chunkIndex, encodingProfile.container),
-          );
-          if (fs.existsSync(existingSeg) && fs.statSync(existingSeg).size > 0) {
-            continue;
-          }
-          completedSet.delete(range.chunkIndex);
-        }
+        if (completedSet.has(range.chunkIndex)) continue;
 
         const chunkFrames: string[] = [];
         for (let idx = range.start + 1; idx <= range.end; idx += 1) {
@@ -1298,7 +1465,7 @@ async function processVideo(
 
       if (job.stopped) {
         if (!resumable) {
-          cleanupWorkRoot(true);
+          cleanupWorkRoot();
           return null;
         }
         logit(
@@ -1331,7 +1498,7 @@ async function processVideo(
       const concatArgs = buildVideoConcatArgs({
         concatListPath,
         inputVideo,
-        outputFile,
+        outputFile: partialOutput,
         codec: encodingProfile.codec,
         container: encodingProfile.container,
         keepAudio,
@@ -1345,9 +1512,10 @@ async function processVideo(
         concatArgs,
         "FFmpeg failed while finalizing the upscaled video",
       );
+      publishOutput();
 
       if (resumable) discardVideoSession(sessionId);
-      else cleanupWorkRoot(false);
+      else cleanupWorkRoot();
     } else {
       // -----------------------------------------------------------------------
       // MODE B: Direct Streaming Pipe Pipeline (non-resumable fast path)
@@ -1355,7 +1523,7 @@ async function processVideo(
       const encodeArgs = buildVideoEncodeArgs({
         fpsRational: mediaInfo.fpsRational,
         inputVideo,
-        outputFile,
+        outputFile: partialOutput,
         codec: encodingProfile.codec,
         container: encodingProfile.container,
         quality: encodingProfile.quality,
@@ -1574,7 +1742,9 @@ async function processVideo(
           spawnedEncoder.stdin.destroy();
           spawnedEncoder.kill();
         } catch {}
-        cleanupWorkRoot(true);
+        await encoderClosePromise.catch(() => {});
+        await removePartialOutput();
+        cleanupWorkRoot();
         return null;
       }
 
@@ -1590,11 +1760,13 @@ async function processVideo(
       await encoderClosePromise;
 
       if (job.stopped) {
-        cleanupWorkRoot(true);
+        await removePartialOutput();
+        cleanupWorkRoot();
         return null;
       }
 
-      cleanupWorkRoot(false);
+      publishOutput();
+      cleanupWorkRoot();
     }
 
     let outputFileSize = 0;
@@ -1643,8 +1815,9 @@ async function processVideo(
     job.killChildren();
     // The background encoder uses the same folder. Let it wind down first.
     await pendingSegmentPromise.catch(() => {});
+    await removePartialOutput();
     if (!resumable) {
-      cleanupWorkRoot(true);
+      cleanupWorkRoot();
     } else if (!manifest) {
       // Nothing to resume yet: do not leave the extracted frames behind.
       discardVideoSession(sessionId);
@@ -1660,45 +1833,38 @@ async function processVideo(
 const videoUpscayl = async (_event, payload: VideoUpscaylPayload) => {
   const mainWindow = getMainWindow();
   if (!mainWindow) return;
+  const ui = windowUi(mainWindow);
 
   const job = startJob("interactive");
 
   try {
     const doneInfo = await runVideoUpscaylJob(job, payload, {
       onProgress: (info, overallFraction) => {
-        if (job.stopped || mainWindow.isDestroyed()) return;
-        mainWindow.webContents.send(
-          ELECTRON_COMMANDS.UPSCAYL_VIDEO_PROGRESS_INFO,
-          info,
-        );
-        mainWindow.webContents.send(
-          ELECTRON_COMMANDS.UPSCAYL_VIDEO_PROGRESS,
-          info.message,
-        );
-        mainWindow.setProgressBar(Math.max(0, Math.min(1, overallFraction)));
+        if (job.stopped) return;
+        ui.send(ELECTRON_COMMANDS.UPSCAYL_VIDEO_PROGRESS_INFO, info);
+        ui.send(ELECTRON_COMMANDS.UPSCAYL_VIDEO_PROGRESS, info.message);
+        ui.setProgressBar(Math.max(0, Math.min(1, overallFraction)));
       },
-      onWarning: (message) => {
-        if (!mainWindow || mainWindow.isDestroyed()) return;
-        mainWindow.webContents.send(ELECTRON_COMMANDS.UPSCAYL_WARNING, message);
-      },
+      onWarning: (message) =>
+        ui.send(ELECTRON_COMMANDS.UPSCAYL_WARNING, message),
     });
 
     if (job.superseded) return;
-    mainWindow.setProgressBar(-1);
+    ui.setProgressBar(-1);
     if (!doneInfo) {
       return;
     }
 
-    mainWindow.webContents.send(ELECTRON_COMMANDS.UPSCAYL_VIDEO_DONE, doneInfo);
+    ui.send(ELECTRON_COMMANDS.UPSCAYL_VIDEO_DONE, doneInfo);
     showNotification("Upscayl-Next", "Video upscaled successfully!");
   } catch (error: any) {
-    mainWindow.setProgressBar(-1);
+    ui.setProgressBar(-1);
     const message =
       error instanceof Error
         ? error.message
         : `Video upscaling failed: ${error}`;
     logit("❌ Video upscaling failed: ", message);
-    mainWindow.webContents.send(ELECTRON_COMMANDS.UPSCAYL_ERROR, message);
+    ui.send(ELECTRON_COMMANDS.UPSCAYL_ERROR, message);
   } finally {
     finishJob(job);
   }
@@ -1709,7 +1875,7 @@ export const resumeVideoSession = async (_event, sessionId: string) => {
   const mainWindow = getMainWindow();
   if (!mainWindow) return;
   if (!manifest) {
-    mainWindow.webContents.send(
+    windowUi(mainWindow).send(
       ELECTRON_COMMANDS.UPSCAYL_ERROR,
       `Video session not found: ${sessionId}`,
     );

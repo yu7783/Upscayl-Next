@@ -28,6 +28,8 @@ type MultiModelCompareViewProps = {
   outputPath: string | null;
   results: MultiModelResult[];
   wasStopped: boolean;
+  /** The run still writes results: none may be discarded yet. */
+  isRunning?: boolean;
   zoomAmount: string;
   onUpdateResults?: React.Dispatch<React.SetStateAction<MultiModelResult[]>>;
   roiPreview?: {
@@ -49,6 +51,7 @@ const MultiModelCompareView = ({
   outputPath,
   results,
   wasStopped,
+  isRunning = false,
   zoomAmount,
   onUpdateResults,
   roiPreview,
@@ -134,7 +137,7 @@ const MultiModelCompareView = ({
     options[0];
 
   const discardModels = async (modelIdsToTrash: string[]) => {
-    if (isTrashing || modelIdsToTrash.length === 0) return;
+    if (isRunning || isTrashing || modelIdsToTrash.length === 0) return;
     const toTrashSet = new Set(modelIdsToTrash);
     const filePaths = results
       .filter((r) => toTrashSet.has(r.modelId) && r.outputPath)
@@ -155,9 +158,6 @@ const MultiModelCompareView = ({
         const kept = results.find((r) => r.outputPath === failure.path);
         if (kept) toTrashSet.delete(kept.modelId);
       }
-      if (res.failed.length > 0) {
-        toast({ description: res.failed[0].error });
-      }
       if (onUpdateResults) {
         onUpdateResults((prev) =>
           prev.filter((r) => !toTrashSet.has(r.modelId)),
@@ -166,6 +166,11 @@ const MultiModelCompareView = ({
       const remaining = results.filter(
         (r) => !toTrashSet.has(r.modelId) && r.status === "done",
       );
+      // Only one toast is shown at a time, so a failure comes first.
+      if (res.failed.length > 0) {
+        toast({ description: res.failed[0].error });
+        return;
+      }
       toast({
         description:
           remaining.length === 0
@@ -422,7 +427,7 @@ const MultiModelCompareView = ({
                 <button
                   type="button"
                   className="btn btn-success btn-xs"
-                  disabled={isTrashing}
+                  disabled={isRunning || isTrashing}
                   onClick={() => keepOnlyModel(rightOption.id)}
                 >
                   ✅ {t("MULTI_MODEL.KEEP_WINNER")}
@@ -625,7 +630,7 @@ const MultiModelCompareView = ({
                           <button
                             type="button"
                             className="btn btn-success btn-xs"
-                            disabled={isTrashing}
+                            disabled={isRunning || isTrashing}
                             title={t("MULTI_MODEL.KEEP_THIS_WINNER")}
                             onClick={() => keepOnlyModel(item.id)}
                           >
@@ -635,7 +640,7 @@ const MultiModelCompareView = ({
                         <button
                           type="button"
                           className="btn btn-error btn-ghost btn-xs"
-                          disabled={isTrashing}
+                          disabled={isRunning || isTrashing}
                           title={t("MULTI_MODEL.DISCARD_THIS")}
                           onClick={() => discardModels([item.id])}
                         >

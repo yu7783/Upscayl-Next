@@ -158,6 +158,44 @@ const VALID_QUALITIES = new Set<VideoQualityPreset>([
   "compact",
 ]);
 
+/** An integer within the range, or the fallback. */
+const integerIn = <T>(
+  value: unknown,
+  min: number,
+  max: number,
+  fallback: T,
+): number | T =>
+  typeof value === "number" &&
+  Number.isInteger(value) &&
+  value >= min &&
+  value <= max
+    ? value
+    : fallback;
+
+/** Model names become a program argument and part of a file name. */
+const toModelName = (value: unknown): string | null => {
+  const name = typeof value === "string" ? value.trim() : "";
+  const unsafe =
+    !name ||
+    name.length > 200 ||
+    name.startsWith("-") ||
+    name.includes("..") ||
+    /[<>:"/\\|?*\x00-\x1f]/.test(name);
+  return unsafe ? null : name;
+};
+
+/** The same range as the slider and the command line: 1 to 16. */
+const toScale = (value: unknown): string => {
+  const text = typeof value === "string" ? value.trim() : "";
+  return /^([1-9]|1[0-6])$/.test(text) ? text : "4";
+};
+
+/** "load:proc:save", as accepted by the settings field. */
+const toThreads = (value: unknown): string | null => {
+  const text = typeof value === "string" ? value.trim() : "";
+  return /^[1-9]\d?:[1-9]\d?:[1-9]\d?$/.test(text) ? text : null;
+};
+
 export function sanitizeRecipe(raw: any): UpscaylRecipe | null {
   if (!raw || typeof raw !== "object") return null;
   const name = typeof raw.name === "string" ? raw.name.trim() : "";
@@ -185,36 +223,25 @@ export function sanitizeRecipe(raw: any): UpscaylRecipe | null {
         ? raw.createdAt
         : Date.now(),
     settings: {
-      model:
-        typeof s.model === "string" && s.model.trim()
-          ? s.model.trim()
-          : "upscayl-standard-4x",
+      model: toModelName(s.model) ?? "upscayl-standard-4x",
       multiModelMode: Boolean(s.multiModelMode),
       compareModels: Array.isArray(s.compareModels)
-        ? s.compareModels.filter((m: any) => typeof m === "string" && m.trim())
+        ? s.compareModels.map(toModelName).filter(Boolean)
         : ["upscayl-standard-4x", "high-fidelity-4x"],
-      scale:
-        typeof s.scale === "string" && s.scale.trim() ? s.scale.trim() : "4",
+      scale: toScale(s.scale),
       doubleUpscayl: Boolean(s.doubleUpscayl),
       saveImageAs: VALID_FORMATS.has(s.saveImageAs) ? s.saveImageAs : "png",
       compression:
         typeof s.compression === "number" && Number.isFinite(s.compression)
           ? Math.max(0, Math.min(100, Math.round(s.compression)))
           : 0,
+      // 0 and null are automatic. upscayl-bin refuses tiles below 32.
       tileSize:
-        typeof s.tileSize === "number" && Number.isFinite(s.tileSize)
-          ? s.tileSize
-          : null,
+        s.tileSize === 0 ? 0 : integerIn(s.tileSize, 32, 4096, null),
       ttaMode: Boolean(s.ttaMode),
-      threads:
-        typeof s.threads === "string" && s.threads.trim()
-          ? s.threads.trim()
-          : null,
+      threads: toThreads(s.threads),
       useCustomWidth: Boolean(s.useCustomWidth),
-      customWidth:
-        typeof s.customWidth === "number" && Number.isFinite(s.customWidth)
-          ? Math.max(0, Math.round(s.customWidth))
-          : 0,
+      customWidth: integerIn(s.customWidth, 0, 32768, 0),
       videoCodec: VALID_CODECS.has(s.videoCodec) ? s.videoCodec : "h264",
       videoContainer: VALID_CONTAINERS.has(s.videoContainer)
         ? s.videoContainer
@@ -233,10 +260,7 @@ export function sanitizeRecipe(raw: any): UpscaylRecipe | null {
         typeof s.blendAlpha === "number" && Number.isFinite(s.blendAlpha)
           ? Math.max(0, Math.min(100, Math.round(s.blendAlpha)))
           : 100,
-      blendSecondModel:
-        typeof s.blendSecondModel === "string" && s.blendSecondModel.trim()
-          ? s.blendSecondModel.trim()
-          : null,
+      blendSecondModel: toModelName(s.blendSecondModel),
       faceRestore: Boolean(s.faceRestore),
       faceRestoreStrength:
         typeof s.faceRestoreStrength === "number" &&
@@ -274,4 +298,25 @@ export function parseRecipesJson(jsonText: string): UpscaylRecipe[] {
     }
   }
   return valid;
+}
+
+/**
+ * Give imported recipes an id of their own where theirs is taken or belongs to
+ * the built in ones: those could be neither selected nor deleted.
+ */
+export function assignRecipeIds(
+  imported: UpscaylRecipe[],
+  existing: UpscaylRecipe[],
+): UpscaylRecipe[] {
+  const taken = new Set([...BUILTIN_RECIPES, ...existing].map((r) => r.id));
+  let counter = 0;
+  return imported.map((recipe) => {
+    let { id } = recipe;
+    while (taken.has(id) || id.startsWith("builtin-")) {
+      counter += 1;
+      id = `custom-${Date.now()}-${counter}`;
+    }
+    taken.add(id);
+    return { ...recipe, id };
+  });
 }

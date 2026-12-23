@@ -32,6 +32,7 @@ function ProgressBar({
   batchProgress,
   multiModelProgress,
   videoProgress,
+  compact = false,
 }: {
   progress: string;
   batchMode: boolean;
@@ -44,6 +45,8 @@ function ProgressBar({
   };
   multiModelProgress?: MultiModelProgressInfo | null;
   videoProgress?: VideoProgressInfo | null;
+  /** Leave the first results of the run visible behind the panel. */
+  compact?: boolean;
 }) {
   const t = useAtomValue(translationAtom);
   const logit = useLogger();
@@ -285,9 +288,19 @@ function ProgressBar({
     : "";
 
   return (
-    <div className="absolute z-50 flex h-full w-full flex-col items-center justify-center bg-base-300/50 backdrop-blur-lg">
-      <div className="flex w-96 max-w-[90vw] flex-col items-center gap-2 rounded-btn bg-base-100/70 p-5 shadow-xl backdrop-blur-lg">
-        <UpscaylSVGLogo className="spinner h-12 w-12" />
+    <div
+      className={
+        compact
+          ? "absolute bottom-4 left-1/2 z-50 -translate-x-1/2"
+          : "absolute z-50 flex h-full w-full flex-col items-center justify-center bg-base-300/50 backdrop-blur-lg"
+      }
+    >
+      <div
+        className={`flex w-96 max-w-[90vw] flex-col items-center gap-2 rounded-btn shadow-xl backdrop-blur-lg ${
+          compact ? "bg-base-100/95 p-3" : "bg-base-100/70 p-5"
+        }`}
+      >
+        {!compact && <UpscaylSVGLogo className="spinner h-12 w-12" />}
 
         {multiModelLabel && (
           <p className="badge badge-primary badge-sm max-w-full truncate">
@@ -373,9 +386,11 @@ function ProgressBar({
             {videoProgress?.message || progress}
           </p>
 
-          <p className="animate-pulse rounded-full px-2 pb-3 text-xs font-medium text-neutral-content/50">
-            {t("APP.PROGRESS_BAR.IN_PROGRESS_TITLE")}
-          </p>
+          {!compact && (
+            <p className="animate-pulse rounded-full px-2 pb-3 text-xs font-medium text-neutral-content/50">
+              {t("APP.PROGRESS_BAR.IN_PROGRESS_TITLE")}
+            </p>
+          )}
         </div>
 
         <button onClick={stopHandler} className="btn btn-outline">

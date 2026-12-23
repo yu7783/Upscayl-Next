@@ -1,22 +1,22 @@
 import fs from "fs";
 import path from "path";
 import { shell } from "electron";
-import decodePath from "../../common/decode-path";
 import {
   MultiModelTrashPayload,
   MultiModelTrashResult,
 } from "../../common/types/types";
 import logit from "../utils/logit";
 
+// Paths arrive as they are on disk: "%20" in a name is part of the name.
 const normalizeResolved = (p: string): string => {
-  const resolved = path.resolve(decodePath(p));
+  const resolved = path.resolve(p);
   return process.platform === "win32" ? resolved.toLowerCase() : resolved;
 };
 
 /**
- * Safely move rejected multi-model outputs to the OS Trash (falling back to
- * unlink only when trashItem is unsupported). Never deletes protected paths
- * such as the original source image.
+ * Move rejected multi-model outputs to the OS Trash. A file that cannot go
+ * there is reported as failed, never deleted for good. Protected paths such as
+ * the original source image are left alone.
  */
 export async function handleTrashMultiModelFiles(
   _event: unknown,
@@ -31,40 +31,32 @@ export async function handleTrashMultiModelFiles(
   const trashed: string[] = [];
   const failed: Array<{ path: string; error: string }> = [];
 
-  for (const rawPath of payload?.filePaths ?? []) {
-    if (!rawPath || typeof rawPath !== "string") continue;
-    const decoded = decodePath(rawPath);
-    const key = normalizeResolved(decoded);
+  for (const filePath of payload?.filePaths ?? []) {
+    if (!filePath || typeof filePath !== "string") continue;
 
-    if (protectedSet.has(key)) {
+    if (protectedSet.has(normalizeResolved(filePath))) {
       failed.push({
-        path: decoded,
+        path: filePath,
         error: "Protected source file cannot be discarded.",
       });
       continue;
     }
 
-    if (!fs.existsSync(decoded)) {
-      // Already removed; treat as successfully discarded.
-      trashed.push(decoded);
-      continue;
-    }
-
     try {
-      await shell.trashItem(decoded);
-      trashed.push(decoded);
-      logit("🗑️ Moved to Trash: ", decoded);
-    } catch (trashErr: any) {
-      try {
-        fs.unlinkSync(decoded);
-        trashed.push(decoded);
-        logit("🗑️ Deleted rejected output (trash fallback): ", decoded);
-      } catch (unlinkErr: any) {
-        const msg =
-          unlinkErr?.message ?? trashErr?.message ?? "Failed to discard file";
-        failed.push({ path: decoded, error: msg });
-        logit("❌ Could not discard file: ", decoded, msg);
+      const stat = fs.lstatSync(filePath, { throwIfNoEntry: false });
+      if (!stat) {
+        // Already removed; treat as successfully discarded.
+        trashed.push(filePath);
+        continue;
       }
+      if (!stat.isFile()) throw new Error("Only files can be discarded.");
+      await shell.trashItem(path.resolve(filePath));
+      trashed.push(filePath);
+      logit("🗑️ Moved to Trash: ", filePath);
+    } catch (error: any) {
+      const message = error?.message ?? "Failed to discard file";
+      failed.push({ path: filePath, error: message });
+      logit("❌ Could not discard file: ", filePath, message);
     }
   }
 

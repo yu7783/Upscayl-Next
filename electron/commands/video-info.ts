@@ -11,6 +11,8 @@ import {
 } from "../../common/types/types";
 import { FEATURE_FLAGS } from "../../common/feature-flags";
 import { findVideoStream, parseFrameRate } from "../../common/video-upscayl-helpers";
+import { resolveSourceColor } from "../../common/video-color";
+import { findExecutable } from "../utils/find-executable";
 import { findManagedBinary } from "../utils/ffmpeg-location";
 import { getPlatform } from "../utils/get-device-specs";
 import { execPath } from "../utils/get-resource-paths";
@@ -38,8 +40,11 @@ const hwEncoderCache = new Map<string, HardwareVideoEncoder[]>();
  * 2. Bundled next to `upscayl-bin` inside `resources/bin`
  * 3. The copy installed from inside the app
  * 4. System `PATH`
+ *
+ * Always an absolute path or null: a bare name would let Windows run a program
+ * lying in the current folder.
  */
-export function resolveMediaBinary(tool: "ffmpeg" | "ffprobe"): string {
+export function resolveMediaBinary(tool: "ffmpeg" | "ffprobe"): string | null {
   const envKey =
     tool === "ffmpeg" ? "UPSCAYL_FFMPEG_PATH" : "UPSCAYL_FFPROBE_PATH";
   const fromEnv = process.env[envKey]?.trim();
@@ -53,7 +58,9 @@ export function resolveMediaBinary(tool: "ffmpeg" | "ffprobe"): string {
     return bundled;
   }
 
-  return findManagedBinary(app.getPath("userData"), tool) ?? tool;
+  return (
+    findManagedBinary(app.getPath("userData"), tool) ?? findExecutable(tool)
+  );
 }
 
 const probeBinaryVersion = (binaryPath: string): string | null => {
@@ -77,6 +84,8 @@ const probeBinaryVersion = (binaryPath: string): string | null => {
 const testEncoderWorks = (
   ffmpegBin: string,
   encoder: HardwareVideoEncoder,
+  size = "256x256",
+  timeout = 4000,
 ): boolean => {
   try {
     const result = spawnSync(
@@ -88,7 +97,7 @@ const testEncoderWorks = (
         "-f",
         "lavfi",
         "-i",
-        "color=c=black:s=256x256:d=0.04",
+        `color=c=black:s=${size}:d=0.04`,
         "-frames:v",
         "1",
         "-pix_fmt",
@@ -102,7 +111,7 @@ const testEncoderWorks = (
       {
         encoding: "utf8",
         windowsHide: true,
-        timeout: 4000,
+        timeout,
       },
     );
     return !result.error && result.status === 0;
@@ -177,29 +186,82 @@ export function resolveRifeBinary(): string | null {
     return bundled;
   }
 
-  try {
-    const check = spawnSync(`rife-ncnn-vulkan${binExt()}`, ["-h"], {
+  return findExecutable("rife-ncnn-vulkan");
+}
+
+const encodeSizeCache = new Map<string, boolean>();
+
+/**
+ * Whether a hardware encoder can produce this picture size. The general test
+ * uses a tiny picture, while encoders have limits such as 4096 px for NVENC
+ * H.264.
+ */
+export function canEncodeAtSize(
+  ffmpegBin: string,
+  encoder: HardwareVideoEncoder,
+  width: number,
+  height: number,
+): boolean {
+  const key = `${ffmpegBin}|${encoder}|${width}x${height}`;
+  let works = encodeSizeCache.get(key);
+  if (works === undefined) {
+    works = testEncoderWorks(ffmpegBin, encoder, `${width}x${height}`, 15000);
+    encodeSizeCache.set(key, works);
+  }
+  return works;
+}
+
+/** The encoder FFmpeg noted in a finished segment, such as "libx264". */
+export function readEncoderTag(file: string): string | null {
+  const ffprobeBin = resolveMediaBinary("ffprobe");
+  if (!ffprobeBin) return null;
+  const result = spawnSync(
+    ffprobeBin,
+    [
+      "-v",
+      "error",
+      "-select_streams",
+      "v:0",
+      "-show_entries",
+      "stream_tags=encoder",
+      "-of",
+      "default=nw=1:nk=1",
+      file,
+    ],
+    { encoding: "utf8", windowsHide: true, timeout: 15000 },
+  );
+  return result.stdout?.trim().split(/\s+/)[1] ?? null;
+}
+
+const toneMapCache = new Map<string, boolean>();
+
+/** Whether this FFmpeg build can bring HDR video down to SDR. */
+export function hasToneMapFilters(ffmpegBin: string): boolean {
+  let available = toneMapCache.get(ffmpegBin);
+  if (available === undefined) {
+    const listed = spawnSync(ffmpegBin, ["-hide_banner", "-filters"], {
       encoding: "utf8",
       windowsHide: true,
-      timeout: 3000,
+      timeout: 5000,
     });
-    if (!check.error) {
-      return `rife-ncnn-vulkan${binExt()}`;
-    }
-  } catch {}
-
-  return null;
+    available = [" zscale ", " tonemap "].every((name) =>
+      listed.stdout?.includes(name),
+    );
+    toneMapCache.set(ffmpegBin, available);
+  }
+  return available;
 }
 
 export function checkFfmpegStatus(): FfmpegStatus {
   const ffmpegBin = resolveMediaBinary("ffmpeg");
   const ffprobeBin = resolveMediaBinary("ffprobe");
-  const ffmpegVersion = probeBinaryVersion(ffmpegBin);
-  const ffprobeVersion = probeBinaryVersion(ffprobeBin);
+  const ffmpegVersion = ffmpegBin ? probeBinaryVersion(ffmpegBin) : null;
+  const ffprobeVersion = ffprobeBin ? probeBinaryVersion(ffprobeBin) : null;
 
   const hasFfmpeg = ffmpegVersion !== null;
   const hasFfprobe = ffprobeVersion !== null;
-  const hwEncoders = hasFfmpeg ? detectHardwareEncoders(ffmpegBin) : [];
+  const hwEncoders =
+    hasFfmpeg && ffmpegBin ? detectHardwareEncoders(ffmpegBin) : [];
   const rifePath = resolveRifeBinary();
 
   return {
@@ -233,6 +295,7 @@ export function probeVideoMediaInfo(rawVideoPath: string): VideoMediaInfo | null
   }
 
   const ffprobeBin = resolveMediaBinary("ffprobe");
+  if (!ffprobeBin) return null;
   const result = spawnSync(
     ffprobeBin,
     [
@@ -320,6 +383,7 @@ export function probeVideoMediaInfo(rawVideoPath: string): VideoMediaInfo | null
       audioCodec: audioStream?.codec_name ?? null,
       sourceStreams: parseSourceStreams(streams),
       fileSize,
+      color: resolveSourceColor(videoStream),
     };
   } catch {
     return null;

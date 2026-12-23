@@ -15,6 +15,18 @@ let lastAdded = 0;
 let rendererReady = false;
 let timer: NodeJS.Timeout | undefined;
 
+/** Move away from a folder whose content somebody else may control. */
+export function useSafeWorkingDirectory(
+  directory = app.getPath("userData"),
+): void {
+  try {
+    fs.mkdirSync(directory, { recursive: true });
+    process.chdir(directory);
+  } catch (error) {
+    console.error("Could not change the working directory:", error);
+  }
+}
+
 /** Files and folders among the command line arguments. */
 export function parseOpenedPaths(
   argv: readonly string[],

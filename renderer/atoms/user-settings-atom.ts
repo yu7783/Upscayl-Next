@@ -81,6 +81,12 @@ export const savedOutputPathAtom = atomWithStorage<string | null>(
 export const progressAtom = atom<string>("");
 
 /**
+ * A job was started and has neither finished, failed nor been stopped. Input
+ * must not change meanwhile.
+ */
+export const isProcessingAtom = atom((get) => get(progressAtom).length > 0);
+
+/**
  * Which pass of a multi-pass upscale is currently running.
  * e.g. { pass: 1, totalPasses: 2 } for the first of two double-upscale passes.
  */

@@ -5,8 +5,8 @@ plain image-to-image network, so this module integrates the official SUPIR
 implementation instead of re-implementing its pipeline.
 
 Setup:
-  1. Clone https://github.com/Fanghua-Yu/SUPIR next to this project (or set
-     UPSCAYL_SUPIR_REPO to its path).
+  1. Clone https://github.com/Fanghua-Yu/SUPIR and set UPSCAYL_SUPIR_REPO to its
+     folder (or clone it into the app's native folder as native/SUPIR).
   2. Download SDXL + SUPIR-v0Q/v0F as described in that repository.
   3. Point UPSCAYL_SUPIR_SDXL_CKPT / UPSCAYL_SUPIR_CKPT_Q to the files, or edit
      options/SUPIR_v0.yaml.
@@ -14,6 +14,7 @@ Setup:
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -43,23 +44,15 @@ class SupirResult:
     options_path: str
 
 
-def _find_repo(model_path: str) -> str:
-    candidates: list[str] = []
+def _find_repo() -> str:
+    """The SUPIR checkout the user chose.
+
+    Its code is imported, so never search next to the model or in the current
+    folder: a "SUPIR" folder in Downloads would run whatever it contains.
+    """
+    native_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     explicit = os.environ.get("UPSCAYL_SUPIR_REPO", "").strip()
-    if explicit:
-        candidates.append(explicit)
-
-    current = os.path.abspath(os.path.dirname(model_path))
-    for _ in range(6):
-        candidates.append(current)
-        candidates.append(os.path.join(current, "SUPIR"))
-        parent = os.path.dirname(current)
-        if parent == current:
-            break
-        current = parent
-
-    candidates.append(os.path.join(os.getcwd(), "SUPIR"))
-    candidates.append(os.getcwd())
+    candidate = os.path.abspath(explicit or os.path.join(native_dir, "SUPIR"))
 
     # The upstream repository moved from SUPIR/util/__init__.py to a single
     # SUPIR/util.py module, so accept both layouts.
@@ -68,15 +61,14 @@ def _find_repo(model_path: str) -> str:
         os.path.join("SUPIR", "util", "__init__.py"),
         os.path.join("SUPIR", "__init__.py"),
     )
-    for candidate in candidates:
-        if candidate and any(
-            os.path.isfile(os.path.join(candidate, marker)) for marker in repo_markers
-        ):
-            return os.path.abspath(candidate)
+    if any(os.path.isfile(os.path.join(candidate, marker)) for marker in repo_markers):
+        return candidate
 
     raise RuntimeError(
-        "SUPIR repository not found. Clone https://github.com/Fanghua-Yu/SUPIR "
-        "and set UPSCAYL_SUPIR_REPO to its folder. See native/README.md."
+        f"SUPIR repository not found in {candidate}. Clone "
+        "https://github.com/Fanghua-Yu/SUPIR and set UPSCAYL_SUPIR_REPO to its "
+        "folder. It is no longer searched next to the model file. "
+        "See native/README.md."
     )
 
 
@@ -105,7 +97,10 @@ def _patch_options(
 
     for key, value in replacements.items():
         pattern = re.compile(rf"^(\s*{re.escape(key)}\s*:).*$", re.MULTILINE)
-        content = pattern.sub(lambda match: f"{match.group(1)} {value}", content)
+        # A JSON string is a double quoted YAML string. Unquoted, " #" would
+        # start a comment and quotes or ": " would break the file.
+        quoted = json.dumps(value, ensure_ascii=False)
+        content = pattern.sub(lambda match: f"{match.group(1)} {quoted}", content)
 
     handle = tempfile.NamedTemporaryFile(
         "w", suffix=".yaml", prefix="upscayl-supir-", delete=False, encoding="utf-8"
@@ -139,7 +134,7 @@ def run_supir(
             "SUPIR on a machine with an NVIDIA GPU."
         )
 
-    repo = _find_repo(model_path)
+    repo = _find_repo()
     if repo not in sys.path:
         sys.path.insert(0, repo)
     os.chdir(repo)

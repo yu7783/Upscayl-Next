@@ -76,6 +76,15 @@ const VALID_QUALITIES = new Set<VideoQualityPreset>([
   "compact",
 ]);
 
+/** Every option that must be followed by a value. */
+const VALUE_OPTIONS = new Set([
+  "-i", "--input", "-o", "--output", "-m", "--model", "--models",
+  "--models-dir", "-s", "--scale", "-f", "--format", "-c", "--compression",
+  "-t", "--tile", "-g", "--gpu", "-j", "--threads", "--width",
+  "--face-strength", "--codec", "--container", "--quality", "--fps-mult",
+  "--start", "--end", "--a", "--b", "--alpha", "--search",
+]);
+
 /**
  * Parse CLI arguments cleanly without external dependencies.
  * Supports `--flag value`, `--flag=value`, and short aliases `-i`, `-o`, `-m`,
@@ -132,19 +141,27 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
     result.command = "image";
   }
 
-  const readValue = (idx: number, inlineVal?: string): [string, number] => {
-    if (inlineVal !== undefined) return [inlineVal, idx];
-    const next = args[idx + 1];
-    if (next === undefined || next.startsWith("-")) {
-      return ["", idx];
-    }
-    return [next, idx + 1];
-  };
-
-  const readNumber = (flag: string, val: string): number | null => {
+  const readNumber = (
+    flag: string,
+    val: string,
+    min: number,
+    max: number,
+    integer = true,
+  ): number | null => {
     const n = Number(val);
-    if (val.trim() !== "" && Number.isFinite(n) && n >= 0) return n;
-    result.errors.push(`Invalid value "${val}" for ${flag}. Use a number of 0 or more.`);
+    if (
+      val.trim() !== "" &&
+      Number.isFinite(n) &&
+      n >= min &&
+      n <= max &&
+      (!integer || Number.isInteger(n))
+    ) {
+      return n;
+    }
+    const range = max === Infinity ? `of ${min} or more` : `from ${min} to ${max}`;
+    result.errors.push(
+      `Invalid value "${val}" for ${flag}. Use a ${integer ? "whole " : ""}number ${range}.`,
+    );
     return null;
   };
 
@@ -167,97 +184,99 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
       inlineVal = raw.slice(eqIdx + 1);
     }
 
+    let val = "";
+    if (VALUE_OPTIONS.has(flag)) {
+      let value = inlineVal;
+      if (value === undefined) {
+        const next = args[i + 1];
+        // "-1" is a value (the CPU for --gpu), "-o" is the next option.
+        if (next !== undefined && (!next.startsWith("-") || /^-\d/.test(next))) {
+          value = next;
+          i += 1;
+        }
+      }
+      if (!value?.trim()) {
+        result.errors.push(`${flag} needs a value.`);
+        continue;
+      }
+      val = value;
+    }
+
     switch (flag) {
       case "-i":
       case "--input": {
-        const [val, nextI] = readValue(i, inlineVal);
         result.input = val;
-        i = nextI;
         break;
       }
       case "-o":
       case "--output": {
-        const [val, nextI] = readValue(i, inlineVal);
         result.output = val;
-        i = nextI;
         break;
       }
       case "-m":
       case "--model": {
-        const [val, nextI] = readValue(i, inlineVal);
-        if (val) result.model = val;
-        i = nextI;
+        result.model = val;
         break;
       }
       case "--models": {
-        const [val, nextI] = readValue(i, inlineVal);
         result.models = val
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean);
-        i = nextI;
+        if (result.models.length === 0) {
+          result.errors.push("--models needs a list of model IDs.");
+        }
         break;
       }
       case "--models-dir": {
-        const [val, nextI] = readValue(i, inlineVal);
-        if (val) result.customModelsDir = val;
-        i = nextI;
+        result.customModelsDir = val;
         break;
       }
       case "-s":
       case "--scale": {
-        const [val, nextI] = readValue(i, inlineVal);
         const n = Number(val);
         if (Number.isInteger(n) && n >= 1 && n <= 16) result.scale = val;
         else result.errors.push(`Invalid scale "${val}". Use a whole number from 1 to 16.`);
-        i = nextI;
         break;
       }
       case "-f":
       case "--format": {
-        const [val, nextI] = readValue(i, inlineVal);
         const lower = val.toLowerCase() as ImageFormat;
         if (VALID_FORMATS.has(lower)) result.format = lower;
         else result.errors.push(`Invalid image format "${val}". Use png, jpg, or webp.`);
-        i = nextI;
         break;
       }
       case "-c":
       case "--compression": {
-        const [val, nextI] = readValue(i, inlineVal);
-        const n = readNumber(flag, val);
-        if (n !== null) result.compression = Math.max(0, Math.min(100, Math.round(n)));
-        i = nextI;
+        const n = readNumber(flag, val, 0, 100);
+        if (n !== null) result.compression = n;
         break;
       }
       case "-t":
       case "--tile": {
-        const [val, nextI] = readValue(i, inlineVal);
-        const n = readNumber(flag, val);
-        if (n !== null) result.tileSize = Math.round(n);
-        i = nextI;
+        // upscayl-bin refuses tiles of 1 to 31 pixels.
+        const n = readNumber(flag, val, 0, Infinity);
+        if (n === null) break;
+        if (n > 0 && n < 32) {
+          result.errors.push(`Invalid tile size "${val}". Use 0 or 32 and more.`);
+        } else result.tileSize = n;
         break;
       }
       case "-g":
       case "--gpu": {
-        const [val, nextI] = readValue(i, inlineVal);
-        result.gpuId = val;
-        i = nextI;
+        if (/^(-1|\d+)(,(-1|\d+))*$/.test(val)) result.gpuId = val;
+        else result.errors.push(`Invalid GPU "${val}". Use an ID such as 0 or 0,1.`);
         break;
       }
       case "-j":
       case "--threads": {
-        const [val, nextI] = readValue(i, inlineVal);
-        if (val) result.threads = val;
-        i = nextI;
+        if (/^\d+:\d+(,\d+)*:\d+$/.test(val)) result.threads = val;
+        else result.errors.push(`Invalid threads "${val}". Use load:proc:save, such as 2:2:4.`);
         break;
       }
       case "--width": {
-        const [val, nextI] = readValue(i, inlineVal);
-        const n = readNumber(flag, val);
-        if (n === 0) result.errors.push("--width must be greater than 0.");
-        else if (n !== null) result.customWidth = Math.round(n);
-        i = nextI;
+        const n = readNumber(flag, val, 1, 100000);
+        if (n !== null) result.customWidth = n;
         break;
       }
       case "--tta":
@@ -277,85 +296,63 @@ export function parseCliArgs(argv: string[]): ParsedCliArgs {
         result.faceRestore = true;
         break;
       case "--face-strength": {
-        const [val, nextI] = readValue(i, inlineVal);
-        const n = readNumber(flag, val);
-        if (n !== null) result.faceStrength = Math.max(0, Math.min(100, Math.round(n)));
-        i = nextI;
+        const n = readNumber(flag, val, 0, 100, false);
+        if (n !== null) result.faceStrength = Math.round(n);
         break;
       }
       case "--codec": {
-        const [val, nextI] = readValue(i, inlineVal);
         const lower = val.toLowerCase() as VideoCodec;
         if (VALID_CODECS.has(lower)) result.codec = lower;
         else result.errors.push(`Invalid video codec "${val}". Use h264, h265, or vp9.`);
-        i = nextI;
         break;
       }
       case "--container": {
-        const [val, nextI] = readValue(i, inlineVal);
         const lower = val.toLowerCase() as VideoContainerFormat;
         if (VALID_CONTAINERS.has(lower)) result.container = lower;
         else result.errors.push(`Invalid video container "${val}". Use mp4, mkv, or webm.`);
-        i = nextI;
         break;
       }
       case "--quality": {
-        const [val, nextI] = readValue(i, inlineVal);
         const lower = val.toLowerCase() as VideoQualityPreset;
         if (VALID_QUALITIES.has(lower)) result.quality = lower;
         else result.errors.push(`Invalid quality "${val}". Use high, balanced, or compact.`);
-        i = nextI;
         break;
       }
       case "--no-audio":
         result.keepAudio = false;
         break;
       case "--fps-mult": {
-        const [val, nextI] = readValue(i, inlineVal);
         if (val === "4") result.fpsMult = 4;
         else if (val === "2") result.fpsMult = 2;
         else if (val === "1") result.fpsMult = 1;
         else result.errors.push(`Invalid frame rate multiplier "${val}". Use 1, 2, or 4.`);
-        i = nextI;
         break;
       }
       case "--start": {
-        const [val, nextI] = readValue(i, inlineVal);
         if (parseTimeInput(val) !== null) result.start = val;
         else result.errors.push(`Invalid start time "${val}". Use seconds or mm:ss.`);
-        i = nextI;
         break;
       }
       case "--end": {
-        const [val, nextI] = readValue(i, inlineVal);
         if (parseTimeInput(val) !== null) result.end = val;
         else result.errors.push(`Invalid end time "${val}". Use seconds or mm:ss.`);
-        i = nextI;
         break;
       }
       case "--a": {
-        const [val, nextI] = readValue(i, inlineVal);
         result.imageA = val;
-        i = nextI;
         break;
       }
       case "--b": {
-        const [val, nextI] = readValue(i, inlineVal);
         result.imageB = val;
-        i = nextI;
         break;
       }
       case "--alpha": {
-        const [val, nextI] = readValue(i, inlineVal);
-        const n = readNumber(flag, val);
-        if (n !== null) result.alpha = Math.max(0, Math.min(100, Math.round(n)));
-        i = nextI;
+        const n = readNumber(flag, val, 0, 100, false);
+        if (n !== null) result.alpha = Math.round(n);
         break;
       }
       case "--search": {
-        const [val, nextI] = readValue(i, inlineVal);
         result.search = val;
-        i = nextI;
         break;
       }
       case "--list":

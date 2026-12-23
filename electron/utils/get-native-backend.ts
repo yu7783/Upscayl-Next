@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import { app } from "electron";
 import isDev from "electron-is-dev";
+import { findExecutable } from "./find-executable";
 import logit from "./logit";
 
 /**
@@ -24,22 +25,24 @@ export const nativeBackendEntry = path.join(
 );
 
 /**
- * Locations where a dedicated virtual environment may live.
- *
- * The repository setup script installs into native/.venv. Users of a packaged
- * build can install into the app's userData folder without touching the
- * (read-only) installation directory.
+ * Where native/setup.ps1 puts the virtual environment: next to the backend, or
+ * in LOCALAPPDATA when that folder is protected (Program Files). Last comes the
+ * userData folder that earlier documentation told people to use.
  */
-const venvCandidates = () =>
-  process.platform === "win32"
-    ? [
-        path.join(nativeBackendRoot, ".venv", "Scripts", "python.exe"),
-        path.join(app.getPath("userData"), "native-backend", "venv", "Scripts", "python.exe"),
-      ]
-    : [
-        path.join(nativeBackendRoot, ".venv", "bin", "python"),
-        path.join(app.getPath("userData"), "native-backend", "venv", "bin", "python"),
-      ];
+const venvCandidates = () => {
+  const python =
+    process.platform === "win32"
+      ? ["Scripts", "python.exe"]
+      : ["bin", "python"];
+  const venvs = [path.join(nativeBackendRoot, ".venv")];
+  if (process.platform === "win32" && process.env.LOCALAPPDATA) {
+    venvs.push(
+      path.join(process.env.LOCALAPPDATA, "Upscayl-Next", "native", ".venv"),
+    );
+  }
+  venvs.push(path.join(app.getPath("userData"), "native-backend", "venv"));
+  return venvs.map((venv) => path.join(venv, ...python));
+};
 
 const commandIsAvailable = (command: string): boolean => {
   try {
@@ -59,18 +62,18 @@ const commandIsAvailable = (command: string): boolean => {
  *
  * Order:
  * 1. UPSCAYL_PYTHON environment variable (path or command name).
- * 2. Project / userData virtual environment created by native/setup.ps1.
+ * 2. The virtual environment created by native/setup.ps1.
  * 3. python on PATH (python3 first on macOS/Linux).
  *
- * Returns null when no interpreter is available, so callers can show an
- * actionable error instead of a cryptic spawn failure.
+ * Always an absolute path: a bare name could start a program from the current
+ * folder. Returns null when no interpreter is available, so callers can show
+ * an actionable error instead of a cryptic spawn failure.
  */
 export function getPythonExecutable(): string | null {
   const explicit = process.env.UPSCAYL_PYTHON?.trim();
   if (explicit) {
-    if (fs.existsSync(explicit) || commandIsAvailable(explicit)) {
-      return explicit;
-    }
+    const found = findExecutable(explicit);
+    if (found) return found;
     logit("⚠️ UPSCAYL_PYTHON is set but not executable: ", explicit);
   }
 
@@ -81,7 +84,9 @@ export function getPythonExecutable(): string | null {
   const commands =
     process.platform === "win32" ? ["python", "py"] : ["python3", "python"];
   for (const command of commands) {
-    if (commandIsAvailable(command)) return command;
+    const found = findExecutable(command);
+    // The Microsoft Store alias exists but does not run Python.
+    if (found && commandIsAvailable(found)) return found;
   }
 
   return null;

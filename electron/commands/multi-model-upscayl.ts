@@ -1,4 +1,5 @@
 import fs from "fs";
+import { app, BrowserWindow } from "electron";
 import path, { parse } from "path";
 import { ELECTRON_COMMANDS } from "../../common/electron-commands";
 import decodePath from "../../common/decode-path";
@@ -17,6 +18,7 @@ import {
   MultiModelUpscaylPayload,
 } from "../../common/types/types";
 import { getMainWindow } from "../main-window";
+import { commandOutcome, windowUi } from "../utils/window-ui";
 import { savedCustomModelsPath } from "../utils/config-variables";
 import { transferMetadata } from "../utils/copy-metadata";
 import {
@@ -33,18 +35,28 @@ import showNotification from "../utils/show-notification";
 import slash from "../utils/slash";
 import { trackPartialOutput } from "../utils/partial-output";
 import { runFaceRestore } from "./face-restore";
+import { resolveOutput } from "../utils/output-index";
 
 const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
   const mainWindow = getMainWindow();
+
   if (!mainWindow) {
     logit("No main window found");
     return;
   }
+  const ui = windowUi(mainWindow);
+  const outcome = commandOutcome(ui);
+  await outcome.guard(() => compareModels(payload, mainWindow, ui, outcome));
+};
 
-  const sendError = (message: string) => {
-    mainWindow.webContents.send(ELECTRON_COMMANDS.UPSCAYL_ERROR, message);
-    mainWindow.setProgressBar(-1);
-  };
+const compareModels = async (
+  payload: MultiModelUpscaylPayload,
+  mainWindow: BrowserWindow,
+  ui: ReturnType<typeof windowUi>,
+  outcome: ReturnType<typeof commandOutcome>,
+) => {
+
+  const sendError = outcome.fail;
 
   const models = normalizeModelSelection(payload.models ?? []);
   if (models.length === 0) {
@@ -92,7 +104,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
   const totalPasses = doubleUpscale ? 2 : 1;
   const threads = payload.threads?.trim() || undefined;
 
-  const job = startJob("interactive");
+  const job = outcome.start(startJob("interactive"));
   const preparedImage = await prepareJobImage(job, imagePath, saveImageAs);
 
   const results: MultiModelResult[] = [];
@@ -128,11 +140,11 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
       completedModels,
     };
 
-    mainWindow.webContents.send(
+    ui.send(
       ELECTRON_COMMANDS.MULTI_MODEL_UPSCAYL_PROGRESS,
       info,
     );
-    mainWindow.setProgressBar(overallFraction);
+    ui.setProgressBar(overallFraction);
   };
 
   const runModelWithRetry = async (
@@ -205,7 +217,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
         );
       },
       (smallerTileSize) =>
-        mainWindow.webContents.send(
+        ui.send(
           ELECTRON_COMMANDS.UPSCAYL_WARNING,
           `The GPU ran out of memory on "${modelId}". Retrying with a smaller tile size (${smallerTileSize}px)...`,
         ),
@@ -221,7 +233,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
     if (job.stopped) break;
 
     const modelId = models[i];
-    const outFile = buildMultiModelOutputPath({
+    const baseFile = buildMultiModelOutputPath({
       outputDir,
       separator: slash,
       fileName,
@@ -232,6 +244,13 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
       saveImageAs,
       doubleUpscale,
     });
+    const output = resolveOutput(
+      app.getPath("userData"),
+      baseFile,
+      imagePath,
+      overwrite === true,
+    );
+    const outFile = output.file;
 
     if (outFile.length >= 255 && getPlatform() === "win") {
       const result: MultiModelResult = {
@@ -243,14 +262,14 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
           "Output path exceeds the Windows 255-character limit. Shorten the filename or choose a shorter output folder.",
       };
       results.push(result);
-      mainWindow.webContents.send(
+      ui.send(
         ELECTRON_COMMANDS.MULTI_MODEL_UPSCAYL_RESULT,
         result,
       );
       continue;
     }
 
-    if (fs.existsSync(outFile) && !overwrite) {
+    if (output.reuse) {
       logit(`✅ Reusing existing output for ${modelId}: `, outFile);
       emitProgress(i, modelId, totalPasses, 100, i + 1);
       const result: MultiModelResult = {
@@ -261,7 +280,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
         cached: true,
       };
       results.push(result);
-      mainWindow.webContents.send(
+      ui.send(
         ELECTRON_COMMANDS.MULTI_MODEL_UPSCAYL_RESULT,
         result,
       );
@@ -272,6 +291,9 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
     const modelStart = Date.now();
     try {
       await runModelWithRetry(i, modelId, outFile, i);
+      if (!job.stopped && !fs.existsSync(outFile)) {
+        throw new Error("The upscaler finished without creating an output file.");
+      }
 
       if (payload.faceRestore && fs.existsSync(outFile)) {
         const fr = await runFaceRestore(
@@ -280,7 +302,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
           payload.faceRestoreStrength,
         );
         if (!fr.applied && fr.warning) {
-          mainWindow.webContents.send(
+          ui.send(
             ELECTRON_COMMANDS.UPSCAYL_WARNING,
             fr.warning,
           );
@@ -292,7 +314,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
           await transferMetadata(imagePath, outFile, payload.copyMetadata);
         } catch (metaError) {
           logit(`❌ Error copying metadata for ${modelId}: `, metaError);
-          mainWindow.webContents.send(
+          ui.send(
             ELECTRON_COMMANDS.METADATA_ERROR,
             String(metaError),
           );
@@ -304,6 +326,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
         break;
       }
       emitProgress(i, modelId, totalPasses, 100, i + 1);
+      if (fs.existsSync(outFile)) output.record();
 
       const result: MultiModelResult = {
         modelId,
@@ -312,7 +335,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
         status: "done",
       };
       results.push(result);
-      mainWindow.webContents.send(
+      ui.send(
         ELECTRON_COMMANDS.MULTI_MODEL_UPSCAYL_RESULT,
         result,
       );
@@ -338,7 +361,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
         error: errorMessage,
       };
       results.push(result);
-      mainWindow.webContents.send(
+      ui.send(
         ELECTRON_COMMANDS.MULTI_MODEL_UPSCAYL_RESULT,
         result,
       );
@@ -348,7 +371,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
   finishJob(job);
   // A newer run already owns the progress bar and the result view.
   if (job.superseded) return;
-  mainWindow.setProgressBar(-1);
+  ui.setProgressBar(-1);
 
   const succeededCount = results.filter((r) => r.status === "done").length;
   const donePayload: MultiModelDonePayload = {
@@ -356,7 +379,7 @@ const multiModelUpscayl = async (_event, payload: MultiModelUpscaylPayload) => {
     stopped: job.stopped,
   };
 
-  mainWindow.webContents.send(
+  ui.send(
     ELECTRON_COMMANDS.MULTI_MODEL_UPSCAYL_DONE,
     donePayload,
   );

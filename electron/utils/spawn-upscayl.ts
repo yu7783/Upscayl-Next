@@ -92,6 +92,9 @@ export const spawnUpscayl = (
     detached: false,
     windowsHide: true,
   });
+  // Progress arrives on stderr. Nobody has to read stdout, but a chatty Python
+  // worker would block once the pipe is full. Listeners added now lose nothing.
+  spawnedProcess.stdout?.resume();
 
   return {
     process: spawnedProcess,

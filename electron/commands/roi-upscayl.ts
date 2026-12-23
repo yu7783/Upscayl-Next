@@ -2,6 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import sharp from "sharp";
+import { BrowserWindow } from "electron";
 import { ELECTRON_COMMANDS } from "../../common/electron-commands";
 import decodePath from "../../common/decode-path";
 import { MODELS } from "../../common/models-list";
@@ -17,9 +18,11 @@ import {
   RoiUpscaylPayload,
 } from "../../common/types/types";
 import { getMainWindow } from "../main-window";
+import { commandOutcome, windowUi } from "../utils/window-ui";
 import {
   registerTempDir,
   savedCustomModelsPath,
+  unregisterTempDir,
 } from "../utils/config-variables";
 import {
   getDoubleUpscaleArguments,
@@ -28,18 +31,40 @@ import {
 } from "../utils/get-arguments";
 import { modelsPath } from "../utils/get-resource-paths";
 import { finishJob, startJob } from "../utils/job-context";
+import logit from "../utils/logit";
 import { runUpscayl, runWithTileRetry } from "../utils/run-upscayl";
 import { keepsTransparency, writeCleanEdges } from "../utils/transparent-input";
 import { runFaceRestore } from "./face-restore";
 
+/** Folder of the last preview. The window shows its files until the next one. */
+let previousTempDir = "";
+
+const removePreviousPreview = () => {
+  const dir = previousTempDir;
+  previousTempDir = "";
+  if (!dir) return;
+  // A preview that was just stopped can hold a file a little longer.
+  fs.promises
+    .rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+    .then(() => unregisterTempDir(dir))
+    .catch((error) => logit("⚠️ Could not remove the old preview: ", error));
+};
+
 const roiUpscayl = async (_event: unknown, payload: RoiUpscaylPayload) => {
   const mainWindow = getMainWindow();
   if (!mainWindow) return;
+  const ui = windowUi(mainWindow);
+  const outcome = commandOutcome(ui);
+  await outcome.guard(() => previewRegion(payload, mainWindow, ui, outcome));
+};
 
-  const sendError = (msg: string) => {
-    mainWindow.webContents.send(ELECTRON_COMMANDS.UPSCAYL_ERROR, msg);
-    mainWindow.setProgressBar(-1);
-  };
+const previewRegion = async (
+  payload: RoiUpscaylPayload,
+  mainWindow: BrowserWindow,
+  ui: ReturnType<typeof windowUi>,
+  outcome: ReturnType<typeof commandOutcome>,
+) => {
+  const sendError = outcome.fail;
 
   const models = normalizeModelSelection(payload.models ?? []);
   if (models.length === 0) {
@@ -53,7 +78,7 @@ const roiUpscayl = async (_event: unknown, payload: RoiUpscaylPayload) => {
     return;
   }
 
-  const job = startJob("interactive");
+  const job = outcome.start(startJob("interactive"));
   let clamped: ReturnType<typeof clampRoiRect> = null;
   let tempDir = "";
   let cropInputPath = "";
@@ -63,7 +88,6 @@ const roiUpscayl = async (_event: unknown, payload: RoiUpscaylPayload) => {
     const { autoOrient } = await sharp(imagePath).metadata();
     clamped = clampRoiRect(payload.roi, autoOrient.width, autoOrient.height);
     if (!clamped) {
-      finishJob(job);
       sendError(
         "Selected ROI region is too small (minimum 16×16 px). Draw a larger area.",
       );
@@ -72,6 +96,8 @@ const roiUpscayl = async (_event: unknown, payload: RoiUpscaylPayload) => {
 
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "upscayl-roi-"));
     registerTempDir(tempDir);
+    removePreviousPreview();
+    previousTempDir = tempDir;
     cropInputPath = path.join(tempDir, "roi_crop.png");
 
     await sharp(imagePath)
@@ -91,7 +117,6 @@ const roiUpscayl = async (_event: unknown, payload: RoiUpscaylPayload) => {
       }
     }
   } catch (err: any) {
-    finishJob(job);
     sendError(`Failed to crop ROI region: ${err?.message ?? err}`);
     return;
   }
@@ -139,11 +164,11 @@ const roiUpscayl = async (_event: unknown, payload: RoiUpscaylPayload) => {
       overallPercent: Math.round(overallFraction * 100),
       completedModels,
     };
-    mainWindow.webContents.send(
+    ui.send(
       ELECTRON_COMMANDS.MULTI_MODEL_UPSCAYL_PROGRESS,
       info,
     );
-    mainWindow.setProgressBar(overallFraction);
+    ui.setProgressBar(overallFraction);
   };
 
   for (let i = 0; i < models.length; i += 1) {
@@ -219,7 +244,7 @@ const roiUpscayl = async (_event: unknown, payload: RoiUpscaylPayload) => {
           payload.faceRestoreStrength,
         );
         if (!fr.applied && fr.warning) {
-          mainWindow.webContents.send(
+          ui.send(
             ELECTRON_COMMANDS.UPSCAYL_WARNING,
             fr.warning,
           );
@@ -248,14 +273,14 @@ const roiUpscayl = async (_event: unknown, payload: RoiUpscaylPayload) => {
   finishJob(job);
   // A newer run already owns the progress bar and the result view.
   if (job.superseded) return;
-  mainWindow.setProgressBar(-1);
+  ui.setProgressBar(-1);
   const donePayload: RoiUpscaylDonePayload = {
     cropInputPath,
     roi: clamped,
     results,
     stopped: job.stopped,
   };
-  mainWindow.webContents.send(ELECTRON_COMMANDS.ROI_UPSCAYL_DONE, donePayload);
+  outcome.done(ELECTRON_COMMANDS.ROI_UPSCAYL_DONE, donePayload);
 };
 
 export default roiUpscayl;

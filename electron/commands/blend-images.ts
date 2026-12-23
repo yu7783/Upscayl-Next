@@ -1,3 +1,4 @@
+import { app } from "electron";
 import fs from "fs";
 import path from "path";
 import sharp from "sharp";
@@ -13,6 +14,7 @@ import {
 } from "../../common/types/types";
 import { transferMetadata } from "../utils/copy-metadata";
 import logit from "../utils/logit";
+import { resolveOutput } from "../utils/output-index";
 import slash from "../utils/slash";
 
 /**
@@ -60,7 +62,7 @@ export async function blendImagesFile(
 
   const blended = blendRgbaBuffers(rawA, rawB, alpha);
 
-  const outputPath = buildBlendOutputPath({
+  const basePath = buildBlendOutputPath({
     outputDir,
     separator: slash,
     baseName: payload.baseName || path.parse(pathB).name,
@@ -69,6 +71,15 @@ export async function blendImagesFile(
     alphaPercent: percent,
     saveImageAs: payload.saveImageAs,
   });
+  // Blending the same pair again replaces its file; another pair gets its own.
+  const output = resolveOutput(
+    app.getPath("userData"),
+    basePath,
+    [pathA, pathB],
+    false,
+    { reuseUnrecorded: false },
+  );
+  const outputPath = output.file;
 
   const quality = Math.max(
     1,
@@ -97,6 +108,7 @@ export async function blendImagesFile(
   }
 
   await pipeline.toFile(outputPath);
+  output.record();
 
   const copyAll = Boolean(payload.copyMetadata && payload.sourceMetadataPath);
   try {

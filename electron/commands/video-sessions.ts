@@ -5,6 +5,8 @@ import { VideoSessionManifest } from "../../common/types/types";
 import logit from "../utils/logit";
 
 const MANIFEST_FILENAME = "manifest.json";
+/** The form of the ids the app creates. */
+const SESSION_ID = /^vid_(\d+)_[0-9a-f]+$/;
 
 export function getVideoSessionsRoot(): string {
   const dir = path.join(app.getPath("userData"), "video-sessions");
@@ -15,8 +17,12 @@ export function getVideoSessionsRoot(): string {
 }
 
 export function getVideoSessionDir(sessionId: string): string {
-  const safeId = sessionId.replace(/[^a-zA-Z0-9_-]/g, "");
-  return path.join(getVideoSessionsRoot(), safeId);
+  // Anything else, such as "" or "..", could name the root of all sessions,
+  // which discarding would delete as a whole.
+  if (!SESSION_ID.test(sessionId)) {
+    throw new Error(`Invalid video session id: ${sessionId}`);
+  }
+  return path.join(getVideoSessionsRoot(), sessionId);
 }
 
 const heldSessions = new Map<string, Promise<void>>();
@@ -53,7 +59,7 @@ export function removeOrphanedVideoSessions(now = Date.now()): void {
   try {
     const root = getVideoSessionsRoot();
     for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-      const createdAt = Number(entry.name.match(/^vid_(\d+)_[0-9a-f]+$/)?.[1]);
+      const createdAt = Number(entry.name.match(SESSION_ID)?.[1]);
       if (!entry.isDirectory() || !createdAt) continue;
       if (now - createdAt < ORPHAN_MAX_AGE_MS) continue;
       if (fs.existsSync(path.join(root, entry.name, MANIFEST_FILENAME))) continue;
@@ -73,6 +79,40 @@ export function saveVideoSessionManifest(manifest: VideoSessionManifest): void {
   fs.renameSync(tmp, target);
 }
 
+/** A damaged or edited manifest must not be resumed. */
+const isValidManifest = (value: any, sessionId: string): boolean => {
+  if (!value || typeof value !== "object" || value.sessionId !== sessionId) {
+    return false;
+  }
+  const texts = [
+    "inputVideo",
+    "outputBasePath",
+    "outputFile",
+    "model",
+    "scale",
+    "customWidth",
+    "gpuId",
+  ];
+  const isCount = (n: unknown) => Number.isInteger(n) && (n as number) > 0;
+  return (
+    texts.every((key) => typeof value[key] === "string") &&
+    // Ends up in FFmpeg filters.
+    typeof value.fpsRational === "string" &&
+    /^\d+(\.\d+)?(\/\d+)?$/.test(value.fpsRational) &&
+    Number.isFinite(value.fps) &&
+    Number.isFinite(value.duration) &&
+    ["jpg", "png"].includes(value.intermediateFormat) &&
+    [undefined, 1, 2, 4].includes(value.frameInterpolation) &&
+    isCount(value.totalFrames) &&
+    isCount(value.chunkSize) &&
+    value.totalChunks === Math.ceil(value.totalFrames / value.chunkSize) &&
+    Array.isArray(value.completedChunks) &&
+    value.completedChunks.every(
+      (index: unknown) => isCount(index) && (index as number) <= value.totalChunks,
+    )
+  );
+};
+
 export function loadVideoSessionManifest(
   sessionId: string,
 ): VideoSessionManifest | null {
@@ -83,7 +123,12 @@ export function loadVideoSessionManifest(
     );
     if (!fs.existsSync(manifestPath)) return null;
     const raw = fs.readFileSync(manifestPath, "utf8");
-    return JSON.parse(raw) as VideoSessionManifest;
+    const manifest = JSON.parse(raw);
+    if (!isValidManifest(manifest, sessionId)) {
+      logit("⚠️ Ignoring invalid video session manifest:", sessionId);
+      return null;
+    }
+    return manifest as VideoSessionManifest;
   } catch (error) {
     logit("⚠️ Failed to read video session manifest:", sessionId, error);
     return null;
@@ -96,7 +141,7 @@ export function listVideoSessions(): VideoSessionManifest[] {
   try {
     const entries = fs.readdirSync(root, { withFileTypes: true });
     for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
+      if (!entry.isDirectory() || !SESSION_ID.test(entry.name)) continue;
       const manifest = loadVideoSessionManifest(entry.name);
       if (manifest && fs.existsSync(manifest.inputVideo)) {
         sessions.push(manifest);
