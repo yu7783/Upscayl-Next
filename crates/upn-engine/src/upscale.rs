@@ -18,6 +18,8 @@ pub struct Upscaler {
     plan: Option<Plan>,
     input: Option<Buffer>,
     output: Option<Buffer>,
+    /// GPU time of the last image, if the GPU can measure it.
+    image_seconds: Option<f64>,
     /// Input pixels around a tile that only serve as context.
     pub padding: u32,
 }
@@ -65,6 +67,7 @@ impl Upscaler {
             plan: None,
             input: None,
             output: None,
+            image_seconds: None,
             // Even, so that PixelUnshuffle starts at the same pixels everywhere.
             padding: padding.next_multiple_of(model.graph.align),
             model,
@@ -113,6 +116,41 @@ impl Upscaler {
         tile: u32,
         progress: &mut dyn FnMut(f32) -> bool,
     ) -> Result<Vec<u8>> {
+        let bytes = self.upscale(rgba, width, height, tile, progress)?;
+        let output = self.output.as_mut().expect("filled by `upscale`");
+        Ok(output.as_mut_slice()[..bytes].to_vec())
+    }
+
+    /// Like `run`, but into a buffer of the caller, which must have exactly the
+    /// size of the result. For many images in a row, such as video frames.
+    pub fn run_into(
+        &mut self,
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+        tile: u32,
+        progress: &mut dyn FnMut(f32) -> bool,
+        into: &mut [u8],
+    ) -> Result<()> {
+        let scale = u64::from(self.model.graph.scale);
+        if into.len() as u64 != rgba.len() as u64 * scale * scale {
+            return Err(Error::Unsupported("the size of the output buffer".into()));
+        }
+        let bytes = self.upscale(rgba, width, height, tile, progress)?;
+        let output = self.output.as_mut().expect("filled by `upscale`");
+        into.copy_from_slice(&output.as_mut_slice()[..bytes]);
+        Ok(())
+    }
+
+    /// Fill the output buffer and return the bytes of the result in it.
+    fn upscale(
+        &mut self,
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+        tile: u32,
+        progress: &mut dyn FnMut(f32) -> bool,
+    ) -> Result<usize> {
         let mut tile = match tile {
             0 => self.default_tile(width, height)?,
             // Even origins keep the grid of the model.
@@ -139,7 +177,7 @@ impl Upscaler {
         height: u32,
         tile: u32,
         progress: &mut dyn FnMut(f32) -> bool,
-    ) -> Result<Vec<u8>> {
+    ) -> Result<usize> {
         // Before anything is written that the GPU may still read.
         self.gpu.check()?;
         let input_bytes = u64::from(width) * u64::from(height) * 4;
@@ -179,25 +217,35 @@ impl Upscaler {
         input.as_mut_slice()[..rgba.len()].copy_from_slice(rgba);
         let count = (tiles.columns.len() * tiles.rows.len()) as f32;
         let mut done = 0.0;
+        let mut seconds = Some(0.0);
+        let mut add = |part: Option<f64>| seconds = seconds.zip(part).map(|(a, b)| a + b);
         for &y in &tiles.rows {
             for &x in &tiles.columns {
                 let pad = self.padding as i32;
-                plan.load(input, [width, height], x as i32 - pad, y as i32 - pad)?;
+                add(plan.load_timed(input, [width, height], x as i32 - pad, y as i32 - pad)?);
                 plan.run(&mut |share| progress((done + share) / count))?;
+                add(plan.seconds().map(|(all, _)| all));
                 let area = Area {
                     x: (x * scale) as i32,
                     y: (y * scale) as i32,
                     width: tiles.core[0] * scale,
                     height: tiles.core[1] * scale,
                 };
-                plan.store([self.padding * scale; 2], output, width * scale, area)?;
+                add(plan.store_timed([self.padding * scale; 2], output, width * scale, area)?);
                 done += 1.0;
                 if !progress(done / count) {
                     return Err(Error::Stopped);
                 }
             }
         }
-        Ok(output.as_mut_slice()[..output_bytes as usize].to_vec())
+        self.image_seconds = seconds;
+        Ok(output_bytes as usize)
+    }
+
+    /// GPU time of the last successful image in seconds, with all tiles and the
+    /// copies to and from them.
+    pub fn image_seconds(&self) -> Option<f64> {
+        self.image_seconds
     }
 
     /// GPU time of the last tile in seconds: (all steps, longest step).
@@ -232,6 +280,24 @@ mod tests {
         // The GPU may still read the input, so the last picture is not in it.
         let input = upscaler.input.as_mut().unwrap().as_mut_slice();
         assert!(input[..40 * 24 * 4].iter().all(|&byte| byte == 128));
+    }
+
+    #[test]
+    fn a_caller_buffer_gets_the_same_result() {
+        let gpu = open();
+        let graph = Graph::new(&synthetic::compact(8, 2, 2)).unwrap();
+        let model = Model::new(&gpu, graph, Tuning::default()).unwrap();
+        let mut upscaler = Upscaler::new(&gpu, model);
+        let image: Vec<u8> = (0..70 * 40 * 4).map(|i| (i % 251) as u8).collect();
+        let expected = upscaler.run(&image, 70, 40, 32, &mut |_| true).unwrap();
+        let mut output = vec![0; expected.len()];
+        upscaler
+            .run_into(&image, 70, 40, 32, &mut |_| true, &mut output)
+            .unwrap();
+        assert!(output == expected);
+        let short = &mut output[4..];
+        let result = upscaler.run_into(&image, 70, 40, 32, &mut |_| true, short);
+        assert!(matches!(result, Err(Error::Unsupported(_))), "{result:?}");
     }
 
     #[test]

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/upn-engine", "crates/upn-bench"]
+members = ["crates/upn-engine", "crates/upn-bench", "crates/upn-media"]
 
 [workspace.package]
 version = "3.0.0-alpha.0"

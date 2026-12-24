@@ -1,0 +1,10 @@
+[package]
+name = "upn-media"
+description = "FFmpeg pipes and the video pipeline around the engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+upn-engine = { path = "../upn-engine" }

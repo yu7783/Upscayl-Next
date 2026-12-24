@@ -693,6 +693,17 @@ impl Plan {
     /// Copy the part of an RGBA image that starts at (x, y) to the input.
     /// Outside of the image it is mirrored.
     pub fn load(&self, image: &Buffer, size: [u32; 2], x: i32, y: i32) -> Result<()> {
+        self.load_timed(image, size, x, y).map(drop)
+    }
+
+    /// `load` that returns the GPU time, as far as it is known.
+    pub(crate) fn load_timed(
+        &self,
+        image: &Buffer,
+        size: [u32; 2],
+        x: i32,
+        y: i32,
+    ) -> Result<Option<f64>> {
         let Place {
             slot,
             offset,
@@ -715,6 +726,16 @@ impl Plan {
 
     /// Copy a part of the output, which starts at (x, y), to an RGBA image.
     pub fn store(&self, from: [u32; 2], image: &Buffer, image_width: u32, to: Area) -> Result<()> {
+        self.store_timed(from, image, image_width, to).map(drop)
+    }
+
+    pub(crate) fn store_timed(
+        &self,
+        from: [u32; 2],
+        image: &Buffer,
+        image_width: u32,
+        to: Area,
+    ) -> Result<Option<f64>> {
         let Place {
             slot,
             offset,
@@ -747,7 +768,7 @@ impl Plan {
         set: Vec<&Buffer>,
         push: Push,
         area: Shape,
-    ) -> Result<()> {
+    ) -> Result<Option<f64>> {
         let gpu = &self.model.gpu;
         let bindings = gpu.bindings(&[set])?;
         let groups = [area.width.div_ceil(8), area.height.div_ceil(8), 1];
@@ -755,7 +776,8 @@ impl Plan {
             recorder.dispatch(pipeline, &bindings, 0, &push.0, groups)
         })?;
         recording.submit()?;
-        recording.wait()
+        recording.wait()?;
+        Ok(recording.seconds())
     }
 
     /// Run the model. `progress` gets the finished share and returns whether to

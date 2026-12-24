@@ -33,7 +33,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            mesa-vulkan-drivers libvulkan1 gcc-mingw-w64-x86-64
+            mesa-vulkan-drivers libvulkan1 ffmpeg gcc-mingw-w64-x86-64
 
       - run: cargo fmt --check
 
