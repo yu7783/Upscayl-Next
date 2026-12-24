@@ -121,9 +121,11 @@ x2を選ぶとx2専用モデルを自動で使う。x3/x4と既存モデルも�
 作業の現在地と次の手順は[V3_HANDOVER.md](V3_HANDOVER.md)。
 
 - [x] 段階0: 計測ツール`upn-bench`（`scripts/package-bench.sh`でWindows用ZIPを作成）
-- [ ] 段階0: 5625Uでの計測
+- [x] 段階0: 5625Uでの計測（結果は引継書）
 - [x] 段階1: 全同梱モデルを自作エンジンで実行し、精度を確認
-- [ ] 段階1: Winogradなどの最適化（5625Uの計測結果を見て決める）
+- [ ] 段階1: Winogradなどの最適化
+- [x] 段階2: 動画用x2モデル（40ch・8層、`models/upn-video-x2`）
+- [ ] 段階2: 画像用x2モデル（x2plusの速度は目標内。同梱の可否を決める）
 
 ## 主な変更ファイル
 - 移植元: `electron/commands/*`（特に`video-upscayl.ts`、`job-queue.ts`、`auto-update.ts`）、`electron/utils/*`、`common/*`、`cli/upscayl-cli.ts`
@@ -141,6 +143,6 @@ x2を選ぶとx2専用モデルを自動で使う。x3/x4と既存モデルも�
 ## 未確認の点
 - 5625UのWindowsドライバーが対応するVulkan機能（段階0で確認）
 - Tauriの更新機能とNSISの細かい仕様。公式サイトをこの環境から開けなかったため、段階4の前に確認する
-- 小型モデルの画質。学習するまで分からない
+- 動画の読み書きも含めた、映像全体の処理時間
 
 参考: [5625Uの仕様](https://www.notebookcheck.net/AMD-Ryzen-5-5625U-Processor-Benchmarks-and-Specs.590122.0.html) / [同じGPUのTFLOPS](https://www.cpu-monkey.com/en/cpu-amd_ryzen_5_5625u) / [Real-ESRGANモデル一覧](https://github.com/xinntao/Real-ESRGAN/blob/master/docs/model_zoo.md)・[BSD-3](https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE) / [GPU処理の時間制限](https://learn.microsoft.com/windows-hardware/drivers/display/timeout-detection-and-recovery) / [Tauriのインストーラー](https://v2.tauri.app/distribute/windows-installer/) / [Chromium Local Storageの形式](https://cclgroupltd.com/post/chromium-session-storage-and-local-storage)

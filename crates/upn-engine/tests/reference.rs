@@ -145,6 +145,7 @@ models! {
     anime_x2: "models", "realesr-animevideov3-x2";
     anime_x3: "models", "realesr-animevideov3-x3";
     anime_x4: "models", "realesr-animevideov3-x4";
+    video_x2: "models", "upn-video-x2";
 }
 
 fn check_shader(name: &str) {

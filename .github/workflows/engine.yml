@@ -6,6 +6,7 @@ on:
   push:
     paths:
       - "crates/**"
+      - "models/**"
       - "Cargo.*"
       - "rust-toolchain.toml"
       - "scripts/package-bench.sh"

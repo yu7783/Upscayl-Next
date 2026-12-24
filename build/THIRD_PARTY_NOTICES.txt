@@ -43,6 +43,24 @@ Bundled model weights keep their upstream licenses. Credits include:
 - The Real-ESRGAN / animevideo model authors
 See https://upscale.wiki/ and the model distribution pages for details.
 
+models/upn-video-x2 was trained from scratch for Upscayl-Next, without another
+model as a teacher. The training data is not distributed. Frames were cropped,
+resized and degraded for the training. Sources:
+- Sintel, (c) copyright Blender Foundation | durian.blender.org, CC BY 3.0
+- Tears of Steel, (CC) Blender Foundation | mango.blender.org, CC BY 3.0
+- Big Buck Bunny, (c) copyright Blender Foundation | www.bigbuckbunny.org,
+  CC BY 3.0
+- Elephants Dream, (c) copyright 2006, Blender Foundation / Netherlands Media
+  Art Institute / www.elephantsdream.org, CC BY 2.5
+- REDS dataset, Seungjun Nah et al., CC BY 4.0,
+  https://seungjunnah.github.io/Datasets/reds.html
+- Meridian, Sparks, Nocturne and Sol Levante, (c) Netflix, CC BY 4.0,
+  https://opencontent.netflix.com
+- Seder-Masochism by Nina Paley, CC0 (picture only)
+- PD12M by Spawning, images CC0 or public domain,
+  https://huggingface.co/datasets/Spawning/PD12M
+License texts: https://creativecommons.org/licenses/
+
 Native HAT / DAT / SUPIR backend
 --------------------------------
 The optional backend installs PyTorch, torchvision, spandrel, ONNX Runtime and

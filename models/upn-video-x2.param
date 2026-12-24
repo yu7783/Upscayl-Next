@@ -1,0 +1,26 @@
+7767517
+24 25
+Input            input_0              0 1 data
+Split            split_1              1 2 data data_split_0 data_split_1
+Convolution      convolution_2        1 1 data_split_0 b1 0=40 1=3 4=1 5=1 6=1080
+PReLU            prelu_3              1 1 b1 b2 0=40
+Convolution      convolution_4        1 1 b2 b3 0=40 1=3 4=1 5=1 6=14400
+PReLU            prelu_5              1 1 b3 b4 0=40
+Convolution      convolution_6        1 1 b4 b5 0=40 1=3 4=1 5=1 6=14400
+PReLU            prelu_7              1 1 b5 b6 0=40
+Convolution      convolution_8        1 1 b6 b7 0=40 1=3 4=1 5=1 6=14400
+PReLU            prelu_9              1 1 b7 b8 0=40
+Convolution      convolution_10       1 1 b8 b9 0=40 1=3 4=1 5=1 6=14400
+PReLU            prelu_11             1 1 b9 b10 0=40
+Convolution      convolution_12       1 1 b10 b11 0=40 1=3 4=1 5=1 6=14400
+PReLU            prelu_13             1 1 b11 b12 0=40
+Convolution      convolution_14       1 1 b12 b13 0=40 1=3 4=1 5=1 6=14400
+PReLU            prelu_15             1 1 b13 b14 0=40
+Convolution      convolution_16       1 1 b14 b15 0=40 1=3 4=1 5=1 6=14400
+PReLU            prelu_17             1 1 b15 b16 0=40
+Convolution      convolution_18       1 1 b16 b17 0=40 1=3 4=1 5=1 6=14400
+PReLU            prelu_19             1 1 b17 b18 0=40
+Convolution      convolution_20       1 1 b18 b19 0=12 1=3 4=1 5=1 6=4320
+PixelShuffle     pixelshuffle_21      1 1 b19 b20 0=2
+Interp           interp_22            1 1 data_split_1 b21 0=1 1=2.000000e+00 2=2.000000e+00
+BinaryOp         binaryop_23          2 1 b20 b21 output 0=0
