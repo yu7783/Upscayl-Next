@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 from unittest import mock
 
@@ -156,6 +157,75 @@ class Training(unittest.TestCase):
         args += "--ch 8 --depth 2 --batch 4 --patch 48 --workers 0".split()
         train.main(args + ["--benchmark", "0.5"])
         self.assertFalse((self.folder / "bench").exists())
+
+    def test_sources_share_by_square_root(self):
+        counts = {"pd12m_train": 2003, "reds_train": 201, "sol_levante": 101, "sintel": 80,
+                  "tears_of_steel": 80, "seder_masochism": 80, "big_buck_bunny": 50,
+                  "netflix_meridian": 36, "elephants_dream": 30, "netflix_nocturne": 25,
+                  "netflix_sparks": 24}
+        items = sorted([str(self.folder / name / str(i) / "0000.png")]
+                       for name, count in counts.items() for i in range(count))
+        data = train.Clips(items, self.folder, 3, 48, 1, 0, 0.15, None)
+        chances = np.diff(data.cumulative, prepend=0)
+        total = sum(count**0.5 for count in counts.values())
+        for name, count in counts.items():
+            of_source = chances[[Path(p[0]).parts[-3] == name for p in items]]
+            self.assertAlmostEqual(of_source.sum(), count**0.5 / total)
+            self.assertAlmostEqual(data.shares[name], count**0.5 / total)
+            np.testing.assert_allclose(of_source, of_source[0])
+        self.assertAlmostEqual(data.shares["pd12m_train"], 0.36, places=2)
+        # The largest number random() can give still has an item.
+        self.assertEqual(data.cumulative[-1], 1)
+        last = np.searchsorted(data.cumulative, np.nextafter(1.0, 0), "right")
+        self.assertLess(int(last), len(items))
+
+    def test_sample_does_not_depend_on_order(self):
+        dataset(self.folder)
+        folder = self.folder / "train"
+        items = train.find_items(folder)
+        one, two = (train.Clips(items, folder, 3, 48, 2, 7, 0.15, None) for _ in range(2))
+        forwards = {n: one[n] for n in range(4)}
+        for n in reversed(range(4)):
+            for a, b in zip(forwards[n], two[n]):
+                self.assertTrue(torch.equal(a, b))
+
+    def test_evaluation_takes_every_source(self):
+        sizes = {"photos": 100, "reds": 30, "sita": 20}
+        items = [[str(self.folder / name / f"{i:03}" / "0000.png")]
+                 for name, size in sizes.items() for i in range(size)]
+
+        def chosen(limit, pictures=6):
+            picked, shown = evaluate.choose(items, self.folder, limit, pictures)
+            count = Counter(train.source_of(p, self.folder) for p in picked)
+            return picked, count, Counter(train.source_of(picked[i], self.folder) for i in shown)
+
+        picked, count, shown = chosen(60)
+        self.assertEqual(count, {"photos": 20, "reds": 20, "sita": 20})
+        self.assertEqual(shown, {"photos": 2, "reds": 2, "sita": 2})
+        # Spread over the list, not its start.
+        self.assertGreater(picked[19][0], str(self.folder / "photos" / "090"))
+        self.assertEqual(chosen(100)[1], {"photos": 50, "reds": 30, "sita": 20})
+        self.assertEqual(chosen(150)[0], items)
+        self.assertEqual(sum(chosen(2)[1].values()), 2)
+        self.assertEqual(sum(chosen(2)[2].values()), 2)
+
+    def test_evaluation_measures_flicker(self):
+        dataset(self.folder)
+        for i in range(5):
+            path = self.folder / "val" / "photos" / str(i)
+            path.mkdir(parents=True)
+            drawing(i).save(path / "0000.png")
+        args = ["--data", str(self.folder), "--out", str(self.folder / "eval")]
+        report = evaluate.main(args + ["--limit", "4"])
+        for kind in ("clean", "damaged"):
+            table = report[kind]["bicubic"]
+            self.assertEqual(set(table), {"film", "photos", "all"})
+            self.assertIsNone(table["photos"]["flicker"])
+            self.assertGreater(table["film"]["flicker"], 0)
+            self.assertEqual(table["all"]["flicker"], table["film"]["flicker"])
+            for key in ("psnr", "ssim"):
+                plain = (table["film"][key] + table["photos"][key]) / 2
+                self.assertAlmostEqual(table["all"][key], plain)
 
     def test_overfit_beats_bicubic(self):
         images = [np.array(drawing(i)) for i in range(3)]

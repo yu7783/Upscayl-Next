@@ -6,6 +6,9 @@ DATA/train/<source>/<clip or image id>/NNNN.png are high-resolution frames.
 The same command continues where OUT/last.pt stopped. --benchmark 60 (no --out
 needed) only measures the speed. Ctrl+C saves and stops; a second one quits at once.
 
+A source gets a share of the samples proportional to the square root of its
+number of clips and images, so that a big source does not crowd out the others.
+
 Every random choice depends only on --seed and the step or sample number, not on
 the number of workers, so a resumed run gets exactly the data an uninterrupted
 run would have had.
@@ -20,6 +23,7 @@ import random
 import signal
 import sys
 import time
+from collections import Counter
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta
 from functools import lru_cache
@@ -54,6 +58,11 @@ def find_items(folder):
     if not items:
         raise SystemExit(f"no PNG frames under {folder}")
     return sorted(items)
+
+
+def source_of(paths, folder):
+    """The first folder below `folder`."""
+    return Path(paths[0]).relative_to(folder).parts[0]
 
 
 def load_frame(path):
@@ -98,17 +107,26 @@ def cut_clip(rng, paths, frames, patch, load):
 class Clips(Dataset):
     """Sample number n of the whole run, cut and degraded, so that the workers do
     all CPU work ahead of the step. One decoded item gives `crops` clips, because
-    decoding costs far more than cropping on a weak CPU."""
+    decoding costs far more than cropping on a weak CPU. `folder` is the one the
+    items were found in; its subfolders are the sources."""
 
-    def __init__(self, items, frames, patch, crops, seed, clean_share, backend):
+    def __init__(self, items, folder, frames, patch, crops, seed, clean_share, backend):
         self.items, self.frames, self.patch = items, frames, patch
+        names = [source_of(paths, folder) for paths in items]
+        count = Counter(names)
+        # A source weighs sqrt(its items), split equally between them.
+        cumulative = np.cumsum([1 / math.sqrt(count[name]) for name in names])
+        self.cumulative = cumulative / cumulative[-1]  # ends at exactly 1
+        total = sum(math.sqrt(number) for number in count.values())
+        self.shares = {name: math.sqrt(number) / total for name, number in count.items()}
         self.crops, self.seed = crops, seed
         self.clean_share, self.backend = clean_share, backend
 
     def __getitem__(self, n):
         """(crops, T, 3, H, W) twice, uint8: high and low resolution."""
         rng = np.random.default_rng((self.seed, n))
-        paths = self.items[int(rng.integers(len(self.items)))]
+        # random() is below 1, so the index is always inside.
+        paths = self.items[int(np.searchsorted(self.cumulative, rng.random(), "right"))]
         load = lru_cache(maxsize=None)(load_frame)  # the crops share frames
         high, low = [], []
         for _ in range(self.crops):
@@ -334,8 +352,10 @@ def main(argv=None):
     if previous not in (None, len(items)):
         print(f"note: {len(items)} clips and images now, {previous} before: "
               "the run goes on, but not exactly as without the interruption")
-    data = Clips(items, args.frames, args.patch, crops, args.seed,
+    data = Clips(items, args.data / "train", args.frames, args.patch, crops, args.seed,
                  args.clean_share, backend)
+    shares = ", ".join(f"{name} {share:.0%}" for name, share in data.shares.items())
+    print(f"share of the samples: {shares}", flush=True)
     loader = DataLoader(
         data,
         batch_size=per_step,

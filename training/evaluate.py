@@ -6,6 +6,12 @@ PSNR and SSIM (higher is better) and flicker: how far the change between two
 frames is from the change in the original, in steps of 0..255 (lower is better).
 `clean` inputs are only downscaled, `damaged` ones may also be blurred, noisy or
 compressed, the same for every model.
+
+The source is the folder below DATA/val. --limit takes equally many clips from
+every source (a small source leaves its rest to the others), spread over its
+sorted list, and the example pictures take turns between the sources. The tables
+have a row per source; `all` is the plain mean of those rows, so that a source
+with many clips counts no more than another. Flicker leaves out stills.
 """
 
 import argparse
@@ -22,7 +28,7 @@ from torch.nn import functional as F
 sys.path.append(str(Path(__file__).resolve().parent))
 from degrade import degrade, find_h264  # noqa: E402
 from model import Compact  # noqa: E402
-from train import find_items, load_frame  # noqa: E402
+from train import find_items, load_frame, source_of  # noqa: E402
 
 PADDING = 10  # mirrored input pixels around the image, as in the engine
 
@@ -112,6 +118,37 @@ def mean(values):
     return sum(values) / len(values) if values else None
 
 
+def quotas(sizes, limit):
+    """Up to `limit` in all, one for each source in turn until it has no more."""
+    taken = [0] * len(sizes)
+    left = min(limit, sum(sizes))
+    while left > 0:
+        for i, size in enumerate(sizes):
+            if left > 0 and taken[i] < size:
+                taken[i] += 1
+                left -= 1
+    return taken
+
+
+def spread(values, count):
+    """`count` of the values, evenly over the list."""
+    return [values[(2 * i + 1) * len(values) // (2 * count)] for i in range(count)]
+
+
+def choose(items, folder, limit, pictures):
+    """The items to score, source by source, and the numbers of those to show."""
+    groups = {}
+    for paths in items:
+        groups.setdefault(source_of(paths, folder), []).append(paths)
+    counts = quotas([len(group) for group in groups.values()], limit)
+    groups = [spread(group, count) for group, count in zip(groups.values(), counts)]
+    shown, start = set(), 0
+    for group, count in zip(groups, quotas(counts, pictures)):
+        shown.update(spread(range(start, start + len(group)), count))
+        start += len(group)
+    return [paths for group in groups for paths in group], shown
+
+
 @torch.no_grad()
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -120,7 +157,7 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--frames", type=int, default=5)
     parser.add_argument("--size", type=int, default=512, help="largest side used")
-    parser.add_argument("--limit", type=int, default=100, help="clips at most")
+    parser.add_argument("--limit", type=int, default=150, help="clips at most")
     parser.add_argument("--pictures", type=int, default=6)
     args = parser.parse_args(argv)
 
@@ -132,11 +169,8 @@ def main(argv=None):
         model = load_model(path, device)
         methods[name] = lambda x, model=model: upscale(model, x)
 
-    items = find_items(args.data / "val")
-    # Spread over all sources, not just the first ones.
-    items = items[:: max(1, len(items) // args.limit)][: args.limit]
-    spacing = (len(items) - 1) / max(args.pictures - 1, 1)
-    shown = {round(i * spacing) for i in range(args.pictures)}
+    folder = args.data / "val"
+    items, shown = choose(find_items(folder), folder, args.limit, args.pictures)
 
     args.out.mkdir(parents=True, exist_ok=True)
     report = {}
@@ -149,7 +183,7 @@ def main(argv=None):
             share = 1.0 if kind == "clean" else 0.0
             lr = degrade(hr[None], generator, share, backend)[0]
             row = [F.interpolate(lr[:1], scale_factor=2, mode="nearest")[0]]
-            source = Path(paths[0]).relative_to(args.data / "val").parts[0]
+            source = source_of(paths, folder)
             for name, method in methods.items():
                 out = eight_bit(torch.cat([method(frame[None]) for frame in lr]))
                 scores[name].append(
@@ -166,19 +200,22 @@ def main(argv=None):
         picture(rows, ["input", *methods, "original"], args.out / f"compare-{kind}.png")
 
         print(f"\n{kind} input, {len(items)} clips")
-        print(f"{'':28}{'PSNR':>8}{'SSIM':>8}{'flicker':>9}")
+        print(f"{'':28}{'source':20}{'PSNR':>8}{'SSIM':>8}{'flicker':>9}")
         report[kind] = {}
         for name, results in scores.items():
-            groups = {"all": results}
+            groups = {}
             for result in results:
                 groups.setdefault(result["source"], []).append(result)
-            report[kind][name] = {
-                group: {k: mean([r[k] for r in part]) for k in ("psnr", "ssim", "flicker")}
+            keys = ("psnr", "ssim", "flicker")
+            table = {
+                group: {k: mean([r[k] for r in part]) for k in keys}
                 for group, part in groups.items()
             }
-            total = report[kind][name]["all"]
-            moving = "-" if total["flicker"] is None else f"{total['flicker']:.3f}"
-            print(f"{name:28}{total['psnr']:8.2f}{total['ssim']:8.4f}{moving:>9}")
+            table["all"] = {k: mean([row[k] for row in table.values()]) for k in keys}
+            report[kind][name] = table
+            for group, row in table.items():
+                moving = "-" if row["flicker"] is None else f"{row['flicker']:.3f}"
+                print(f"{name:28}{group:20}{row['psnr']:8.2f}{row['ssim']:8.4f}{moving:>9}")
 
     (args.out / "metrics.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(f"\npictures and metrics.json are in {args.out}")
