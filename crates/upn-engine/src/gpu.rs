@@ -1,5 +1,6 @@
 //! Thin layer over Vulkan: device selection, buffers, pipelines, submission.
 
+use std::cell::RefCell;
 use std::ffi::CStr;
 use std::path::Path;
 use std::rc::Rc;
@@ -10,7 +11,8 @@ use crate::cache_file::{CacheFile, Key};
 use crate::{Error, Result};
 
 /// Longest time to wait for one submission. Windows resets the driver after
-/// about two seconds, so reaching this means that the GPU is gone.
+/// about two seconds, so reaching this means that something is badly wrong,
+/// but not that the GPU has stopped: it may still use everything it was given.
 const TIMEOUT_NS: u64 = 60_000_000_000;
 
 #[derive(Debug, Clone)]
@@ -216,11 +218,75 @@ struct Device {
     /// Nanoseconds per timestamp tick; 0 without timestamps.
     timestamp_period: f32,
     max_group_size: u32,
-    _instance: Instance,
+    /// The first reset or timeout. No work is accepted after it.
+    failure: RefCell<Option<Failure>>,
+    /// Results that the next fence waits report instead of waiting, last first.
+    #[cfg(test)]
+    faults: RefCell<Vec<vk::Result>>,
+    /// The same for the next submissions, which then do not happen.
+    #[cfg(test)]
+    submit_faults: RefCell<Vec<vk::Result>>,
+    /// Only taken to leak it, together with the loaded library.
+    instance: Option<Instance>,
+}
+
+struct Failure {
+    /// The driver gave the device up. Otherwise the GPU may still be working.
+    lost: bool,
+    place: String,
+}
+
+impl Failure {
+    fn error(&self) -> Error {
+        if self.lost {
+            Error::DeviceLost(self.place.clone())
+        } else {
+            Error::Timeout(self.place.clone())
+        }
+    }
+}
+
+impl Device {
+    fn check(&self) -> Result<()> {
+        match &*self.failure.borrow() {
+            Some(failure) => Err(failure.error()),
+            None => Ok(()),
+        }
+    }
+
+    /// Remember a failure, unless there was one before, and return the first.
+    fn fail(&self, lost: bool, place: &str) -> Error {
+        self.failure
+            .borrow_mut()
+            .get_or_insert_with(|| Failure {
+                lost,
+                place: place.to_owned(),
+            })
+            .error()
+    }
+
+    /// Whether the GPU may still be working with no way to find out. Destroying
+    /// or freeing anything is then undefined behaviour, and waiting for the
+    /// device could block forever, so every object is left alone.
+    fn leaks(&self) -> bool {
+        matches!(*self.failure.borrow(), Some(Failure { lost: false, .. }))
+    }
+
+    fn wait_for(&self, fence: vk::Fence) -> ash::prelude::VkResult<()> {
+        #[cfg(test)]
+        if let Some(code) = self.faults.borrow_mut().pop() {
+            return Err(code);
+        }
+        unsafe { self.raw.wait_for_fences(&[fence], true, TIMEOUT_NS) }
+    }
 }
 
 impl Drop for Device {
     fn drop(&mut self) {
+        if self.leaks() {
+            std::mem::forget(self.instance.take());
+            return;
+        }
         unsafe {
             let _ = self.raw.device_wait_idle();
             self.raw.destroy_pipeline_cache(self.cache, None);
@@ -320,7 +386,12 @@ impl Gpu {
             },
             max_group_size: base.limits.max_compute_work_group_invocations,
             raw,
-            _instance: instance,
+            failure: RefCell::new(None),
+            #[cfg(test)]
+            faults: RefCell::new(Vec::new()),
+            #[cfg(test)]
+            submit_faults: RefCell::new(Vec::new()),
+            instance: Some(instance),
         };
         let raw = &device.raw;
         unsafe {
@@ -367,6 +438,11 @@ impl Gpu {
             device: Rc::new(device),
             info,
         })
+    }
+
+    /// Fails once the driver was reset or a wait timed out, with that error.
+    pub(crate) fn check(&self) -> Result<()> {
+        self.device.check()
     }
 
     pub fn max_group_size(&self) -> u32 {
@@ -437,6 +513,7 @@ impl Gpu {
         kinds: &[vk::MemoryPropertyFlags],
         map: bool,
     ) -> Result<Vec<Buffer>> {
+        self.check()?;
         if sizes.is_empty() {
             return Ok(Vec::new());
         }
@@ -601,8 +678,14 @@ impl Gpu {
         Ok(bindings)
     }
 
-    /// Record commands that can be submitted many times.
-    pub fn record(&self, build: impl FnOnce(&Recorder)) -> Result<Recording> {
+    /// Record commands that can be submitted many times. `name` says in errors
+    /// which work was waited for when a reset or a timeout was noticed.
+    pub fn record(
+        &self,
+        name: impl Into<String>,
+        build: impl FnOnce(&Recorder),
+    ) -> Result<Recording> {
+        self.check()?;
         let raw = &self.device.raw;
         let info = vk::CommandBufferAllocateInfo::default()
             .command_pool(self.device.commands)
@@ -612,6 +695,7 @@ impl Gpu {
             queries: vk::QueryPool::null(),
             fence: vk::Fence::null(),
             pending: false,
+            name: name.into(),
             device: self.device.clone(),
         };
         unsafe {
@@ -699,6 +783,9 @@ struct Memory {
 
 impl Drop for Memory {
     fn drop(&mut self) {
+        if self.device.leaks() {
+            return;
+        }
         unsafe { self.device.raw.free_memory(self.raw, None) }
     }
 }
@@ -723,6 +810,9 @@ impl Buffer {
 
 impl Drop for Buffer {
     fn drop(&mut self) {
+        if self.device.leaks() {
+            return;
+        }
         // The buffer goes before its memory, which is dropped after this.
         unsafe { self.device.raw.destroy_buffer(self.raw, None) }
         self.memory = None;
@@ -736,6 +826,9 @@ pub struct Pipeline {
 
 impl Drop for Pipeline {
     fn drop(&mut self) {
+        if self.device.leaks() {
+            return;
+        }
         unsafe { self.device.raw.destroy_pipeline(self.raw, None) }
     }
 }
@@ -748,6 +841,9 @@ pub struct Bindings {
 
 impl Drop for Bindings {
     fn drop(&mut self) {
+        if self.device.leaks() {
+            return;
+        }
         unsafe { self.device.raw.destroy_descriptor_pool(self.pool, None) }
     }
 }
@@ -831,34 +927,62 @@ pub struct Recording {
     queries: vk::QueryPool,
     fence: vk::Fence,
     pending: bool,
+    name: String,
     device: Rc<Device>,
 }
 
 impl Recording {
     pub fn submit(&mut self) -> Result<()> {
+        self.device.check()?;
         self.wait()?;
+        #[cfg(test)]
+        if let Some(code) = self.device.submit_faults.borrow_mut().pop() {
+            return Err(code.into());
+        }
         let commands = [self.commands];
         let info = [vk::SubmitInfo::default().command_buffers(&commands)];
         unsafe {
             self.device.raw.reset_fences(&[self.fence])?;
-            self.device
-                .raw
-                .queue_submit(self.device.queue, &info, self.fence)?;
+            let queue = self.device.queue;
+            match self.device.raw.queue_submit(queue, &info, self.fence) {
+                Err(vk::Result::ERROR_DEVICE_LOST) => {
+                    return Err(self.device.fail(true, &self.name));
+                }
+                result => result?,
+            }
         }
         self.pending = true;
         Ok(())
     }
 
     pub fn wait(&mut self) -> Result<()> {
-        if self.pending {
-            let fence = [self.fence];
-            match unsafe { self.device.raw.wait_for_fences(&fence, true, TIMEOUT_NS) } {
-                Err(vk::Result::TIMEOUT) => return Err(Error::DeviceLost),
-                result => result?,
-            }
-            self.pending = false;
+        if !self.pending {
+            return Ok(());
         }
-        Ok(())
+        self.device.check()?;
+        // Other errors do not say whether the GPU has finished, so the wait is
+        // retried once. It must not return such an error: the caller would take
+        // it for harmless, although the GPU may still be working.
+        let result = self.device.wait_for(self.fence).or_else(|code| match code {
+            vk::Result::TIMEOUT | vk::Result::ERROR_DEVICE_LOST => Err(code),
+            _ => self.device.wait_for(self.fence),
+        });
+        match result {
+            Ok(()) => {
+                self.pending = false;
+                Ok(())
+            }
+            Err(code) => {
+                let lost = code == vk::Result::ERROR_DEVICE_LOST;
+                Err(self.device.fail(lost, &self.name))
+            }
+        }
+    }
+
+    /// Make sure that the GPU is done with the recording, or that the device
+    /// knows that it cannot tell. For where an error is already on its way.
+    pub(crate) fn settle(&mut self) {
+        let _ = self.wait();
     }
 
     /// GPU time of the last run in seconds, if the GPU can measure it.
@@ -883,12 +1007,177 @@ impl Recording {
 
 impl Drop for Recording {
     fn drop(&mut self) {
-        let _ = self.wait();
+        self.settle();
+        if self.device.leaks() {
+            return;
+        }
         unsafe {
             let raw = &self.device.raw;
             raw.destroy_query_pool(self.queries, None);
             raw.destroy_fence(self.fence, None);
             raw.free_command_buffers(self.device.commands, &[self.commands]);
         }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::shaders;
+
+    pub(crate) fn open() -> Gpu {
+        let gpus = list().expect("a Vulkan driver, for example mesa-vulkan-drivers");
+        Gpu::open(default_gpu(&gpus).expect("a GPU")).unwrap()
+    }
+
+    /// Everything that one light submission uses, in the order of dropping.
+    struct Work {
+        first: Recording,
+        second: Recording,
+        _bindings: Bindings,
+        _pipeline: Pipeline,
+        _local: Buffer,
+        _upload: Buffer,
+    }
+
+    fn work(gpu: &Gpu) -> Work {
+        let local = gpu.local_buffer(1024).unwrap();
+        let upload = gpu.upload_buffer(64).unwrap();
+        let bindings = gpu.bindings(&[vec![&local]]).unwrap();
+        let pipeline = gpu.pipeline(shaders::PEAK[1], &[16]).unwrap();
+        let record = |name: &str| {
+            let push = 0.5f32.to_le_bytes();
+            gpu.record(name, |recorder| {
+                recorder.dispatch(&pipeline, &bindings, 0, &push, [1, 1, 1])
+            })
+            .unwrap()
+        };
+        Work {
+            first: record("pass 1 of 2"),
+            second: record("pass 2 of 2"),
+            _bindings: bindings,
+            _pipeline: pipeline,
+            _local: local,
+            _upload: upload,
+        }
+    }
+
+    /// Faults for the next waits, the first one first.
+    pub(crate) fn inject(gpu: &Gpu, codes: &[vk::Result]) {
+        gpu.device
+            .faults
+            .borrow_mut()
+            .extend(codes.iter().rev().copied());
+    }
+
+    /// Let the next submission fail.
+    pub(crate) fn inject_submit(gpu: &Gpu, code: vk::Result) {
+        gpu.device.submit_faults.borrow_mut().push(code);
+    }
+
+    /// Whether every injected wait fault has happened.
+    pub(crate) fn all_waited(gpu: &Gpu) -> bool {
+        gpu.device.faults.borrow().is_empty()
+    }
+
+    /// Wait without the engine: a fault leaves the real work running.
+    fn finish(raw: &ash::Device, fence: vk::Fence) {
+        unsafe { raw.wait_for_fences(&[fence], true, 10_000_000_000) }.unwrap();
+    }
+
+    /// Every way to give the GPU more work fails as the first failure did.
+    fn refuses(gpu: &Gpu, work: &mut Work, expected: &str) {
+        let errors = [
+            work.first.wait().err(),
+            work.first.submit().err(),
+            work.second.submit().err(),
+            gpu.record("more", |_| {}).err(),
+            gpu.local_buffer(16).err(),
+            gpu.upload_buffer(16).err(),
+            gpu.download_buffer(16).err(),
+            gpu.upload_buffers(&[]).err(),
+            gpu.check().err(),
+        ];
+        for error in errors {
+            assert_eq!(error.expect("an error").to_string(), expected);
+        }
+    }
+
+    #[test]
+    fn a_timeout_stops_the_device_and_leaks_everything() {
+        let gpu = open();
+        let mut work = work(&gpu);
+        let (raw, fence) = (gpu.device.raw.clone(), work.first.fence);
+        inject(&gpu, &[vk::Result::TIMEOUT]);
+        work.first.submit().unwrap();
+        let error = work.first.wait().unwrap_err();
+        assert!(matches!(error, Error::Timeout(_)), "{error:?}");
+        assert_eq!(error.place(), Some("pass 1 of 2"));
+        refuses(&gpu, &mut work, &error.to_string());
+        assert!(gpu.device.leaks());
+        drop(work);
+        drop(gpu);
+        // Still there, and the work that nobody waited for ends.
+        finish(&raw, fence);
+    }
+
+    #[test]
+    fn a_lost_device_stops_but_is_cleaned_up() {
+        let gpu = open();
+        let mut work = work(&gpu);
+        let (raw, fence) = (gpu.device.raw.clone(), work.first.fence);
+        inject(&gpu, &[vk::Result::ERROR_DEVICE_LOST]);
+        work.first.submit().unwrap();
+        let error = work.first.wait().unwrap_err();
+        assert!(matches!(error, Error::DeviceLost(_)), "{error:?}");
+        assert_eq!(error.place(), Some("pass 1 of 2"));
+        refuses(&gpu, &mut work, &error.to_string());
+        assert!(!gpu.device.leaks());
+        // The device is not really lost, so destroying has to wait.
+        finish(&raw, fence);
+        drop(work);
+        drop(gpu);
+    }
+
+    #[test]
+    fn a_wait_that_fails_once_is_retried() {
+        let gpu = open();
+        let mut work = work(&gpu);
+        inject(&gpu, &[vk::Result::ERROR_OUT_OF_HOST_MEMORY]);
+        work.first.submit().unwrap();
+        work.first.wait().unwrap();
+        assert!(all_waited(&gpu));
+        gpu.check().unwrap();
+    }
+
+    #[test]
+    fn a_wait_that_keeps_failing_leaks_everything() {
+        let gpu = open();
+        let mut work = work(&gpu);
+        let (raw, fence) = (gpu.device.raw.clone(), work.first.fence);
+        // Not `OutOfMemory`, which callers answer by going on.
+        inject(&gpu, &[vk::Result::ERROR_OUT_OF_HOST_MEMORY; 2]);
+        work.first.submit().unwrap();
+        let error = work.first.wait().unwrap_err();
+        assert!(matches!(error, Error::Timeout(_)), "{error:?}");
+        assert_eq!(error.place(), Some("pass 1 of 2"));
+        assert!(gpu.device.leaks());
+        drop(work);
+        drop(gpu);
+        finish(&raw, fence);
+    }
+
+    #[test]
+    fn dropping_waits_for_pending_work() {
+        let gpu = open();
+        let mut work = work(&gpu);
+        let (raw, fence) = (gpu.device.raw.clone(), work.first.fence);
+        inject(&gpu, &[vk::Result::TIMEOUT]);
+        work.first.submit().unwrap();
+        drop(work);
+        assert!(all_waited(&gpu));
+        assert!(gpu.device.leaks());
+        drop(gpu);
+        finish(&raw, fence);
     }
 }

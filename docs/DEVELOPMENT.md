@@ -32,6 +32,9 @@ This runs `tsc` and the Node.js test suite in `tests/`.
 `crates/upn-engine` is the Vulkan engine that will replace upscayl-bin, and
 `crates/upn-bench` measures a PC with both engines. The plan is in
 [V3_PLAN.md](V3_PLAN.md) (Japanese). The app does not use them yet.
+`upn-bench` ends at the first failure of the GPU (driver reset, timeout, Vulkan
+error, crash of upscayl-bin) and notes the place under `stopped` in its result
+file. After a freeze, `running` in that file names what was being measured.
 
 ```sh
 cargo test --release               # needs a Vulkan driver, e.g. mesa-vulkan-drivers

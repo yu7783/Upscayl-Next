@@ -609,8 +609,9 @@ impl Plan {
             .iter()
             .map(|slot| gpu.local_buffer(slot.bytes(model.texel())))
             .collect::<Result<_>>()?;
-        let mut clear =
-            gpu.record(|recorder| slots.iter().for_each(|slot| recorder.clear(slot)))?;
+        let mut clear = gpu.record("clearing the memory", |recorder| {
+            slots.iter().for_each(|slot| recorder.clear(slot))
+        })?;
         clear.submit()?;
         clear.wait()?;
 
@@ -651,24 +652,26 @@ impl Plan {
             }
         }
         let mut steps = Vec::new();
-        for batch in &batches {
-            steps.push(gpu.record(|recorder| {
-                let mut last = None;
-                for dispatch in batch {
-                    if last.is_some_and(|node| node != dispatch.node) {
-                        recorder.barrier();
+        for (pass, batch) in batches.iter().enumerate() {
+            steps.push(
+                gpu.record(pass_name(pass, batches.len(), batch), |recorder| {
+                    let mut last = None;
+                    for dispatch in batch {
+                        if last.is_some_and(|node| node != dispatch.node) {
+                            recorder.barrier();
+                        }
+                        last = Some(dispatch.node);
+                        let key = pipeline_key(&layout.nodes[dispatch.node].op);
+                        recorder.dispatch(
+                            &model.pipelines[&key],
+                            &bindings,
+                            dispatch.node,
+                            &dispatch.push,
+                            dispatch.groups,
+                        );
                     }
-                    last = Some(dispatch.node);
-                    let key = pipeline_key(&layout.nodes[dispatch.node].op);
-                    recorder.dispatch(
-                        &model.pipelines[&key],
-                        &bindings,
-                        dispatch.node,
-                        &dispatch.push,
-                        dispatch.groups,
-                    );
-                }
-            })?);
+                })?,
+            );
         }
         let place = |id: BlobId| Place {
             slot: layout.places[id].0,
@@ -706,7 +709,8 @@ impl Plan {
             shape.height,
         ]);
         let load = &self.model.pipelines[&PipelineKey::Load];
-        self.once(load, vec![image, &self.slots[slot]], push, shape)
+        let set = vec![image, &self.slots[slot]];
+        self.once("loading a tile", load, set, push, shape)
     }
 
     /// Copy a part of the output, which starts at (x, y), to an RGBA image.
@@ -732,14 +736,22 @@ impl Plan {
             height: to.height,
         };
         let store = &self.model.pipelines[&PipelineKey::Store];
-        self.once(store, vec![&self.slots[slot], image], push, area)
+        let set = vec![&self.slots[slot], image];
+        self.once("storing a tile", store, set, push, area)
     }
 
-    fn once(&self, pipeline: &Pipeline, set: Vec<&Buffer>, push: Push, area: Shape) -> Result<()> {
+    fn once(
+        &self,
+        name: &str,
+        pipeline: &Pipeline,
+        set: Vec<&Buffer>,
+        push: Push,
+        area: Shape,
+    ) -> Result<()> {
         let gpu = &self.model.gpu;
         let bindings = gpu.bindings(&[set])?;
         let groups = [area.width.div_ceil(8), area.height.div_ceil(8), 1];
-        let mut recording = gpu.record(|recorder: &Recorder| {
+        let mut recording = gpu.record(name, |recorder: &Recorder| {
             recorder.dispatch(pipeline, &bindings, 0, &push.0, groups)
         })?;
         recording.submit()?;
@@ -749,6 +761,17 @@ impl Plan {
     /// Run the model. `progress` gets the finished share and returns whether to
     /// continue.
     pub fn run(&mut self, progress: &mut dyn FnMut(f32) -> bool) -> Result<()> {
+        let result = self.run_steps(progress);
+        if result.is_err() {
+            // Nothing may stay running: the caller writes the buffers next.
+            self.steps.iter_mut().for_each(Recording::settle);
+            // If that is unknown, it matters more than the first error.
+            self.model.gpu.check()?;
+        }
+        result
+    }
+
+    fn run_steps(&mut self, progress: &mut dyn FnMut(f32) -> bool) -> Result<()> {
         let count = self.steps.len();
         for index in 0..count {
             self.steps[index].submit()?;
@@ -775,6 +798,18 @@ impl Plan {
             times.iter().copied().fold(0.0, f64::max),
         ))
     }
+}
+
+/// What errors call a submission of `Plan::run`. Nodes count from 1.
+fn pass_name(pass: usize, passes: usize, batch: &[Dispatch]) -> String {
+    let node = |dispatch: Option<&Dispatch>| dispatch.map_or(0, |d| d.node + 1);
+    let (first, last) = (node(batch.first()), node(batch.last()));
+    let nodes = if first == last {
+        format!("node {first}")
+    } else {
+        format!("nodes {first} to {last}")
+    };
+    format!("pass {} of {passes} ({nodes})", pass + 1)
 }
 
 /// The dispatches of a node with their cost in multiply-adds. Expensive ones
@@ -900,8 +935,42 @@ fn dispatches(
 mod tests {
     use std::path::Path;
 
+    use ash::vk;
+
     use super::*;
+    use crate::gpu::tests::{all_waited, inject, inject_submit, open};
     use crate::{ncnn, synthetic};
+
+    #[test]
+    fn a_failed_run_leaves_no_step_running() {
+        let gpu = open();
+        let graph = Graph::new(&synthetic::compact(8, 2, 2)).unwrap();
+        // A submission for every dispatch.
+        let tuning = Tuning {
+            macs_per_submit: 1.0,
+            ..Tuning::default()
+        };
+        let model = Model::new(&gpu, graph, tuning).unwrap();
+        let mut plan = Plan::new(&model, 32, 32).unwrap();
+        // The second step is still running when the third cannot be submitted.
+        // Waiting for it consumes the wait fault.
+        let result = plan.run(&mut |_| {
+            inject(&gpu, &[vk::Result::ERROR_OUT_OF_HOST_MEMORY]);
+            inject_submit(&gpu, vk::Result::ERROR_OUT_OF_HOST_MEMORY);
+            true
+        });
+        assert!(matches!(result, Err(Error::OutOfMemory)), "{result:?}");
+        assert!(all_waited(&gpu));
+        gpu.check().unwrap();
+
+        // The same, but nobody can tell whether the second step has finished.
+        let result = plan.run(&mut |_| {
+            inject(&gpu, &[vk::Result::ERROR_OUT_OF_HOST_MEMORY; 2]);
+            inject_submit(&gpu, vk::Result::ERROR_OUT_OF_HOST_MEMORY);
+            true
+        });
+        assert!(matches!(result, Err(Error::Timeout(_))), "{result:?}");
+    }
 
     /// Bytes of all slots with 16-bit floats.
     fn memory(blocks: usize) -> u64 {

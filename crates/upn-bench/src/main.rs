@@ -2,6 +2,7 @@
 //! version 2.1.2. Writes the results next to the program.
 
 mod baseline;
+mod report;
 mod system;
 
 use std::io::Write;
@@ -9,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use image::RgbaImage;
+use report::{reopen, work, Failure, Halted, Piece, Report};
 use serde_json::{json, Map, Value};
 use upn_engine::gpu::{self, Gpu, GpuInfo};
 use upn_engine::graph::Graph;
@@ -24,8 +26,6 @@ const HEIGHT: u32 = 720;
 const FRAMES: f64 = 900.0;
 const SECONDS_PER_FRAME: f64 = (300.0 - 15.0) / FRAMES;
 const SECONDS_PER_PICTURE: f64 = 10.0;
-
-type Failure = Box<dyn std::error::Error>;
 
 #[derive(Default)]
 struct Options {
@@ -73,7 +73,8 @@ fn main() {
         }
     };
     let result = run(&options);
-    if let Err(error) = &result {
+    // A stopped measurement has already said why.
+    if let Some(error) = result.as_ref().err().filter(|e| !e.is::<Halted>()) {
         eprintln!("\n計測できませんでした: {error}");
     }
     // Started with a double click, the window would close at once.
@@ -144,14 +145,20 @@ fn tune(
     name: &str,
     layers: &[Layer],
     quick: bool,
-    report: &mut Map<String, Value>,
+    results: &mut Map<String, Value>,
+    piece: &mut Piece,
 ) -> Result<Tuning, Failure> {
     let (size, groups) = if quick {
         ([64, 32], &measure::GROUPS[..1])
     } else {
         ([640, 360], measure::GROUPS)
     };
-    let candidates = measure::tune(gpu, layers, size, groups)?;
+    let candidates = measure::tune(gpu, layers, size, groups, &mut |shader, group| {
+        piece.now(format!(
+            "計算方法の調整 {name}: {shader} {}x{}",
+            group[0], group[1]
+        ));
+    })?;
     let best = candidates.first().ok_or("使えるシェーダーがありません")?;
     println!(
         "  {name}: {} / {}x{}（{:.1} ms、最も遅い組み合わせは {:.1} ms）",
@@ -165,7 +172,7 @@ fn tune(
         .iter()
         .map(|c| json!({"shader": c.shader, "group": c.tuning.group, "ms": c.seconds * 1e3}))
         .collect();
-    report.insert(name.into(), json!(all));
+    results.insert(name.into(), json!(all));
     Ok(best.tuning)
 }
 
@@ -186,9 +193,11 @@ fn time_model(
     tuning: Tuning,
     picture: &RgbaImage,
     duration: Duration,
+    detail: &mut String,
 ) -> Result<Timing, Failure> {
     let (width, height) = picture.dimensions();
-    let start = Instant::now();
+    let began = Instant::now();
+    *detail = "モデルの準備".into();
     let model = Model::new(gpu, Graph::new(layers)?, tuning)?;
     let mut upscaler = Upscaler::new(gpu, model);
     let mut once = || -> Result<f64, Failure> {
@@ -196,11 +205,14 @@ fn time_model(
         upscaler.run(picture, width, height, 0, &mut |_| true)?;
         Ok(start.elapsed().as_secs_f64())
     };
+    *detail = "1枚目".into();
     once()?;
-    let first = start.elapsed().as_secs_f64();
+    let first = began.elapsed().as_secs_f64();
     let mut times = Vec::new();
     let start = Instant::now();
     while times.len() < 2 || start.elapsed() < duration {
+        let seconds = began.elapsed().as_secs_f64();
+        *detail = format!("{}枚目（開始から {seconds:.1} 秒）", times.len() + 2);
         times.push(once()?);
     }
     let tail = &times[times.len() - times.len().div_ceil(5)..];
@@ -213,35 +225,6 @@ fn time_model(
         last,
         count,
     })
-}
-
-/// The results so far. Saved after every section: a crash of the driver must
-/// not lose what has been measured.
-struct Report {
-    values: Map<String, Value>,
-    file: PathBuf,
-}
-
-impl Report {
-    fn new() -> Result<Report, Failure> {
-        const NAME: &str = "upn-bench-result.json";
-        let beside = std::env::current_exe()?.with_file_name(NAME);
-        // The folder of the program can be read-only.
-        let file = match std::fs::write(&beside, "{}") {
-            Ok(()) => beside,
-            Err(_) => std::env::temp_dir().join(NAME),
-        };
-        Ok(Report {
-            values: Map::new(),
-            file,
-        })
-    }
-
-    fn add(&mut self, key: &str, value: Value) -> Result<(), Failure> {
-        self.values.insert(key.into(), value);
-        std::fs::write(&self.file, serde_json::to_string_pretty(&self.values)?)?;
-        Ok(())
-    }
 }
 
 fn open(index: usize, options: &Options) -> upn_engine::Result<Gpu> {
@@ -303,11 +286,25 @@ fn run(options: &Options) -> Result<(), Failure> {
         if fp16 && !gpu.info.fp16 {
             continue;
         }
-        let peak = measure::peak(&gpu, fp16)? / 1e12;
-        println!("  {}: {peak:.2} TFLOPS", name.to_uppercase());
-        peaks.insert(name.into(), json!(peak));
+        let label = name.to_uppercase();
+        let result = work(&mut report, format!("基本性能 {label}"), |_| {
+            Ok(measure::peak(&gpu, fp16)? / 1e12)
+        })?;
+        match result {
+            Ok(peak) => {
+                println!("  {label}: {peak:.2} TFLOPS");
+                peaks.insert(name.into(), json!(peak));
+            }
+            Err(error) => {
+                println!("  {label}: 失敗（{error}）");
+                peaks.insert(name.into(), json!({ "error": error.to_string() }));
+                // Saved first: reopening may end the run.
+                report.add("peak_tflops", Value::Object(peaks.clone()))?;
+                gpu = reopen(&mut report, || open(index, options))?;
+            }
+        }
+        report.add("peak_tflops", Value::Object(peaks.clone()))?;
     }
-    report.add("peak_tflops", Value::Object(peaks))?;
 
     println!("[2/4] 最も速い計算方法を探す");
     let mut tunings = Map::new();
@@ -316,17 +313,21 @@ fn run(options: &Options) -> Result<(), Failure> {
         ("small", synthetic::compact(32, 8, 2)),
         ("large", synthetic::rrdb_x2(1)),
     ] {
-        best.push(
-            match tune(&gpu, name, &layers, options.quick, &mut tunings) {
-                Ok(tuning) => tuning,
-                Err(error) => {
-                    println!("  {name}: 失敗（{error}）");
-                    tunings.insert(name.into(), json!({ "error": error.to_string() }));
-                    gpu = open(index, options)?;
-                    Tuning::default()
-                }
-            },
-        );
+        let result = work(
+            &mut report,
+            format!("計算方法の調整 {name}"),
+            |piece| tune(&gpu, name, &layers, options.quick, &mut tunings, piece),
+        )?;
+        best.push(match result {
+            Ok(tuning) => tuning,
+            Err(error) => {
+                println!("  {name}: 失敗（{error}）");
+                tunings.insert(name.into(), json!({ "error": error.to_string() }));
+                report.add("tuning", Value::Object(tunings.clone()))?;
+                gpu = reopen(&mut report, || open(index, options))?;
+                Tuning::default()
+            }
+        });
         report.add("tuning", Value::Object(tunings.clone()))?;
     }
 
@@ -367,15 +368,18 @@ fn run(options: &Options) -> Result<(), Failure> {
             println!("  画像用（目標: {SECONDS_PER_PICTURE:.0} 秒以内、読み書きを除く）");
         }
         let tuning = best[usize::from(!video)];
-        let result = time_model(&gpu, layers, tuning, &source, *duration)
-            .and_then(|time| Ok((record(kind, name, layers, &time)?, time)));
+        let result = work(&mut report, format!("新エンジン {name}"), |piece| {
+            let detail = &mut piece.detail;
+            let time = time_model(&gpu, layers, tuning, &source, *duration, detail)?;
+            Ok((record(kind, name, layers, &time)?, time))
+        })?;
         let (value, time) = match result {
             Ok(result) => result,
             Err(error) => {
                 println!("    × {name}: 失敗（{error}）");
                 models.push(json!({"kind": kind, "name": name, "error": error.to_string()}));
                 report.add("models", json!(models))?;
-                gpu = open(index, options)?;
+                gpu = reopen(&mut report, || open(index, options))?;
                 continue;
             }
         };
@@ -418,23 +422,21 @@ fn run(options: &Options) -> Result<(), Failure> {
             .find(|name| root.join(format!("models/{name}.param")).is_file())
             .ok_or("現行のモデルがありません")?;
         let mut results = Map::new();
-        for (key, name, result) in [
-            (
-                "picture",
-                standard,
-                baseline.picture(standard, &source, limit),
-            ),
-            (
-                "frame",
-                "realesr-animevideov3-x2",
-                baseline.frames("realesr-animevideov3-x2", &source, count, limit),
-            ),
+        for (key, label, name) in [
+            ("picture", "画像", standard),
+            ("frame", "動画1コマ", "realesr-animevideov3-x2"),
         ] {
-            let label = if key == "picture" {
-                "画像"
-            } else {
-                "動画1コマ"
-            };
+            let result = work(
+                &mut report,
+                format!("現行エンジン {label} {name}"),
+                |_| {
+                    if key == "picture" {
+                        baseline.picture(name, &source, limit)
+                    } else {
+                        baseline.frames(name, &source, count, limit)
+                    }
+                },
+            )?;
             let value = match result {
                 Ok(seconds) => {
                     println!("  {label} {name}: {seconds:.2} 秒");
@@ -442,12 +444,12 @@ fn run(options: &Options) -> Result<(), Failure> {
                 }
                 Err(error) => {
                     println!("  {label} {name}: 失敗（{error}）");
-                    json!({"model": name, "error": error})
+                    json!({"model": name, "error": error.to_string()})
                 }
             };
             results.insert(key.into(), value);
+            report.add("baseline", Value::Object(results.clone()))?;
         }
-        report.add("baseline", Value::Object(results))?;
     } else {
         println!("  省略しました。");
     }

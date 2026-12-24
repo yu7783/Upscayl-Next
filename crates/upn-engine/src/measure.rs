@@ -23,8 +23,14 @@ pub fn peak(gpu: &Gpu, fp16: bool) -> Result<f64> {
         let code = shaders::PEAK[usize::from(!fp16)];
         let pipeline = gpu.pipeline(code, &[iterations])?;
         let push = 0.5f32.to_le_bytes();
-        let mut run = gpu
-            .record(|recorder| recorder.dispatch(&pipeline, &bindings, 0, &push, [GROUPS, 1, 1]))?;
+        let name = if fp16 {
+            "peak speed with fp16"
+        } else {
+            "peak speed with fp32"
+        };
+        let mut run = gpu.record(name, |recorder| {
+            recorder.dispatch(&pipeline, &bindings, 0, &push, [GROUPS, 1, 1])
+        })?;
         let seconds = best_of(3, || {
             run.submit()?;
             run.wait()?;
@@ -79,11 +85,14 @@ pub struct Candidate {
 pub const GROUPS: &[[u32; 2]] = &[[8, 8], [8, 4], [4, 4]];
 
 /// Try all shaders with these group sizes on a model, the fastest first.
+/// `started` gets the shader and group size of each candidate before it is
+/// timed, so that the caller knows what ran when the GPU fails.
 pub fn tune(
     gpu: &Gpu,
     layers: &[Layer],
     size: [u32; 2],
     groups: &[[u32; 2]],
+    started: &mut dyn FnMut(&'static str, [u32; 2]),
 ) -> Result<Vec<Candidate>> {
     let macs = Graph::new(layers)?.macs_per_pixel() * f64::from(size[0]) * f64::from(size[1]);
     let mut candidates = Vec::new();
@@ -101,6 +110,7 @@ pub fn tune(
                 group,
                 macs_per_submit: 2e9,
             };
+            started(shader, group);
             let seconds = time(gpu, layers, tuning, size, 2)?;
             tuning.macs_per_submit = macs / seconds * SUBMISSION_SECONDS;
             candidates.push(Candidate {

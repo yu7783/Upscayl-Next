@@ -1,11 +1,39 @@
 //! Times upscayl-bin, the engine of version 2.1.2, with the options that the
 //! app passes to it.
 
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use image::RgbaImage;
+
+use crate::report::Failure;
+
+/// upscayl-bin ended with a failure status. ncnn does not always say why, so it
+/// counts as a failure of the GPU.
+#[derive(Debug)]
+pub struct Crashed(pub String);
+
+impl fmt::Display for Crashed {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "upscayl-bin failed: {}", self.0)
+    }
+}
+
+impl std::error::Error for Crashed {}
+
+/// The line in which ncnn reports a lost device, often with exit code 0: a
+/// Vulkan call that returned -4 (VK_ERROR_DEVICE_LOST).
+fn lost_device(stderr: &str) -> Option<&str> {
+    stderr.lines().map(str::trim).find(|line| {
+        line.contains("vk")
+            && line.split(" failed ").skip(1).any(|code| {
+                code.strip_prefix("-4")
+                    .is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit()))
+            })
+    })
+}
 
 pub struct Baseline {
     binary: PathBuf,
@@ -40,9 +68,9 @@ impl Baseline {
         model: &str,
         picture: &RgbaImage,
         limit: Duration,
-    ) -> Result<f64, String> {
+    ) -> Result<f64, Failure> {
         let (input, output) = (self.dir.join("in.png"), self.dir.join("out.png"));
-        picture.save(&input).map_err(|e| e.to_string())?;
+        picture.save(&input)?;
         let _ = std::fs::remove_file(&output);
         let mut args = vec!["-f", "png", "-c", "0"];
         if !model.ends_with("-x2") {
@@ -63,15 +91,15 @@ impl Baseline {
         picture: &RgbaImage,
         count: u32,
         limit: Duration,
-    ) -> Result<f64, String> {
+    ) -> Result<f64, Failure> {
         let (input, output) = (self.dir.join("frames"), self.dir.join("done"));
         for dir in [&input, &output] {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(dir)?;
         }
         let rgb = image::DynamicImage::ImageRgba8(picture.clone()).to_rgb8();
         for index in 0..count {
             let path = input.join(format!("frame_{index:08}.jpg"));
-            rgb.save(path).map_err(|e| e.to_string())?;
+            rgb.save(path)?;
         }
         // getVideoThreadCount() in common/video-upscayl-helpers.ts
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
@@ -83,7 +111,7 @@ impl Baseline {
         if written == count as usize {
             Ok(seconds / f64::from(count))
         } else {
-            Err(format!("upscayl-bin wrote {written} of {count} frames"))
+            Err(format!("upscayl-bin wrote {written} of {count} frames").into())
         }
     }
 
@@ -94,7 +122,10 @@ impl Baseline {
         output: &Path,
         args: &[&str],
         limit: Duration,
-    ) -> Result<f64, String> {
+    ) -> Result<f64, Failure> {
+        // A file, not a pipe: a full pipe would block the process.
+        let errors = self.dir.join("stderr.txt");
+        let stderr = std::fs::File::create(&errors)?;
         let start = Instant::now();
         let mut child = Command::new(&self.binary)
             .arg("-i")
@@ -106,23 +137,27 @@ impl Baseline {
             .args(["-n", model, "-g", &self.gpu.to_string()])
             .args(args)
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        loop {
-            if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-                return if status.success() {
-                    Ok(start.elapsed().as_secs_f64())
-                } else {
-                    Err(format!("upscayl-bin failed: {status}"))
-                };
+            .stderr(stderr)
+            .spawn()?;
+        let (status, seconds) = loop {
+            if let Some(status) = child.try_wait()? {
+                break (Some(status), start.elapsed().as_secs_f64());
             }
             if start.elapsed() > limit {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("stopped after {} seconds", limit.as_secs()));
+                break (None, 0.0);
             }
             std::thread::sleep(Duration::from_millis(5));
+        };
+        let stderr = std::fs::read(&errors).unwrap_or_default();
+        if let Some(line) = lost_device(&String::from_utf8_lossy(&stderr)) {
+            return Err(upn_engine::Error::DeviceLost(line.into()).into());
+        }
+        match status {
+            Some(status) if status.success() => Ok(seconds),
+            Some(status) => Err(Crashed(status.to_string()).into()),
+            None => Err(format!("stopped after {} seconds", limit.as_secs()).into()),
         }
     }
 }
@@ -130,5 +165,27 @@ impl Baseline {
 impl Drop for Baseline {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lost_device_is_found_in_the_messages() {
+        for line in ["vkQueueSubmit failed -4", "vkWaitForFences failed -4"] {
+            let stderr = format!("[0 GPU]  queueC=2[8]\r\n0.00%\r\n{line}\r\n50.00%\r\n");
+            assert_eq!(lost_device(&stderr), Some(line));
+        }
+        for stderr in [
+            "",
+            "0.00%\n100.00%\n",
+            "vkAllocateMemory failed -2",
+            "vkQueueSubmit failed -40",
+            "decode image failed -4.png",
+        ] {
+            assert_eq!(lost_device(stderr), None, "{stderr}");
+        }
     }
 }

@@ -140,6 +140,8 @@ impl Upscaler {
         tile: u32,
         progress: &mut dyn FnMut(f32) -> bool,
     ) -> Result<Vec<u8>> {
+        // Before anything is written that the GPU may still read.
+        self.gpu.check()?;
         let input_bytes = u64::from(width) * u64::from(height) * 4;
         if input_bytes == 0 || rgba.len() as u64 != input_bytes {
             return Err(Error::Unsupported("the size of the image".into()));
@@ -206,7 +208,31 @@ impl Upscaler {
 
 #[cfg(test)]
 mod tests {
+    use ash::vk;
+
     use super::*;
+    use crate::gpu::tests::{inject, open};
+    use crate::graph::Graph;
+    use crate::runner::Tuning;
+    use crate::synthetic;
+
+    #[test]
+    fn an_upscaler_leaves_a_stopped_device_alone() {
+        let gpu = open();
+        let graph = Graph::new(&synthetic::compact(8, 2, 2)).unwrap();
+        let model = Model::new(&gpu, graph, Tuning::default()).unwrap();
+        let mut upscaler = Upscaler::new(&gpu, model);
+        let mut run = |value| upscaler.run(&[value; 40 * 24 * 4], 40, 24, 0, &mut |_| true);
+        run(128).unwrap();
+        inject(&gpu, &[vk::Result::TIMEOUT]);
+        for value in [128, 7] {
+            let error = run(value).unwrap_err();
+            assert_eq!(error.place(), Some("loading a tile"), "{error:?}");
+        }
+        // The GPU may still read the input, so the last picture is not in it.
+        let input = upscaler.input.as_mut().unwrap().as_mut_slice();
+        assert!(input[..40 * 24 * 4].iter().all(|&byte| byte == 128));
+    }
 
     #[test]
     fn tiles_cover_the_image() {
