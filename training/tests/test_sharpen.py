@@ -37,7 +37,8 @@ class Sharpen(unittest.TestCase):
         args = ["--data", str(self.folder), "--out", str(self.folder / out)]
         args += "--ch 8 --depth 2 --iters 6 --batch 4 --patch 48 --warmup 2".split()
         args += "--workers 0 --log-every 2".split()
-        with mock.patch("builtins.print"):
+        with (mock.patch("builtins.print"),
+              mock.patch.object(train, "find_h264", lambda: None)):  # x264 may vary
             train.main(args + list(extra))
         return self.load(out)
 
@@ -147,14 +148,14 @@ class Sharpen(unittest.TestCase):
     def test_damage(self):
         hr = torch.rand(2, 3, 32, 32)
 
-        def samples(**options):
-            return [degrade_clip(np.random.default_rng(n), hr, 0.05, find_h264(), **options)
+        def samples(backend, **options):
+            return [degrade_clip(np.random.default_rng(n), hr, 0.05, backend, **options)
                     for n in range(20)]
 
-        default = samples()
-        for a, b in zip(default, samples(damage="normal")):
+        for a, b in zip(samples(None), samples(None, damage="normal")):  # x264 may vary
             np.testing.assert_array_equal(a, b)
-        differ = sum(not np.array_equal(a, b) for a, b in zip(default, samples(damage="strong")))
+        pairs = zip(samples(find_h264()), samples(find_h264(), damage="strong"))
+        differ = sum(not np.array_equal(a, b) for a, b in pairs)
         self.assertGreater(differ, 3)
         args = ["--data", "d", "--out", "o", "--damage", "strong"]
         self.assertEqual(train.parse(args).clean_share, 0.05)

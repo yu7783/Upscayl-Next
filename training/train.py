@@ -11,7 +11,8 @@ number of clips and images, so that a big source does not crowd out the others.
 
 Every random choice depends only on --seed and the step or sample number, not on
 the number of workers, so a resumed run gets exactly the data an uninterrupted
-run would have had.
+run would have had. (Except that x264 on Linux very rarely compresses the same
+clip slightly differently.)
 
 --raw-cache FOLDER keeps every PNG decoded there, so that the workers read only
 the pixels they cut out. It changes the speed, never the samples.
