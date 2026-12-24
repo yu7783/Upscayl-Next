@@ -1,6 +1,5 @@
 {
   "TITLE": "Upscayl-Next",
-  "INTRO": "Lass mich dir Upscayl-Next Cloud vorstellen!",
   "HEADER": {
     "GITHUB_BUTTON_TITLE": "Gib uns einen Stern auf GitHub 😁",
     "DESCRIPTION": "KI-Bild-Upscaler"
@@ -303,16 +302,6 @@
       "TITLE": "Metadaten-Warnung",
       "DESCRIPTION": "Auf einigen Systemen sind die Metadaten in anderen Formaten als JPG möglicherweise nicht sichtbar. Verwende gegebenenfalls spezielle Tools zum Anzeigen der Metadaten."
     }
-  },
-  "UPSCAYL_CLOUD": {
-    "COMING_SOON": "Kommt bald!",
-    "CATCHY_PHRASE_1": "Keine Fehler mehr, Hardwareprobleme, Qualitätseinbußen oder lange Ladezeiten!",
-    "CATCHY_PHRASE_2": "🌐 Upscayl-Next überall, jederzeit, auf jedem Gerät\n☁️ Keine Grafikkarte oder Hardware erforderlich\n👩 Gesichtsverbesserung\n🦋 10+ Modelle zur Auswahl\n🏎️ 5-mal schneller als Upscayl-Next Desktop\n🎞️ Video-Upscaling\n💰 Kommerzielle Nutzung\n😴 Upscayl-Next im Schlaf",
-    "ALREADY_REGISTERED_ALERT": "Danke {name}! Es scheint, als wäre deine E-Mail bereits registriert :D Falls das nicht der Fall ist, versuche es bitte erneut.",
-    "ADD_SUCCESS": "Vielen Dank, dass du dich in die Warteliste eingetragen hast! Wir werden dich benachrichtigen, wenn Upscayl-Next Cloud für dich bereit ist.",
-    "INCORRECT_FIELDS_ALERT": "Bitte fülle alle Felder korrekt aus.",
-    "JOIN_WAITLIST": "In die Warteliste eintragen",
-    "DONT_SHOW_AGAIN": "NICHT WIEDER ANZEIGEN"
   },
   "ONBOARDING_DIALOG": {
     "NEXT_BUTTON_TITLE": "Weiter",

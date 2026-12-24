@@ -89,3 +89,6 @@ build-*.log
 
 # Rust
 /target/
+
+# written by tauri-build
+/src-tauri/gen/

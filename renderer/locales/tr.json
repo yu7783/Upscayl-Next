@@ -1,6 +1,5 @@
 {
   "TITLE": "Upscayl-Next",
-  "INTRO": "Upscayl-Next Cloud ile tanışın!",
   "HEADER": {
     "GITHUB_BUTTON_TITLE": "Bize GitHub'da yıldız verin! 🌟",
     "DESCRIPTION": "AI Görsel İyileştirici"
@@ -303,16 +302,6 @@
       "TITLE": "Meta Veri Uyarısı",
       "DESCRIPTION": "Bazı sistemlerde, JPG dışındaki formatlarda meta veriler görüntülenemeyebilir. Gerekirse meta verileri görüntülemek için özel araçlar kullanın."
     }
-  },
-  "UPSCAYL_CLOUD": {
-    "COMING_SOON": "Yakında sizlerle!",
-    "CATCHY_PHRASE_1": "Artık hatalar, donanım uyuşmazlıkları, kalite tavizleri ya da uzun yükleme süreleri yok!",
-    "CATCHY_PHRASE_2": "🌐 Upscayl-Next her yerde, her zaman , her cihazda\n☁️ Ekran kartına ya da donanıma gerek yok.\n👩 Yüz güzelleştirici\n🦋 Seçilebilecek 10 model ve fazlası\n🏎 Upscayl-Next Desktop'tan 5 kat daha hızlı\n🎞 Video İyileştirici\n💰 Ticari Kullanım\n😴 Siz uyurken Upscayl-Next",
-    "ALREADY_REGISTERED_ALERT": "Teşekkürler {name}! Görünüşe göre e-postanı zaten kaydetmişiz :D Eğer bu bir hata ise, tekrar deneyin.",
-    "ADD_SUCCESS": "Bekleme listesine katıldığın için teşekkürler! Upscayl-Next Cloud senin için hazır olduğunda mutlaka ulaşacağız!",
-    "INCORRECT_FIELDS_ALERT": "Lütfen tüm alanları tam doldurun.",
-    "JOIN_WAITLIST": "Bekleme listesine yazıl",
-    "DONT_SHOW_AGAIN": "BİR DAHA GÖSTERME"
   },
   "ONBOARDING_DIALOG": {
     "NEXT_BUTTON_TITLE": "Sonraki",

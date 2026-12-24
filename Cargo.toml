@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
-members = ["crates/upn-engine", "crates/upn-bench", "crates/upn-media"]
+members = ["crates/upn-engine", "crates/upn-bench", "crates/upn-media", "crates/upn-core", "src-tauri"]
+# The window needs Windows and the built page: plain cargo commands skip it.
+default-members = ["crates/*"]
 
 [workspace.package]
 version = "3.0.0-alpha.0"

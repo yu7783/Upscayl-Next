@@ -9,7 +9,7 @@ import {
   saveImageAsAtom,
 } from "@/atoms/user-settings-atom";
 import { ELECTRON_COMMANDS } from "@common/electron-commands";
-import { sanitizePath } from "@common/sanitize-path";
+import { localFileUrl } from "@/lib/local-file-url";
 import { BlendImagesPayload, BlendImagesResult } from "@common/types/types";
 import getFilenameFromPath from "@common/get-file-name";
 import { useToast } from "@/components/ui/use-toast";
@@ -87,8 +87,8 @@ const BlendPanel = ({
     }
   };
 
-  const srcA = "file:///" + sanitizePath(imageAPath);
-  const srcB = "file:///" + sanitizePath(imageBPath);
+  const srcA = localFileUrl(imageAPath);
+  const srcB = localFileUrl(imageBPath);
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">

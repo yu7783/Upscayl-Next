@@ -1,6 +1,5 @@
 {
   "TITLE": "Upscayl-Next",
-  "INTRO": "Memperkenalkan Upscayl-Next Cloud!",
   "HEADER": {
     "GITHUB_BUTTON_TITLE": "Beri bintang di GitHub 😁",
     "DESCRIPTION": "Peningkat Gambar AI"
@@ -303,16 +302,6 @@
       "TITLE": "Peringatan Metadata",
       "DESCRIPTION": "Pada beberapa sistem, metadata mungkin tidak terlihat dalam format selain JPG. Gunakan alat khusus untuk melihat metadata jika diperlukan."
     }
-  },
-  "UPSCAYL_CLOUD": {
-    "COMING_SOON": "Segera hadir!",
-    "CATCHY_PHRASE_1": "Tidak ada lagi galat, masalah perangkat keras, kompromi kualitas atau waktu pemuatan yang lama!",
-    "CATCHY_PHRASE_2": "🌐 Upscayl-Next di mana saja, kapan saja, di perangkat apapun\n☁️ Tidak perlu Kartu Grafis atau perangkat keras\n👩 Peningkatan Wajah\n🦋 10+ model untuk dipilih\n🏎 5x lebih cepat daripada Upscayl-Next Desktop\n🎞 Peningkatan Video\n💰 Penggunaan Komersial\n😴 Upscayl-Next saat Anda tidur",
-    "ALREADY_REGISTERED_ALERT": "Terima kasih {name}! Sepertinya email Anda sudah terdaftar :D Jika tidak, silakan coba lagi.",
-    "ADD_SUCCESS": "Terima kasih telah bergabung dalam daftar tunggu! Kami akan memberi tahu Anda saat Upscayl-Next Cloud siap untuk Anda.",
-    "INCORRECT_FIELDS_ALERT": "Silakan isi semua kolom dengan benar.",
-    "JOIN_WAITLIST": "Bergabung dengan daftar tunggu",
-    "DONT_SHOW_AGAIN": "JANGAN TAMPILKAN LAGI"
   },
   "ONBOARDING_DIALOG": {
     "NEXT_BUTTON_TITLE": "Berikutnya",

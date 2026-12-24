@@ -1,0 +1,40 @@
+[package]
+name = "upscayl-next-shell"
+description = "The window of Upscayl-Next; everything else is in upn-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "Upscayl-Next"
+path = "src/main.rs"
+
+[dependencies]
+upn-core = { path = "../crates/upn-core" }
+serde_json = "1"
+tauri = { version = "=2.13.1", default-features = false, features = [
+    "wry",
+    "common-controls-v6",
+    "compression",
+    "custom-protocol",
+    "protocol-asset",
+] }
+tauri-plugin-dialog = "=2.9.0"
+tauri-plugin-notification = "=2.8.1"
+tauri-plugin-opener = "=2.7.3"
+tauri-plugin-single-instance = "=2.5.5"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Console",
+    "Win32_System_LibraryLoader",
+    "Win32_System_SystemInformation",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+tauri-build = "=2.8.1"

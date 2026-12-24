@@ -11,7 +11,7 @@ import {
 } from "@/atoms/user-settings-atom";
 import { ELECTRON_COMMANDS } from "@common/electron-commands";
 import getFilenameFromPath from "@common/get-file-name";
-import { sanitizePath } from "@common/sanitize-path";
+import { localFileUrl } from "@/lib/local-file-url";
 import {
   BatchVideoItemResult,
   FfmpegStatus,
@@ -262,8 +262,8 @@ const VideoWorkspace = ({
 
   // Completed state: before/after comparison player + output details
   if (videoDoneInfo) {
-    const originalSrc = "file:///" + sanitizePath(videoDoneInfo.inputPath);
-    const upscaledSrc = "file:///" + sanitizePath(videoDoneInfo.outputPath);
+    const originalSrc = localFileUrl(videoDoneInfo.inputPath);
+    const upscaledSrc = localFileUrl(videoDoneInfo.outputPath);
     // An <img> cannot be paused, so there is nothing to synchronise.
     const showsGif = isGifPath(videoDoneInfo.inputPath);
 
@@ -486,7 +486,7 @@ const VideoWorkspace = ({
 
       <div className="flex min-h-0 flex-1 items-center justify-center p-4">
         <MediaPlayer
-          src={"file:///" + sanitizePath(videoPath)}
+          src={localFileUrl(videoPath)}
           controls
           className="max-h-full max-w-full rounded-box bg-black shadow-lg"
         />

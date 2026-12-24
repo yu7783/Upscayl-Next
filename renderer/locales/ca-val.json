@@ -1,6 +1,5 @@
 {
   "TITLE": "Upscayl-Next",
-  "INTRO": "Presentem Upscayl-Next Cloud!",
   "HEADER": {
     "GITHUB_BUTTON_TITLE": "Doneu-nos una estrela en GitHub 😁",
     "DESCRIPTION": "Augmentador d'imatges amb IA"
@@ -304,16 +303,6 @@
       "TITLE": "Avís de metadades",
       "DESCRIPTION": "En alguns sistemes, les metadades poden no ser visibles en formats diferents de JPG. Utilitzeu eines específiques per a veure metadades si cal."
     }
-  },
-  "UPSCAYL_CLOUD": {
-    "COMING_SOON": "Pròximament!",
-    "CATCHY_PHRASE_1": "No més errors, problemes de maquinari, compromisos de qualitat o llargs temps de càrrega!",
-    "CATCHY_PHRASE_2": "🌐 Augmenta en qualsevol lloc, en qualsevol moment, en qualsevol dispositiu\n☁️ No es requerix targeta gràfica ni maquinari\n👩 Millora de rostres\n🦋 Més de 10 models per a triar\n🏎 5 vegades més ràpid que Upscayl-Next Desktop\n🎞  Augment de vídeos\n💰 Ús comercial\n 😴Augmenta mentres dormiu",
-    "ALREADY_REGISTERED_ALERT": "Gràcies {name}! Sembla que este correu electrònic ja està registrat :D Si no és així, intenteu-ho de nou.",
-    "ADD_SUCCESS": "Gràcies per unir-te a la llista d'espera! Et notificarem quan Upscayl-Next Cloud estiga llest per a tu.",
-    "INCORRECT_FIELDS_ALERT": "Completeu tots els camps correctament.",
-    "JOIN_WAITLIST": "Uniu-vos a la llista d'espera",
-    "DONT_SHOW_AGAIN": "NO MOSTRES DE NOU"
   },
   "ONBOARDING_DIALOG": {
     "NEXT_BUTTON_TITLE": "Següent",

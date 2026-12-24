@@ -1,6 +1,5 @@
 {
   "TITLE": "Upscayl-Next",
-  "INTRO": "Presentazione di Upscayl-Next Cloud !",
   "HEADER": {
     "GITHUB_BUTTON_TITLE": "Metti una stella su GitHub 😁",
     "DESCRIPTION": "Campionatore di immagini AI"
@@ -303,16 +302,6 @@
       "TITLE": "Avviso sui metadati",
       "DESCRIPTION": "Su alcuni sistemi, i metadati potrebbero non essere visibili in formati diversi da JPG. Utilizza strumenti specifici per visualizzare i metadati se necessario."
     }
-  },
-  "UPSCAYL_CLOUD": {
-    "COMING_SOON": "Presto disponibile !",
-    "CATCHY_PHRASE_1": "Niente più errori, problemi hardware, compromessi di qualità o lunghi tempi di caricamento !",
-    "CATCHY_PHRASE_2": "🌐 Effettua l'upsample ovunque, in qualsiasi momento, su qualsiasi dispositivo\n☁️ Nessuna scheda grafica o hardware richiesto\n👩 Miglioramento del viso\n🦋 Più di 10 modelli tra cui scegliere\n🏎 5 volte più veloce di Upscayl-Next Desktop\n🎞 Sovracampionamento video\n💰 Uso commerciale\n😴 Sovracampiona mentre voi dormite",
-    "ALREADY_REGISTERED_ALERT": "Grazie {name} ! Sembra che la tua email sia già stata salvata :D In caso contrario, riprova.",
-    "ADD_SUCCESS": "Grazie per esserti iscritto alla lista d'attesa! Ti faremo sapere quando Upscayl-Next Cloud sarà pronto per te.",
-    "INCORRECT_FIELDS_ALERT": "Ti preghiamo di compilare correttamente tutti i campi.",
-    "JOIN_WAITLIST": "Iscriviti alla lista d'attesa",
-    "DONT_SHOW_AGAIN": "NON MOSTRARE PIÙ"
   },
   "ONBOARDING_DIALOG": {
     "NEXT_BUTTON_TITLE": "Avanti",

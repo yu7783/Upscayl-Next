@@ -1,6 +1,5 @@
 {
   "TITLE": "Upscayl-Next",
-  "INTRO": "Présentation de Upscayl-Next Cloud !",
   "HEADER": {
     "GITHUB_BUTTON_TITLE": "Mettre une étoile sur GitHub 😁",
     "DESCRIPTION": "Amélioration d'images AI"
@@ -303,16 +302,6 @@
       "TITLE": "Avertissement sur les métadonnées",
       "DESCRIPTION": "Sur certains systèmes, les métadonnées peuvent ne pas être visibles dans les formats autres que JPG. Utilisez des outils spécifiques pour visualiser les métadonnées si nécessaire."
     }
-  },
-  "UPSCAYL_CLOUD": {
-    "COMING_SOON": "Bientôt disponible !",
-    "CATCHY_PHRASE_1": "Plus d'erreurs, de problèmes matériels, de compromis sur la qualité ou de longs temps de chargement !",
-    "CATCHY_PHRASE_2": "🌐 Amélioration possible partout, à tout moment, sur tout appareil\n☁️ Pas de carte graphique ou de matériel requis\n👩 Amélioration du visage\n🦋 Plus de 10 modèles au choix\n🏎 5x plus rapide que Upscayl-Next Desktop\n🎞 Amélioration vidéo\n💰 Utilisation commerciale\n😴 Amélioration pendant votre sommeil",
-    "ALREADY_REGISTERED_ALERT": "Merci {name} ! Il semble que votre email ait déjà été enregistré :D Si ce n'est pas le cas, veuillez réessayer.",
-    "ADD_SUCCESS": "Merci de rejoindre la liste d'attente ! Nous vous informerons lorsque Upscayl-Next Cloud sera prêt pour vous.",
-    "INCORRECT_FIELDS_ALERT": "Veuillez remplir correctement tous les champs.",
-    "JOIN_WAITLIST": "Rejoindre la liste d'attente",
-    "DONT_SHOW_AGAIN": "NE PLUS AFFICHER"
   },
   "ONBOARDING_DIALOG": {
     "NEXT_BUTTON_TITLE": "Suivant",

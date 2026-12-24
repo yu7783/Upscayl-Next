@@ -1,0 +1,10 @@
+{
+  "identifier": "main",
+  "description": "The page of the app: its own commands and listening to events.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:app:allow-version"
+  ]
+}

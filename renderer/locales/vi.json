@@ -1,6 +1,5 @@
 {
   "TITLE": "Upscayl-Next",
-  "INTRO": "Giới thiệu Upscayl-Next Cloud!",
   "HEADER": {
     "GITHUB_BUTTON_TITLE": "Star chúng tôi trên GitHub 😁",
     "DESCRIPTION": "Tăng cường hình ảnh AI"
@@ -303,16 +302,6 @@
       "TITLE": "Cảnh báo về Metadata",
       "DESCRIPTION": "Trên một số hệ thống, metadata có thể không hiển thị trong các định dạng khác ngoài JPG. Sử dụng các công cụ chuyên dụng để xem metadata nếu cần."
     }
-  },
-  "UPSCAYL_CLOUD": {
-    "COMING_SOON": "Sẽ ra mắt sớm!",
-    "CATCHY_PHRASE_1": "Không còn lỗi, vấn đề phần cứng, thỏa hiệp chất lượng hoặc thời gian tải lâu!",
-    "CATCHY_PHRASE_2": "🌐 Upscayl-Next bất cứ nơi nào, bất cứ lúc nào, trên bất cứ thiết bị nào\n☁️ Không cần Card Đồ họa hoặc phần mềm phần cứng\n👩 Tăng cường Khuôn mặt\n🦋 Hơn 10 mô hình để lựa chọn\n🏎 Nhanh hơn 5 lần so với Upscayl-Next Desktop\n🎞 Tăng cường Video\n💰 Sử dụng Thương mại\n😴 Upscayl-Next trong khi bạn ngủ",
-    "ALREADY_REGISTERED_ALERT": "Cảm ơn bạn {name}! Có vẻ như email của bạn đã được đăng ký rồi :D Nếu không phải vậy, vui lòng thử lại.",
-    "ADD_SUCCESS": "Cảm ơn bạn đã tham gia danh sách chờ! Chúng tôi sẽ thông báo khi Upscayl-Next Cloud sẵn sàng cho bạn.",
-    "INCORRECT_FIELDS_ALERT": "Vui lòng điền đúng các trường thông tin.",
-    "JOIN_WAITLIST": "Tham gia danh sách chờ",
-    "DONT_SHOW_AGAIN": "KHÔNG HIỂN THỊ LẠI"
   },
   "ONBOARDING_DIALOG": {
     "NEXT_BUTTON_TITLE": "Tiếp theo",

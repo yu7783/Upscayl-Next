@@ -78,6 +78,9 @@ const ELECTRON_COMMANDS = {
   OPEN_PATHS: "Open Files Sent By Explorer",
   SYNC_EXPLORER_MENU: "Update the Explorer Context Menu",
   SET_TURN_OFF_NOTIFICATIONS: "Set Turn Off Notifications",
+  // Version 3, only in the Tauri app: the values of localStorage.
+  UI_SETTINGS_GET: "UI_SETTINGS_GET",
+  UI_SETTINGS_SET: "UI_SETTINGS_SET",
 } as const;
 
 export { ELECTRON_COMMANDS };

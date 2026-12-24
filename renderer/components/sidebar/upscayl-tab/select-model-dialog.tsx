@@ -281,12 +281,12 @@ const SelectModelDialog = ({ multiSelect = false }: SelectModelDialogProps) => {
                     <div className="relative h-52 w-full overflow-hidden rounded-sm">
                       <div className="flex h-full w-full">
                         <img
-                          src={`public:///original-placeholder.svg`}
+                          src="original-placeholder.svg"
                           alt={`Model Before`}
                           className="h-full w-1/2 object-cover"
                         />
                         <img
-                          src={`public:///original-placeholder.svg`}
+                          src="original-placeholder.svg"
                           alt={`Model After`}
                           className="h-full w-1/2 object-cover"
                         />
@@ -440,7 +440,7 @@ const SelectModelDialog = ({ multiSelect = false }: SelectModelDialogProps) => {
             <div className="flex h-full w-full">
               <div className="relative h-full w-1/2">
                 <img
-                  src={`public:///original-placeholder.svg`}
+                  src="original-placeholder.svg"
                   alt={`Zoomed in Image - Before`}
                   className="h-full w-full object-contain"
                 />
@@ -450,7 +450,7 @@ const SelectModelDialog = ({ multiSelect = false }: SelectModelDialogProps) => {
               </div>
               <div className="relative h-full w-1/2">
                 <img
-                  src={`public:///original-placeholder.svg`}
+                  src="original-placeholder.svg"
                   alt={`Zoomed in Image - After`}
                   className="h-full w-full object-contain"
                 />

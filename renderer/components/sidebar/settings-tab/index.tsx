@@ -11,9 +11,7 @@ import { useAtom, useAtomValue } from "jotai";
 import { customModelsPathAtom, scaleAtom } from "@/atoms/user-settings-atom";
 import { InputCompression } from "./input-compression";
 import OverwriteToggle from "./overwrite-toggle";
-import { UpscaylCloudModal } from "@/components/upscayl-cloud-modal";
 import { ResetSettingsButton } from "./reset-settings-button";
-import { FEATURE_FLAGS } from "@common/feature-flags";
 import TurnOffNotificationsToggle from "./turn-off-notifications-toggle";
 import ExplorerMenuToggle from "./explorer-menu-toggle";
 import { InputCustomResolution } from "./input-custom-resolution";
@@ -37,9 +35,6 @@ interface IProps {
   gpuId: string;
   setGpuId: React.Dispatch<React.SetStateAction<string>>;
   logData: string[];
-  show: boolean;
-  setShow: React.Dispatch<React.SetStateAction<boolean>>;
-  setDontShowCloudModal: React.Dispatch<React.SetStateAction<boolean>>;
   onClose?: () => void;
 }
 
@@ -67,9 +62,6 @@ function SettingsTab({
   saveImageAs,
   setSaveImageAs,
   logData,
-  show,
-  setShow,
-  setDontShowCloudModal,
   onClose,
 }: IProps) {
   const [isCopied, setIsCopied] = useState(false);
@@ -168,24 +160,6 @@ function SettingsTab({
             />
             <SystemInfo />
             <ResetSettingsButton />
-            {FEATURE_FLAGS.SHOW_UPSCAYL_CLOUD_INFO && (
-              <>
-                <button
-                  className="animate-pulse rounded-btn bg-success p-1 text-sm text-slate-50 shadow-lg shadow-success/40"
-                  onClick={() => {
-                    setShow(true);
-                  }}
-                >
-                  {t("INTRO")}
-                </button>
-
-                <UpscaylCloudModal
-                  show={show}
-                  setShow={setShow}
-                  setDontShowCloudModal={setDontShowCloudModal}
-                />
-              </>
-            )}
           </SettingsSection>
 
           <SettingsSection title={t("SETTINGS.SECTIONS.SUPPORT")}>

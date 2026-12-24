@@ -1,5 +1,4 @@
 import { logAtom } from "../../atoms/log-atom";
-import log from "electron-log/renderer";
 import { useSetAtom } from "jotai";
 
 /** Long video jobs report thousands of lines. Keep the page responsive. */
@@ -9,9 +8,11 @@ const useLogger = () => {
   const setLogData = useSetAtom(logAtom);
 
   const logit = (...args: any) => {
-    log.log(...args);
+    console.log(...args);
 
     const data = [...args].join(" ");
+    // Into the log file of the app.
+    window.electron.log?.(data);
     setLogData((prevLogData) => [
       ...prevLogData.slice(1 - MAX_LOG_LINES),
       data,

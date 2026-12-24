@@ -1,6 +1,5 @@
 {
   "TITLE": "Upscayl-Next",
-  "INTRO": "Memperkenalkan Upscayl-Next Cloud!",
   "HEADER": {
     "GITHUB_BUTTON_TITLE": "Bintangi kami di GitHub 😁",
     "DESCRIPTION": "Pengubah Saiz Imej AI"
@@ -303,16 +302,6 @@
       "TITLE": "Amaran Metadata",
       "DESCRIPTION": "Pada sesetengah sistem, metadata mungkin tidak kelihatan dalam format selain JPG. Gunakan alat khusus untuk melihat metadata jika perlu."
     }
-  },
-  "UPSCAYL_CLOUD": {
-    "COMING_SOON": "Akan datang!",
-    "CATCHY_PHRASE_1": "Tiada lagi ralat, masalah perkakasan, kompromi kualiti atau masa pemuatan yang lama!",
-    "CATCHY_PHRASE_2": "🌐 Upscayl-Next di mana-mana, bila-bila masa, apa-apa peranti\n☁️ Tiada Kad Grafik atau perkakasan diperlukan\n👩 Peningkatan Wajah\n🦋 10+ model untuk dipilih\n🏎 5x lebih pantas dari Upscayl-Next Desktop\n🎞 Peningkatan Saiz Video\n💰 Penggunaan Komersial\n😴 Upscayl-Next semasa anda tidur",
-    "ALREADY_REGISTERED_ALERT": "Terima kasih {name}! Nampaknya e-mel anda telah didaftarkan :D Jika itu bukan masalahnya, sila cuba lagi.",
-    "ADD_SUCCESS": "Terima kasih kerana menyertai senarai menunggu! Kami akan memberitahu anda apabila Upscayl-Next Cloud sedia untuk anda.",
-    "INCORRECT_FIELDS_ALERT": "Sila isi semua bidang dengan betul.",
-    "JOIN_WAITLIST": "Sertai senarai menunggu",
-    "DONT_SHOW_AGAIN": "JANGAN TUNJUKKAN LAGI"
   },
   "ONBOARDING_DIALOG": {
     "NEXT_BUTTON_TITLE": "Seterusnya",

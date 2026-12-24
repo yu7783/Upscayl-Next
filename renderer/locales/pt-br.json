@@ -1,6 +1,5 @@
 {
   "TITLE": "Upscayl-Next",
-  "INTRO": "Apresentando o Upscayl-Next Cloud!",
   "HEADER": {
     "GITHUB_BUTTON_TITLE": "Siga-nos no GitHub 😁",
     "DESCRIPTION": "Redimensionador de Imagens com AI"
@@ -303,16 +302,6 @@
       "TITLE": "Aviso de Metadados",
       "DESCRIPTION": "Em alguns sistemas, os metadados podem não ser visíveis em formatos diferentes de JPG. Use ferramentas específicas para visualizar metadados se necessário."
     }
-  },
-  "UPSCAYL_CLOUD": {
-    "COMING_SOON": "Em breve!",
-    "CATCHY_PHRASE_1": "Chega de erros, problemas de hardware, sacrifício de qualidade, ou tempos de espera longos!",
-    "CATCHY_PHRASE_2": "🌐 Use o Upscayl-Next de qualquer lugar, a qualquer hora, em qualquer dispositivo\n☁️ Não precisa de Placa de Vídeo ou hardware\n👩 Melhoria de rostos\n🦋 Mais de 10 modelos disponíveis\n🏎 5x mais rápido do que o Upscayl-Next de Computador\n🎞 Aprimoramenteo de vídeo\n💰 Uso Comercial\n😴 Upscayl-Next enquanto dorme",
-    "ALREADY_REGISTERED_ALERT": "Obrigado {name}! Parece que seu email já foi registrado :D Se não for o caso, tente de novo por favor.",
-    "ADD_SUCCESS": "Obrigado por se juntar à lista de espera! Enviaremos uma mensagem quando o Upscayl-Next Cloud estiver pronto pra você.",
-    "INCORRECT_FIELDS_ALERT": "Favor preencher todos os campos corretamente.",
-    "JOIN_WAITLIST": "Entrar na lista de espera",
-    "DONT_SHOW_AGAIN": "NÃO EXIBIR MAIS"
   },
   "ONBOARDING_DIALOG": {
     "NEXT_BUTTON_TITLE": "Próximo",

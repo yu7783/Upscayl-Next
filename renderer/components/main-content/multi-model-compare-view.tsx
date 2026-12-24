@@ -7,7 +7,7 @@ import {
   ORIGINAL_COMPARE_ID,
   resolveDefaultComparePair,
 } from "@common/multi-model-helpers";
-import { sanitizePath } from "@common/sanitize-path";
+import { localFileUrl } from "@/lib/local-file-url";
 import {
   MultiModelResult,
   MultiModelTrashPayload,
@@ -547,8 +547,8 @@ const MultiModelCompareView = ({
       <div className="relative min-h-0 flex-1 overflow-hidden">
         {compareMode === "slider" && (
           <SliderView
-            sanitizedImagePath={sanitizePath(leftOption.path)}
-            sanitizedUpscaledImagePath={sanitizePath(rightOption.path)}
+            imageUrl={localFileUrl(leftOption.path)}
+            upscaledImageUrl={localFileUrl(rightOption.path)}
             zoomAmount={zoomAmount}
             leftLabel={leftOption.label}
             rightLabel={rightOption.label}
@@ -558,8 +558,8 @@ const MultiModelCompareView = ({
 
         {compareMode === "lens" && (
           <LensViewer
-            sanitizedImagePath={sanitizePath(leftOption.path)}
-            sanitizedUpscaledImagePath={sanitizePath(rightOption.path)}
+            imageUrl={localFileUrl(leftOption.path)}
+            upscaledImageUrl={localFileUrl(rightOption.path)}
             leftLabel={leftOption.label}
             rightLabel={rightOption.label}
           />
@@ -669,7 +669,7 @@ const MultiModelCompareView = ({
                   onMouseMove={handleGridMouseMove}
                 >
                   <img
-                    src={"file:///" + sanitizePath(item.path)}
+                    src={localFileUrl(item.path)}
                     alt={item.label}
                     draggable="false"
                     style={{

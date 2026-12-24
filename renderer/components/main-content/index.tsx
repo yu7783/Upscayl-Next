@@ -1,6 +1,6 @@
 "use client";
 import useLogger from "../hooks/use-logger";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { ELECTRON_COMMANDS } from "@common/electron-commands";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
@@ -17,7 +17,7 @@ import {
   roiRectAtom,
 } from "../../atoms/user-settings-atom";
 import { useToast } from "@/components/ui/use-toast";
-import { sanitizePath } from "@common/sanitize-path";
+import { localFileUrl } from "@/lib/local-file-url";
 import getDirectoryFromPath from "@common/get-directory-from-path";
 import getFilenameFromPath from "@common/get-file-name";
 import { OpenedPath } from "@common/open-paths";
@@ -145,8 +145,8 @@ const MainContent = ({
       (item) => item.status === "done" && item.outputPath.length > 0,
     );
 
-  const sanitizedUpscaledImagePath = useMemo(
-    () => sanitizePath(upscaledImagePath),
+  const upscaledImageUrl = useMemo(
+    () => localFileUrl(upscaledImagePath),
     [upscaledImagePath],
   );
 
@@ -192,19 +192,12 @@ const MainContent = ({
     );
   };
 
-  const sanitizedImagePath = useMemo(
-    () => sanitizePath(imagePath),
-    [imagePath],
-  );
+  const imageUrl = useMemo(() => localFileUrl(imagePath), [imagePath]);
 
-  const handleDrop = (e) => {
-    e.preventDefault();
+  const openDropped = (dropped: OpenedPath[]) => {
     // Replacing the input would hide the job that is still running.
     if (blockWhileProcessing()) return;
-    if (
-      e.dataTransfer.items.length === 0 ||
-      e.dataTransfer.files.length === 0
-    ) {
+    if (dropped.length === 0) {
       logit("👎 No valid files dropped");
       toast({
         title: t("ERRORS.INVALID_IMAGE_ERROR.TITLE"),
@@ -212,6 +205,22 @@ const MainContent = ({
       });
       return;
     }
+    logit("⤵️ Dropped files: ", JSON.stringify(dropped));
+    openPaths(dropped);
+  };
+
+  // Tauri reports drops with their paths; in Electron the page receives them.
+  const openDroppedRef = useRef(openDropped);
+  openDroppedRef.current = openDropped;
+  useEffect(
+    () =>
+      window.electron.onFileDrop?.((items) => openDroppedRef.current(items)),
+    [],
+  );
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    if (!window.electron.getPathForFile) return;
 
     // Read now: the browser empties the list once this handler returns.
     const entries = Array.from(e.dataTransfer.items as DataTransferItemList)
@@ -223,8 +232,7 @@ const MainContent = ({
       path: window.electron.getPathForFile(file),
       isFolder: entries[index]?.isDirectory ?? false,
     }));
-    logit("⤵️ Dropped files: ", JSON.stringify(dropped));
-    openPaths(dropped);
+    openDropped(dropped);
   };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
@@ -523,8 +531,8 @@ const MainContent = ({
         upscaledImagePath &&
         imagePath && (
           <LensViewer
-            sanitizedImagePath={sanitizedImagePath}
-            sanitizedUpscaledImagePath={sanitizedUpscaledImagePath}
+            imageUrl={imageUrl}
+            upscaledImageUrl={upscaledImageUrl}
           />
         )}
 
@@ -537,8 +545,8 @@ const MainContent = ({
         imagePath.length > 0 &&
         upscaledImagePath.length > 0 && (
           <SliderView
-            sanitizedImagePath={sanitizedImagePath}
-            sanitizedUpscaledImagePath={sanitizedUpscaledImagePath}
+            imageUrl={imageUrl}
+            upscaledImageUrl={upscaledImageUrl}
             zoomAmount={zoomAmount}
           />
         )}

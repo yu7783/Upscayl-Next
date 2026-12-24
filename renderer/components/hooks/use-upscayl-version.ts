@@ -6,13 +6,15 @@ const useUpscaylVersion = () => {
   useEffect(() => {
     const match = navigator?.userAgent?.match(/Upscayl(?:-Next)?\/(v?[\d.]+)/);
     const detectedVersion = match?.[1];
-    setVersion(
-      detectedVersion
-        ? detectedVersion.startsWith("v")
-          ? detectedVersion
-          : `v${detectedVersion}`
-        : null,
-    );
+    const show = (found: string) =>
+      setVersion(found.startsWith("v") ? found : `v${found}`);
+    if (detectedVersion) show(detectedVersion);
+    // The browser of the Tauri app does not name the app: ask the app.
+    else
+      window.electron
+        .getAppVersion()
+        .then((full) => full && show(full.split(" ")[0]))
+        .catch(() => {});
   }, []);
 
   return version;

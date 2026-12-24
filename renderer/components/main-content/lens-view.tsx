@@ -1,13 +1,13 @@
 import React, { useMemo, useRef, useState } from "react";
 
 const LensViewer = ({
-  sanitizedImagePath,
-  sanitizedUpscaledImagePath,
+  imageUrl,
+  upscaledImageUrl,
   leftLabel = "Original",
   rightLabel = "Upscayl-Next AI",
 }: {
-  sanitizedImagePath: string;
-  sanitizedUpscaledImagePath: string;
+  imageUrl: string;
+  upscaledImageUrl: string;
   leftLabel?: string;
   rightLabel?: string;
 }) => {
@@ -96,12 +96,12 @@ const LensViewer = ({
   };
 
   const originalImage = useMemo(
-    () => "file:///" + sanitizedImagePath,
-    [sanitizedImagePath],
+    () => "file:///" + imageUrl,
+    [imageUrl],
   );
   const upscaledImage = useMemo(
-    () => "file:///" + sanitizedUpscaledImagePath,
-    [sanitizedUpscaledImagePath],
+    () => "file:///" + upscaledImageUrl,
+    [upscaledImageUrl],
   );
 
   return (

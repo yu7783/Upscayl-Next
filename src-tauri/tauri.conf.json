@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Upscayl-Next",
+  "mainBinaryName": "Upscayl-Next",
+  "identifier": "org.upscaylnext.UpscaylNext",
+  "build": {
+    "frontendDist": "../renderer/out"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": []
+      }
+    }
+  },
+  "bundle": {
+    "active": false,
+    "publisher": "Upscayl-Next contributors",
+    "icon": ["icons/icon.ico"]
+  }
+}

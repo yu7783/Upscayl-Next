@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { sanitizePath } from "@common/sanitize-path";
+import { localFileUrl } from "@/lib/local-file-url";
 import { RoiRect } from "@common/roi-helpers";
 import RoiSelectorOverlay from "./roi-selector-overlay";
 
@@ -23,7 +23,7 @@ const ImageViewer = ({
   return (
     <div className="relative h-full w-full">
       <img
-        src={"file:///" + sanitizePath(imagePath)}
+        src={localFileUrl(imagePath)}
         onLoad={(e: React.SyntheticEvent<HTMLImageElement>) => {
           const w = e.currentTarget.naturalWidth;
           const h = e.currentTarget.naturalHeight;

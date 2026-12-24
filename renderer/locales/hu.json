@@ -1,6 +1,5 @@
 {
   "TITLE": "Upscayl-Next",
-  "INTRO": "Bemutatjuk az Upscayl-Next Cloud-ot!",
   "HEADER": {
     "GITHUB_BUTTON_TITLE": "Csillagozz be minket GitHubon 😁",
     "DESCRIPTION": "AI Kép Felskálázó"
@@ -303,16 +302,6 @@
       "TITLE": "Metaadat figyelmeztetés",
       "DESCRIPTION": "Néhány rendszeren a metaadatok nem jelennek meg más formátumokban, csak JPG-ben. Szükség esetén speciális eszközöket használj a metaadatok megtekintéséhez."
     }
-  },
-  "UPSCAYL_CLOUD": {
-    "COMING_SOON": "Hamarosan!",
-    "CATCHY_PHRASE_1": "Nincsenek többé hibák, hardverproblémák, minőségromlás vagy hosszú várakozási idők!",
-    "CATCHY_PHRASE_2": "🌐 Upscayl-Next bárhol, bármikor, bármilyen eszközön\n☁️ Nem kell videókártya vagy hardver\n👩 Arc Kiemelés\n🦋 Több mint 10 modell közül választhatsz\n🏎 5x gyorsabb, mint az Upscayl-Next asztali verziója\n🎞 Videó feljavítás\n💰 Kereskedelmi használat\n😴 Upscayl-Next alvás közben",
-    "ALREADY_REGISTERED_ALERT": "Köszönjük, {name}! Úgy tűnik, az email címed már regisztrálva van :D Ha ez nem így van, kérjük, próbáld újra.",
-    "ADD_SUCCESS": "Köszönjük, hogy csatlakoztál a várólistához! Értesítünk, amint az Upscayl-Next Cloud elérhető lesz számodra.",
-    "INCORRECT_FIELDS_ALERT": "Kérjük, tölts ki minden mezőt helyesen.",
-    "JOIN_WAITLIST": "Csatlakozás a várólistához",
-    "DONT_SHOW_AGAIN": "NE MUTASD TÖBBET"
   },
   "ONBOARDING_DIALOG": {
     "NEXT_BUTTON_TITLE": "Tovább",

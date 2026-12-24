@@ -8,7 +8,6 @@ import {
   keepGifAtom,
   batchProgressAtom,
   compressionAtom,
-  dontShowCloudModalAtom,
   multiModelModeAtom,
   multiModelProgressAtom,
   noImageProcessingAtom,
@@ -164,7 +163,6 @@ const Sidebar = ({
   const [saveImageAs, setSaveImageAs] = useAtom(saveImageAsAtom);
 
   const [selectedTab, setSelectedTab] = useAtom(activeTabAtom);
-  const [showCloudModal, setShowCloudModal] = useState(false);
   const [previousTab, setPreviousTab] = useState(0);
 
   // ATOMIC STATES
@@ -196,7 +194,6 @@ const Sidebar = ({
   const roiRect = useAtomValue(roiRectAtom);
   const logData = useAtomValue(logAtom);
   const [scale] = useAtom(scaleAtom);
-  const setDontShowCloudModal = useSetAtom(dontShowCloudModalAtom);
   const noImageProcessing = useAtomValue(noImageProcessingAtom);
   const customWidth = useAtomValue(customWidthAtom);
   const useCustomWidth = useAtomValue(useCustomWidthAtom) && customWidth > 0;
@@ -892,9 +889,6 @@ const Sidebar = ({
               saveImageAs={saveImageAs}
               setSaveImageAs={setSaveImageAs}
               logData={logData}
-              show={showCloudModal}
-              setShow={setShowCloudModal}
-              setDontShowCloudModal={setDontShowCloudModal}
               onClose={() => setSelectedTab(previousTab)}
             />
           </div>

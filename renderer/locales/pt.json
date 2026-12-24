@@ -1,6 +1,5 @@
 {
   "TITLE": "Upscayl-Next",
-  "INTRO": "Apresentamos o Upscayl-Next Cloud!",
   "HEADER": {
     "GITHUB_BUTTON_TITLE": "Siga-nos no GitHub 😁",
     "DESCRIPTION": "Aprimorador de imagens com IA "
@@ -304,16 +303,6 @@
       "TITLE": "Aviso de metadados",
       "DESCRIPTION": "Em alguns sistemas, os metadados podem não ser visíveis em formatos diferentes de JPG. Use ferramentas específicas para visualizar metadados, se necessário."
     }
-  },
-  "UPSCAYL_CLOUD": {
-    "COMING_SOON": "Brevemente!",
-    "CATCHY_PHRASE_1": "Acabaram-se os erros, os problemas de hardware, o sacrifício da qualidade ou os longos tempos de carregamento!",
-    "CATCHY_PHRASE_2": "🌐 Upscayl-Next em qualquer lugar, a qualquer hora, em qualquer dispositivo\n☁️ Não é necessária placa gráfica ou hardware\n👩 Melhoria facial\n🦋 Mais de 10 modelos à escolha\n🏎 5x mais rápido que o Upscayl-Next de computador\n🎞 Upscaling de vídeo\n💰 Uso comercial\n 😴 Upscayl-Next enquanto dorme",
-    "ALREADY_REGISTERED_ALERT": "Obrigado {name}! Parece que o seu email já foi registado :D Se não for o caso, tente novamente.",
-    "ADD_SUCCESS": "Obrigado por entrar na lista de espera! Iremos notificá-lo quando o Upscayl-Next Cloud estiver pronto para si.",
-    "INCORRECT_FIELDS_ALERT": "Por favor preencha todos os campos corretamente.",
-    "JOIN_WAITLIST": "Junte-se à lista de espera",
-    "DONT_SHOW_AGAIN": "NÃO VOLTAR A EXIBIR"
   },
   "ONBOARDING_DIALOG": {
     "NEXT_BUTTON_TITLE": "Seguinte",

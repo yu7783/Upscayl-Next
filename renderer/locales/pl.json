@@ -1,6 +1,5 @@
 {
   "TITLE": "Upscayl-Next",
-  "INTRO": "Przedstawiamy Chmurę Upscayl-Next!",
   "HEADER": {
     "GITHUB_BUTTON_TITLE": "Daj nam gwiazdke na GitHub 😁",
     "DESCRIPTION": "Skalowanie obrazów za pomocą AI"
@@ -303,16 +302,6 @@
       "TITLE": "Ostrzeżenie dotyczące metadanych",
       "DESCRIPTION": "W niektórych systemach metadane mogą nie być widoczne w formatach innych niż JPG. W razie potrzeby skorzystaj z odpowiednich narzędzi do przeglądania metadanych."
     }
-  },
-  "UPSCAYL_CLOUD": {
-    "COMING_SOON": "Wkrótce!",
-    "CATCHY_PHRASE_1": "Koniec z błędami, problemami ze sprzętem, kompromisami w zakresie jakości i długim czasem ładowania!",
-    "CATCHY_PHRASE_2": "🌐 Upscayl-Next wszędzie, kiedykolwiek, dowolne urządzenie\n☁️ Nie jest wymagana żadna karta graficzna ani sprzęt\n👩 Uwydatnianie twarzy\n🦋 10+ modeli do wyboru\n🏎 5x szybszy niż pulpitowa wersja Upscayl-Next\n🎞 Skalowanie wideo\n💰 Wykorzystanie komercyjne\n😴 Upscayl-Next kiedy śpisz",
-    "ALREADY_REGISTERED_ALERT": "Dziękujemy {name}! Wygląda na to, że Twój adres email został już zarejestrowany :D Jeśli tak nie jest, spróbuj ponownie.",
-    "ADD_SUCCESS": "Dziękujemy za dołączenie do listy oczekujących! Powiadomimy Cię, gdy Upscayl-Next Cloud będzie dla Ciebie gotowy.",
-    "INCORRECT_FIELDS_ALERT": "Proszę wypełnić wszystkie pola poprawnie.",
-    "JOIN_WAITLIST": "Dołącz do listy oczekujących",
-    "DONT_SHOW_AGAIN": "NIE POKAZUJ PONOWNIE"
   },
   "ONBOARDING_DIALOG": {
     "NEXT_BUTTON_TITLE": "Następny",

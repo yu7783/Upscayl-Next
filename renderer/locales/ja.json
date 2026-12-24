@@ -1,6 +1,5 @@
 {
   "TITLE": "Upscayl-Next",
-  "INTRO": "Upscayl-Next Cloudを紹介します！",
   "HEADER": {
     "GITHUB_BUTTON_TITLE": "GitHubでスターをつけてください 😁",
     "DESCRIPTION": "AI画像アップスケーラー"
@@ -331,16 +330,6 @@
       "TITLE": "メタデータの警告",
       "DESCRIPTION": "一部のシステムでは、JPG以外の形式ではメタデータが表示されない場合があります。必要に応じて専用のツールを使用してメタデータを表示してください。"
     }
-  },
-  "UPSCAYL_CLOUD": {
-    "COMING_SOON": "近日公開！",
-    "CATCHY_PHRASE_1": "もうエラー、ハードウェアの問題、品質の妥協や長い読み込み時間はありません！",
-    "CATCHY_PHRASE_2": "🌐 いつでもどこでも、どのデバイスでもUpscayl-Next\n☁️ グラフィックカードやハードウェアは不要\n👩 顔の改善\n🦋 10以上のモデルから選べます\n🏎 Upscayl-Nextデスクトップの5倍の速さ\n🎞 ビデオアップスケーリング\n💰 商用利用\n😴 寝ている間にUpscayl-Next",
-    "ALREADY_REGISTERED_ALERT": "ありがとう {name}！あなたのメールはすでに登録されているようです :D そうでない場合は、もう一度お試しください。",
-    "ADD_SUCCESS": "待機リストにご参加いただきありがとうございます！Upscayl-Next Cloudが準備でき次第お知らせします。",
-    "INCORRECT_FIELDS_ALERT": "すべてのフィールドに正しく入力してください。",
-    "JOIN_WAITLIST": "待機リストに参加",
-    "DONT_SHOW_AGAIN": "再表示しない"
   },
   "ONBOARDING_DIALOG": {
     "NEXT_BUTTON_TITLE": "次へ",
