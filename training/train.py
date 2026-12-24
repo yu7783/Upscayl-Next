@@ -12,14 +12,19 @@ number of clips and images, so that a big source does not crowd out the others.
 Every random choice depends only on --seed and the step or sample number, not on
 the number of workers, so a resumed run gets exactly the data an uninterrupted
 run would have had.
+
+--raw-cache FOLDER keeps every PNG decoded there, so that the workers read only
+the pixels they cut out. It changes the speed, never the samples.
 """
 
 import argparse
 import copy
 import json
 import math
+import multiprocessing
 import os
 import random
+import shutil
 import signal
 import sys
 import time
@@ -70,6 +75,60 @@ def load_frame(path):
         return np.array(image.convert("RGB"))
 
 
+def raw_path(path, folder, cache):
+    """Where the decoded pixels of `path`, a PNG below `folder`, are kept."""
+    return os.path.join(cache, os.path.relpath(path, folder) + ".npy")
+
+
+def load_raw(path):
+    """A decoded frame that is read from disk only where it is used."""
+    return np.asarray(np.load(path, mmap_mode="r"))
+
+
+def decode_to(job):
+    png, raw = job
+    os.makedirs(os.path.dirname(raw), exist_ok=True)
+    temporary = f"{raw}.{os.getpid()}.tmp"
+    with open(temporary, "wb") as file:
+        np.save(file, load_frame(png))
+    os.replace(temporary, raw)  # never half a file under the final name
+
+
+def fill_raw_cache(items, folder, cache):
+    """Decodes what is not in `cache` yet. False if the disk cannot take it."""
+    started = time.perf_counter()
+    total, needed, jobs = 0, 0, []
+    try:
+        for png in (path for paths in items for path in paths):
+            raw = raw_path(png, folder, cache)
+            if os.path.exists(raw) and os.path.getmtime(raw) >= os.path.getmtime(png):
+                total += os.path.getsize(raw)
+                continue
+            with Image.open(png) as image:  # reads only the header
+                needed += image.width * image.height * 3 + 128
+            jobs.append((png, raw))
+        os.makedirs(cache, exist_ok=True)
+        free = shutil.disk_usage(cache).free
+        if needed + 10**9 > free:  # some room stays for everything else
+            print(f"note: no raw cache, it needs {needed / 1e9:.1f} GB more and "
+                  f"{free / 1e9:.1f} GB are free", flush=True)
+            return False
+        if jobs:
+            # spawn: a fork is not safe once CUDA is in use.
+            context = multiprocessing.get_context("spawn")
+            processes = min(os.cpu_count() or 1, len(jobs))
+            with context.Pool(processes, initializer=worker_signals, initargs=(0,)) as pool:
+                for _ in pool.imap_unordered(decode_to, jobs, chunksize=4):
+                    pass
+    except OSError as error:
+        print(f"note: no raw cache: {error}", flush=True)
+        return False
+    count = sum(len(paths) for paths in items)
+    print(f"raw cache: {count} frames, {(total + needed) / 1e9:.1f} GB, "
+          f"{len(jobs)} decoded in {time.perf_counter() - started:.0f} s", flush=True)
+    return True
+
+
 def cut_clip(rng, paths, frames, patch, load):
     """`frames` consecutive crops of one item, (T, H, W, 3)."""
     real = len(paths) >= frames
@@ -108,9 +167,12 @@ class Clips(Dataset):
     """Sample number n of the whole run, cut and degraded, so that the workers do
     all CPU work ahead of the step. One decoded item gives `crops` clips, because
     decoding costs far more than cropping on a weak CPU. `folder` is the one the
-    items were found in; its subfolders are the sources."""
+    items were found in; its subfolders are the sources. `cache` is a filled raw
+    cache, or None."""
 
-    def __init__(self, items, folder, frames, patch, crops, seed, clean_share, backend):
+    def __init__(self, items, folder, frames, patch, crops, seed, clean_share, backend,
+                 cache=None):
+        self.folder, self.cache = folder, cache
         self.items, self.frames, self.patch = items, frames, patch
         names = [source_of(paths, folder) for paths in items]
         count = Counter(names)
@@ -127,11 +189,15 @@ class Clips(Dataset):
         rng = np.random.default_rng((self.seed, n))
         # random() is below 1, so the index is always inside.
         paths = self.items[int(np.searchsorted(self.cumulative, rng.random(), "right"))]
-        load = lru_cache(maxsize=None)(load_frame)  # the crops share frames
+        read = load_frame
+        if self.cache is not None:
+            def read(path):
+                return load_raw(raw_path(path, self.folder, self.cache))
+        load = lru_cache(maxsize=None)(read)  # the crops share frames
         high, low = [], []
         for _ in range(self.crops):
             clip = cut_clip(rng, paths, self.frames, self.patch, load)
-            clip = torch.from_numpy(clip.copy()).permute(0, 3, 1, 2)
+            clip = torch.from_numpy(np.ascontiguousarray(clip)).permute(0, 3, 1, 2)
             lr = degrade_clip(rng, clip.float() / 255, self.clean_share, self.backend)
             high.append(clip)
             low.append(torch.from_numpy(lr).permute(0, 3, 1, 2))
@@ -224,6 +290,8 @@ def parse(argv):
     add = parser.add_argument
     add("--data", type=Path, required=True, help="folder with train/")
     add("--out", type=Path, help="for last.pt and log.jsonl")
+    add("--raw-cache", type=Path, metavar="FOLDER",
+        help="keep the frames decoded there; faster, needs much disk room")
     add("--ch", type=int, default=40)
     add("--depth", type=int, default=8)
     add("--iters", type=int, default=200_000, help="steps of the whole run")
@@ -352,8 +420,11 @@ def main(argv=None):
     if previous not in (None, len(items)):
         print(f"note: {len(items)} clips and images now, {previous} before: "
               "the run goes on, but not exactly as without the interruption")
+    cache = args.raw_cache
+    if cache is not None and not fill_raw_cache(items, args.data / "train", cache):
+        cache = None
     data = Clips(items, args.data / "train", args.frames, args.patch, crops, args.seed,
-                 args.clean_share, backend)
+                 args.clean_share, backend, cache)
     shares = ", ".join(f"{name} {share:.0%}" for name, share in data.shares.items())
     print(f"share of the samples: {shares}", flush=True)
     loader = DataLoader(

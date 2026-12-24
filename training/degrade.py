@@ -57,9 +57,13 @@ HALF = half_kernels()
 def convolve(x, kernels, pad, stride):
     """Every plane of (T, C, H, W), with mirrored edges, through 2D kernels in turn."""
     t, c, h, w = x.shape
-    out = F.pad(x.reshape(t * c, 1, h, w), (pad, pad, pad, pad), mode="reflect")
+    # The planes as channels of one image, convolved depthwise: several times
+    # faster on one thread than as a batch of one-channel images.
+    planes = t * c
+    out = F.pad(x.reshape(1, planes, h, w), (pad, pad, pad, pad), mode="reflect")
     for kernel, step in zip(kernels, stride):
-        out = F.conv2d(out, kernel[None, None], stride=step)
+        weight = kernel.expand(planes, 1, *kernel.shape)
+        out = F.conv2d(out, weight, stride=step, groups=planes)
     return out.reshape(t, c, out.shape[-2], out.shape[-1])
 
 
@@ -118,9 +122,16 @@ def to_byte(x):
 
 def rgb_to_yuv420(clip):
     """(T, H, W, 3) with even sides -> planes Y (T, H, W) and UV (T, 2, H/2, W/2)."""
-    yuv = clip.astype(np.float32) @ TO_YUV.T + OFFSET
     t, h, w, _ = clip.shape
-    uv = yuv[..., 1:].reshape(t, h // 2, 2, w // 2, 2, 2).mean((2, 4))
+    # As one long list of pixels, the product is much faster.
+    yuv = (clip.reshape(-1, 3).astype(np.float32) @ TO_YUV.T).reshape(clip.shape)
+    yuv += OFFSET
+    c = yuv[..., 1:]
+    # The 2x2 average: adding four slices is far faster than a mean over two axes.
+    uv = c[:, ::2, ::2] + c[:, ::2, 1::2]
+    uv += c[:, 1::2, ::2]
+    uv += c[:, 1::2, 1::2]
+    uv *= 0.25
     return to_byte(yuv[..., 0]), to_byte(uv.transpose(0, 3, 1, 2))
 
 
@@ -128,8 +139,9 @@ def yuv420_to_rgb(y, uv):
     # Bilinear around the same centres as the 2x2 average, so colour does not move.
     full = F.interpolate(torch.from_numpy(uv.astype(np.float32)), scale_factor=2,
                          mode="bilinear", align_corners=False).numpy()
-    yuv = np.stack([y.astype(np.float32), full[:, 0], full[:, 1]], -1) - OFFSET
-    return to_byte(yuv @ TO_RGB.T)
+    yuv = np.stack([y.astype(np.float32), full[:, 0], full[:, 1]], -1)
+    yuv -= OFFSET
+    return to_byte((yuv.reshape(-1, 3) @ TO_RGB.T).reshape(yuv.shape))
 
 
 def x264_pyav(frames, width, height, crf, preset):
@@ -229,7 +241,7 @@ def degrade_clip(rng, hr, clean_share=0.15, backend=None):
         shape = (lr.shape[0], 1 if grey else 3, *lr.shape[2:])
         noise = torch.from_numpy(rng.standard_normal(shape, np.float32))
         lr = lr + noise * amount
-    lr = (lr.clamp(0, 1) * 255).round().byte().permute(0, 2, 3, 1).numpy().copy()
+    lr = (lr.clamp(0, 1) * 255).round().byte().permute(0, 2, 3, 1).contiguous().numpy()
 
     if clean or codec >= 0.75:
         return lr

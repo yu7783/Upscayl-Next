@@ -27,7 +27,7 @@ sys.path.append(str(TRAINING))
 
 import evaluate  # noqa: E402
 import train  # noqa: E402
-from degrade import degrade, find_h264, h264, rgb_to_yuv420  # noqa: E402
+from degrade import HALF, convolve, degrade, find_h264, h264, rgb_to_yuv420  # noqa: E402
 from model import Compact  # noqa: E402
 from ncnn_export import write_model  # noqa: E402
 
@@ -157,6 +157,48 @@ class Training(unittest.TestCase):
         args += "--ch 8 --depth 2 --batch 4 --patch 48 --workers 0".split()
         train.main(args + ["--benchmark", "0.5"])
         self.assertFalse((self.folder / "bench").exists())
+
+    def test_raw_cache_gives_the_same_samples(self):
+        dataset(self.folder)
+        folder, cache = self.folder / "train", self.folder / "raw"
+        items = train.find_items(folder)
+        with mock.patch("builtins.print"):
+            self.assertTrue(train.fill_raw_cache(items, folder, cache))
+        files = sorted(cache.rglob("*.npy"))
+        self.assertEqual(len(files), 6)
+        self.assertEqual(list(cache.rglob("*.tmp")), [])
+        made = [path.stat().st_mtime_ns for path in files]
+        with mock.patch("builtins.print") as printed:  # the second run only reads
+            self.assertTrue(train.fill_raw_cache(items, folder, cache))
+        self.assertIn(" 0 decoded", printed.call_args.args[0])
+        self.assertEqual([path.stat().st_mtime_ns for path in files], made)
+        values = (items, folder, 3, 48, 2, 7, 0.15, find_h264())
+        plain, cached = train.Clips(*values), train.Clips(*values, cache)
+        with mock.patch.object(train, "load_frame", side_effect=AssertionError):
+            fast = [cached[n] for n in range(12)]
+        for n, sample in enumerate(fast):
+            for a, b in zip(plain[n], sample):
+                self.assertTrue(torch.equal(a, b), n)
+
+    def test_raw_cache_needs_room(self):
+        dataset(self.folder)
+        folder, cache = self.folder / "train", self.folder / "raw"
+        full = mock.Mock(free=0)
+        with mock.patch.object(train.shutil, "disk_usage", return_value=full):
+            with mock.patch("builtins.print"):
+                self.assertFalse(train.fill_raw_cache(train.find_items(folder), folder, cache))
+        self.assertEqual(list(cache.rglob("*.npy")), [])
+
+    def test_downscale_matches_plain_convolution(self):
+        for size in (192, 40):
+            x = torch.rand(2, 3, size, size, generator=torch.Generator().manual_seed(size))
+            for row in HALF:
+                # Mirrored edges and a 12x12 kernel, one plane at a time.
+                padded = F.pad(x.reshape(6, 1, size, size), (5, 5, 5, 5), mode="reflect")
+                expected = F.conv2d(padded, torch.outer(row, row)[None, None], stride=2)
+                out = convolve(x, [row[None, :], row[:, None]], 5, [(1, 2), (2, 1)])
+                expected = expected.reshape(2, 3, size // 2, size // 2)
+                self.assertLessEqual(float((out - expected).abs().max()), 1e-5)
 
     def test_sources_share_by_square_root(self):
         counts = {"pd12m_train": 2003, "reds_train": 201, "sol_levante": 101, "sintel": 80,

@@ -24,6 +24,7 @@ python training/ncnn_export.py OUT/last.pt OUT/video-x2
 
 劣化(ぼかし、縮小、ノイズ、JPEG、H.264)は DataLoader のワーカー(`--workers`、初期値は CPU の数から決定)が
 先に作るので、GPU は学習だけをします。`log.jsonl` の `data_wait_ms`、`gpu_ms`、`wait_share` でデータ待ちがわかります。
+`--raw-cache FOLDER` を付けると、学習の前に PNG を非圧縮で一度だけ展開して、ワーカーは切り出す部分だけを読みます(サンプルは同じで、空き容量が足りなければ使いません)。
 同じ設定で再開すると、ワーカー数が違っても同じデータになります。
 学習サンプルは、出典(`DATA/train` 直下のフォルダー)ごとにそのクリップ・画像数の平方根に比例した割合で選びます。
 `evaluate.py` は各出典から均等にクリップを選んで出典ごとの値を出し、`all` はその単純平均です。
