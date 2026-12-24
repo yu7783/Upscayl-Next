@@ -36,7 +36,35 @@ Ctrl+C(または SIGTERM)で止めると、実行中のステップを終えて�
 | `prepare_data.py` | 取得して短い連続コマに切り出す |
 | `model.py`、`degrade.py`、`train.py` | モデル、劣化、学習 |
 | `evaluate.py`、`ncnn_export.py` | 評価、ncnn 形式への書き出し |
-| `tests/` | `python -m unittest discover -s training/tests` |
+| `colab_job.py`、`sharpen_video_x2.ipynb`、`blend.py`、`gan.py` | 仕上げ学習 |
+| `tests/` | `python -m pytest training/tests`(pytest が必要) |
+
+## 仕上げ学習(線をくっきりさせる)
+
+`sharpen_video_x2.ipynb` は、学習済みのモデル(`last.pt`)を出発点にして、線がくっきりする方向へ追加で学習します。
+先に `train_video_x2.ipynb` を終えて、ドライブに元のモデルと `data.tar` がある状態で使います。
+学習は `colab_job.py` がノートのセルとは別に実行し、混合、評価、書き出し、接続の解除まで行います。
+
+手元で動かす場合:
+
+```sh
+python training/train.py --data DATA --out SHARP --init OUT/last.pt --iters 60000 --lr 1e-4 \
+    --target-sharpen 0.5 --gan-weight 0.01 --feature-weight 1 --damage strong
+python training/blend.py OUT/last.pt SHARP/last.pt --share 0.5 --out SHARP/blends/share-0.5.pt
+python training/evaluate.py --data DATA --out SHARP/eval OUT/last.pt SHARP/blends/share-0.5.pt SHARP/last.pt
+```
+
+### 強さの選び方
+仕上げ後のモデルは線が強くなる代わりに、元に無い模様、輪郭のふちどり、ノイズの強調が出ることがあります。
+`blend.py` の `--share` は仕上げ後のモデルの割合で、0 に近いほど元のモデル、1 に近いほどくっきりします。
+ジョブは 0.3、0.5、0.7 を自動で作ります。`eval` の 3 枚の画像と表を見比べて選び、`export` の同じ名前のファイルを使います。
+
+- 入力は 3 段階です。`clean` は縮小だけ、`typical` は H.264 crf 23、`bad` は crf 32 です。
+  ふだんの動画に近い `typical` を中心に見て、`bad` で圧縮ノイズが目立たないか確認します。
+- `sharp` は輪郭の強さを元の映像と比べた値です。1.0 で元と同じ、それより小さいとぼけ、大きいと強調しすぎかノイズです。
+  大きいほど良いわけではありません。
+- くっきりさせると PSNR と SSIM はふつう少し下がります。flicker が大きく増えるものは、動画ではちらつくので避けます。
+- 迷ったら弱いほう(割合が小さいほう)を選びます。
 
 ## データについて
 - 使うのは CC BY、CC0、パブリックドメインの素材だけです。非商用や研究限定のものは入れていません。

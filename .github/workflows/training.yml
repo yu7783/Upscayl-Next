@@ -1,0 +1,34 @@
+# Tests the training code on Linux, where Colab runs it. Without a GPU: nothing
+# here says anything about speed or CUDA.
+name: Training
+
+on:
+  push:
+    paths:
+      - "training/**"
+      - ".github/workflows/training.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: training-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install PyTorch and PyAV
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          .venv/bin/pip install -q numpy Pillow av requests pytest
+
+      - run: .venv/bin/python -m pytest -q --durations=10 training/tests

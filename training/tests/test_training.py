@@ -259,7 +259,7 @@ class Training(unittest.TestCase):
             drawing(i).save(path / "0000.png")
         args = ["--data", str(self.folder), "--out", str(self.folder / "eval")]
         report = evaluate.main(args + ["--limit", "4"])
-        for kind in ("clean", "damaged"):
+        for kind in ("clean", "typical", "bad"):
             table = report[kind]["bicubic"]
             self.assertEqual(set(table), {"film", "photos", "all"})
             self.assertIsNone(table["photos"]["flicker"])

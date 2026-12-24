@@ -206,7 +206,12 @@ def h264(backend, clip, crf, preset, shift):
     return yuv420_to_rgb(y, uv)[:, top : top + h, left : left + w]
 
 
-def degrade_clip(rng, hr, clean_share=0.15, backend=None):
+# Of the damaged samples: the share through H.264, then up to which share the
+# rest goes through JPEG, and the range of crf.
+DAMAGE = {"normal": (0.55, 0.75, (18, 35)), "strong": (0.75, 0.95, (20, 37))}
+
+
+def degrade_clip(rng, hr, clean_share=0.15, backend=None, damage="normal"):
     """(T, 3, H, W) in 0..1 -> (T, H/2, W/2, 3) uint8.
 
     Every random choice comes from `rng` (a numpy Generator), so a sample can be
@@ -227,7 +232,8 @@ def degrade_clip(rng, hr, clean_share=0.15, backend=None):
     grey = rng.random() < 0.5
     codec = rng.random()
     quality = int(rng.integers(40, 96))
-    crf = int(rng.integers(18, 35))
+    h264_below, jpeg_below, crfs = DAMAGE[damage]
+    crf = int(rng.integers(*crfs))
     preset = ("veryfast", "medium")[int(rng.integers(2))]
     shift = (int(rng.integers(16)), int(rng.integers(16)))
 
@@ -243,9 +249,9 @@ def degrade_clip(rng, hr, clean_share=0.15, backend=None):
         lr = lr + noise * amount
     lr = (lr.clamp(0, 1) * 255).round().byte().permute(0, 2, 3, 1).contiguous().numpy()
 
-    if clean or codec >= 0.75:
+    if clean or codec >= jpeg_below:
         return lr
-    if codec < 0.55 and backend is not None:
+    if codec < h264_below and backend is not None:
         return h264(backend, lr, crf, preset, shift)
     return np.stack([jpeg(frame, quality) for frame in lr])
 

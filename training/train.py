@@ -15,6 +15,12 @@ run would have had.
 
 --raw-cache FOLDER keeps every PNG decoded there, so that the workers read only
 the pixels they cut out. It changes the speed, never the samples.
+
+Fine-tuning for crisper lines starts from a finished model in a new OUT:
+
+    python training/train.py --data DATA --out SHARP --init OUT/last.pt --iters 60000 \
+        --lr 1e-4 --target-sharpen 0.5 --gan-weight 0.01 --feature-weight 1 \
+        --damage strong
 """
 
 import argparse
@@ -41,12 +47,26 @@ from torch.nn import functional as F
 from torch.utils.data import DataLoader, Dataset
 
 sys.path.append(str(Path(__file__).resolve().parent))
-from degrade import degrade_clip, find_h264  # noqa: E402
+from degrade import DAMAGE, degrade_clip, find_h264  # noqa: E402
+from gan import Discriminator, discriminator_loss, feature_loss, generator_loss  # noqa: E402
 from model import Compact, Teacher  # noqa: E402
 
 # A run cannot be continued exactly if one of these changes.
 FIXED = ("ch", "depth", "batch", "patch", "frames", "seed", "lr", "clean_share",
-         "gradient_weight", "flicker_weight", "teacher_weight", "ema_decay", "warmup")
+         "gradient_weight", "flicker_weight", "teacher_weight", "ema_decay", "warmup",
+         "target_sharpen", "gan_weight", "feature_weight", "damage")
+# What a checkpoint from before these settings was trained with.
+DEFAULTS = {"target_sharpen": 0.0, "gan_weight": 0.0, "feature_weight": 0.0,
+            "damage": "normal"}
+
+# Steps in which only the discriminator learns: before that it cannot guide.
+GAN_DELAY = 500
+GAN_LR = 1e-4
+
+# The unsharp mask of Real-ESRGAN.
+BLUR_RADIUS = 25
+BLUR_SIGMA = 8.0
+SHARPEN_THRESHOLD = 10 / 255
 
 # Raised when degrade.py starts to make other inputs from the same seed.
 DEGRADE_VERSION = 2
@@ -171,8 +191,8 @@ class Clips(Dataset):
     cache, or None."""
 
     def __init__(self, items, folder, frames, patch, crops, seed, clean_share, backend,
-                 cache=None):
-        self.folder, self.cache = folder, cache
+                 cache=None, damage="normal"):
+        self.folder, self.cache, self.damage = folder, cache, damage
         self.items, self.frames, self.patch = items, frames, patch
         names = [source_of(paths, folder) for paths in items]
         count = Counter(names)
@@ -198,7 +218,8 @@ class Clips(Dataset):
         for _ in range(self.crops):
             clip = cut_clip(rng, paths, self.frames, self.patch, load)
             clip = torch.from_numpy(np.ascontiguousarray(clip)).permute(0, 3, 1, 2)
-            lr = degrade_clip(rng, clip.float() / 255, self.clean_share, self.backend)
+            lr = degrade_clip(rng, clip.float() / 255, self.clean_share, self.backend,
+                              self.damage)
             high.append(clip)
             low.append(torch.from_numpy(lr).permute(0, 3, 1, 2))
         return torch.stack(high), torch.stack(low)
@@ -236,6 +257,43 @@ def stop_requests():
 
 def charbonnier(a, b):
     return torch.sqrt((a - b) ** 2 + 1e-6).mean()
+
+
+def blur(x):
+    """(N, 1, H, W) through a large Gaussian, as rows then columns, mirrored edges."""
+    radius = min(BLUR_RADIUS, x.shape[-1] - 1, x.shape[-2] - 1)
+    r = torch.arange(-radius, radius + 1, device=x.device, dtype=x.dtype)
+    g = torch.exp(-(r**2) / (2 * BLUR_SIGMA**2))
+    g = g / g.sum()
+    x = F.pad(x, (radius,) * 4, mode="reflect")
+    return F.conv2d(F.conv2d(x, g[None, None, None, :]), g[None, None, :, None])
+
+
+def sharpen(x, amount):
+    """Unsharp mask of (..., H, W) in 0..1, only around edges, so that flat areas
+    and their noise stay as they are."""
+    planes = x.reshape(-1, 1, *x.shape[-2:])
+    residual = planes - blur(planes)
+    mask = blur((residual.abs() > SHARPEN_THRESHOLD).to(x.dtype))
+    sharp = (planes + amount * residual).clamp(0, 1)
+    mixed = planes + mask * (sharp - planes)
+    return mixed.clamp(0, 1).reshape(x.shape)  # rounding may leave the range
+
+
+def finite(module):
+    return all(bool(torch.isfinite(value).all()) for value in module.state_dict().values())
+
+
+def load_start(path, args):
+    """The averaged weights of another run, to start from."""
+    if not path.is_file():
+        raise SystemExit(f"--init: no file {path}")
+    saved = torch.load(path, map_location="cpu", weights_only=True)
+    shape = saved["config"]["ch"], saved["config"]["depth"]
+    if shape != (args.ch, args.depth):
+        raise SystemExit(f"--init: {path} has --ch {shape[0]} --depth {shape[1]}, "
+                         f"this run has --ch {args.ch} --depth {args.depth}")
+    return saved["ema"]
 
 
 def losses(out, target, hr):
@@ -301,7 +359,16 @@ def parse(argv):
     add("--lr", type=float, default=5e-4)
     add("--warmup", type=int, default=500)
     add("--ema-decay", type=float, default=0.999)
-    add("--clean-share", type=float, default=0.15, help="samples without damage")
+    add("--clean-share", type=float,
+        help="samples without damage (0.15, with --damage strong 0.05)")
+    add("--damage", choices=tuple(DAMAGE), default="normal", help="of the inputs")
+    add("--init", type=Path, metavar="FILE",
+        help="start from the averaged weights of this checkpoint")
+    add("--target-sharpen", type=float, default=0.0, metavar="AMOUNT",
+        help="learn towards sharpened originals")
+    add("--gan-weight", type=float, default=0.0, help="of the discriminator (off)")
+    add("--feature-weight", type=float, default=0.0,
+        help="of matching the discriminator's features; needs --gan-weight")
     add("--gradient-weight", type=float, default=0.5)
     add("--flicker-weight", type=float, default=0.5)
     add("--teacher", type=Path, help="RealESRGAN_x2plus.pth (off by default)")
@@ -321,6 +388,14 @@ def parse(argv):
         parser.error("--patch must be a multiple of 4")
     if args.out is None and args.benchmark is None:
         parser.error("--out is required")
+    if min(args.target_sharpen, args.gan_weight, args.feature_weight) < 0:
+        parser.error("--target-sharpen and the GAN weights must not be negative")
+    if args.feature_weight and not args.gan_weight:
+        parser.error("--feature-weight needs --gan-weight")
+    if args.gan_weight and args.patch % 8:
+        parser.error("--patch must be a multiple of 8 with --gan-weight")
+    if args.clean_share is None:
+        args.clean_share = 0.05 if args.damage == "strong" else 0.15
     return args
 
 
@@ -348,6 +423,7 @@ def main(argv=None):
     if args.teacher is None:
         config["teacher_weight"] = 0.0
     config["degrade"] = DEGRADE_VERSION
+    config["damage"] = args.damage
 
     torch.manual_seed(args.seed)
     random.seed(args.seed)
@@ -366,6 +442,11 @@ def main(argv=None):
     scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, schedule)
     scaler = torch.amp.GradScaler("cuda", enabled=cuda and precision == torch.float16)
     teacher = load_teacher(args.teacher, device) if args.teacher else None
+    discriminator = discriminator_optimizer = None
+    if args.gan_weight:
+        discriminator = Discriminator().to(device, memory_format=memory_format)
+        discriminator_optimizer = torch.optim.Adam(
+            discriminator.parameters(), lr=GAN_LR, betas=(0.9, 0.99), fused=cuda)
     # A second handle on the same weights, so checkpoint keys stay as they are.
     forward = model
     if args.compile and cuda:
@@ -384,9 +465,10 @@ def main(argv=None):
         if args.resume == "never":
             raise SystemExit(f"{last} exists; choose another --out")
         saved = torch.load(last, map_location="cpu", weights_only=True)
-        changed = [k for k in FIXED if saved["config"].get(k) != config.get(k)]
+        before = {**DEFAULTS, **saved["config"]}
+        changed = [k for k in FIXED if before.get(k) != config.get(k)]
         if changed:
-            old = {k: saved["config"].get(k) for k in changed}
+            old = {k: before.get(k) for k in changed}
             raise SystemExit(f"{last} was trained with other settings: {old}")
         if saved["config"]["iters"] != args.iters:
             print("note: --iters changed, so the learning rate schedule changes")
@@ -394,6 +476,9 @@ def main(argv=None):
         ema.load_state_dict(saved["ema"])
         optimizer.load_state_dict(saved["optimizer"])
         scheduler.load_state_dict(saved["scheduler"])
+        if discriminator is not None:
+            discriminator.load_state_dict(saved["discriminator"])
+            discriminator_optimizer.load_state_dict(saved["discriminator_optimizer"])
         if saved["scaler"] and scaler.is_enabled():  # not after bf16 or a CPU
             scaler.load_state_dict(saved["scaler"])
         set_rng_state(saved["rng"])
@@ -403,6 +488,11 @@ def main(argv=None):
             print(f"note: {last} was made with another degradation, so the run goes "
                   "on with somewhat different inputs")
         print(f"continuing at step {step}")
+    elif args.init is not None:
+        weights = load_start(args.init, args)
+        model.load_state_dict(weights)
+        ema.load_state_dict(weights)
+        print(f"starting from {args.init}")
 
     end = args.iters if args.stop_at is None else min(args.iters, args.stop_at)
     if benchmark:
@@ -424,7 +514,7 @@ def main(argv=None):
     if cache is not None and not fill_raw_cache(items, args.data / "train", cache):
         cache = None
     data = Clips(items, args.data / "train", args.frames, args.patch, crops, args.seed,
-                 args.clean_share, backend, cache)
+                 args.clean_share, backend, cache, args.damage)
     shares = ", ".join(f"{name} {share:.0%}" for name, share in data.shares.items())
     print(f"share of the samples: {shares}", flush=True)
     loader = DataLoader(
@@ -440,8 +530,17 @@ def main(argv=None):
     skipped = max(2 * args.workers, 3)
 
     def checkpoint():
+        # A broken run must not replace the last good checkpoint.
+        if not all(finite(m) for m in (model, ema, discriminator) if m is not None):
+            raise SystemExit(f"step {step}: the weights are not finite; {last} is "
+                             "left as it was")
+        gan = {} if discriminator is None else {
+            "discriminator": discriminator.state_dict(),
+            "discriminator_optimizer": discriminator_optimizer.state_dict(),
+        }
         save_atomically(
             {
+                **gan,
                 "model": model.state_dict(),
                 "ema": ema.state_dict(),
                 "optimizer": optimizer.state_dict(),
@@ -496,19 +595,39 @@ def main(argv=None):
                     forward = model
                     out = forward(flat)
                 out = out.unflatten(0, lr.shape[:2])
-                target = hr
+            # The discriminator compares with the originals as they are.
+            truth = sharpen(hr, args.target_sharpen) if args.target_sharpen else hr
+            with torch.autocast(device.type, precision, enabled=cuda):
+                target = truth
                 if teacher is not None:
                     with torch.no_grad():
                         # In pieces: the teacher needs far more memory than the model.
                         answer = torch.cat([teacher(part) for part in flat.split(8)])
                     answer = answer.clamp(0, 1).unflatten(0, lr.shape[:2])
-                    target = hr + args.teacher_weight * (answer - hr)
-            parts = losses(out.float(), target.float(), hr)
+                    target = truth + args.teacher_weight * (answer - truth)
+            parts = losses(out.float(), target.float(), truth)
             loss = (
                 parts["pixel"]
                 + args.gradient_weight * parts["gradient"]
                 + args.flicker_weight * parts.get("flicker", 0)
             )
+            if discriminator is not None:
+                # One frame of each clip, in turns: it costs far more than the model.
+                frame = step % hr.shape[1]
+                real = hr[:, frame].contiguous(memory_format=memory_format)
+                fake = out[:, frame].contiguous(memory_format=memory_format)
+                with torch.autocast(device.type, precision, enabled=cuda):
+                    real_score, real_features = discriminator(real)
+                    # A benchmark measures the whole step from the start.
+                    if benchmark or step >= GAN_DELAY:
+                        discriminator.requires_grad_(False)
+                        score, features = discriminator(fake)
+                        discriminator.requires_grad_(True)
+                        parts["g_gan"] = generator_loss(score.float())
+                        loss = loss + args.gan_weight * parts["g_gan"]
+                        if args.feature_weight:
+                            parts["feature"] = feature_loss(features, real_features)
+                            loss = loss + args.feature_weight * parts["feature"]
             if not cuda and not torch.isfinite(loss):
                 raise SystemExit(f"step {step}: the loss is not finite")
 
@@ -516,6 +635,15 @@ def main(argv=None):
             optimizer.zero_grad(set_to_none=True)
             scaler.scale(loss).backward()
             scaler.step(optimizer)
+            if discriminator is not None:
+                with torch.autocast(device.type, precision, enabled=cuda):
+                    fake_score = discriminator(fake.detach())[0]
+                parts["d_loss"] = discriminator_loss(real_score.float(), fake_score.float())
+                if not cuda and not torch.isfinite(parts["d_loss"]):
+                    raise SystemExit(f"step {step}: the discriminator's loss is not finite")
+                discriminator_optimizer.zero_grad(set_to_none=True)
+                scaler.scale(parts["d_loss"]).backward()
+                scaler.step(discriminator_optimizer)
             scaler.update()
             scheduler.step()
             step += 1
@@ -572,6 +700,9 @@ def main(argv=None):
                 left = (args.iters - step) / speed
                 finish = datetime.now() + timedelta(seconds=left)
                 entry = {name: float(value) / done for name, value in totals.items()}
+                if not all(math.isfinite(value) for value in entry.values()):
+                    raise SystemExit(f"step {step}: a loss is not finite ({entry}); "
+                                     f"{last} is left as it was")
                 images = speed * args.batch * args.frames
                 entry = {"step": step, **entry, "lr": rate, "images_per_second": images,
                          "data_wait_ms": waited / done * 1000,
@@ -580,8 +711,10 @@ def main(argv=None):
                          "finish": finish.isoformat(timespec="minutes")}
                 log.write(json.dumps(entry) + "\n")
                 log.flush()
+                gan = "".join(f"{name} {entry[name]:.3f}  "
+                              for name in ("d_loss", "g_gan", "feature") if name in entry)
                 print(
-                    f"step {step}/{args.iters}  pixel {entry['pixel']:.4f}  "
+                    f"step {step}/{args.iters}  pixel {entry['pixel']:.4f}  {gan}"
                     f"{images:.1f} images/s  waiting for data {share:.0%}  "
                     f"{left / 3600:.1f} h left, done about {finish:%m-%d %H:%M}",
                     flush=True,
