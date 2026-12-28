@@ -377,15 +377,31 @@ fn list_files(folder: &Path, prefix: &str, files: &mut Vec<String>) -> std::io::
     Ok(())
 }
 
+/// Not with the tar of Windows: it cannot open folders whose names have
+/// characters outside the code page of the system.
 fn unpack(zip: &Path, to: &Path) -> Result<(), String> {
-    let mut tar = process::command(process::system_tool("tar.exe"));
-    tar.arg("-xf").arg(zip).arg("-C").arg(to);
-    let output = process::run(tar, Duration::from_secs(600), None).map_err(|e| e.to_string())?;
-    if output.status.success() {
+    let unpack = || -> zip::result::ZipResult<()> {
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(zip)?)?;
+        for index in 0..archive.len() {
+            let mut entry = archive.by_index(index)?;
+            // None for names that lead out of the folder.
+            let Some(name) = entry.enclosed_name() else {
+                return Err(zip::result::ZipError::InvalidArchive("unsafe name".into()));
+            };
+            let target = to.join(name);
+            if entry.is_dir() {
+                std::fs::create_dir_all(&target)?;
+                continue;
+            }
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            // Reading to the end also checks the CRC.
+            std::io::copy(&mut entry, &mut std::fs::File::create(&target)?)?;
+        }
         Ok(())
-    } else {
-        Err(format!("tar.exe failed: {}", output.stderr_text().trim()))
-    }
+    };
+    unpack().map_err(|error| format!("The package could not be unpacked: {error}"))
 }
 
 /// Stage the files of the ZIP inside the installation folder, so that they are
