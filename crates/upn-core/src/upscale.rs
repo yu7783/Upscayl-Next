@@ -3,7 +3,10 @@
 
 use std::sync::{Arc, Mutex};
 
+use upn_engine::upscale::{Rect, Upscaler};
+
 use crate::fallback::{self, External, Tools};
+use crate::family::{Members, Mix};
 use crate::gpu::{self, State, Threads};
 use crate::jobs::{lock, JobContext};
 use crate::models::{ModelSpec, Runtime};
@@ -73,12 +76,31 @@ pub struct Upscalers {
     tools: Mutex<Option<Tools>>,
 }
 
+/// Which weights run.
+#[derive(Clone, Copy)]
+struct Weights<'a> {
+    model: &'a ModelSpec,
+    /// Set for a mixture of a model family.
+    mixture: Option<(&'a Members, Mix)>,
+}
+
+impl Weights<'_> {
+    fn upscaler<'s>(&self, state: &'s mut State) -> Result<&'s mut Upscaler> {
+        match self.mixture {
+            Some((members, mix)) => state.mixture(members, mix),
+            None => state.upscaler(self.model),
+        }
+    }
+}
+
 /// Run the model, 8 times and averaged with TTA. `into` gets `scale` times the
-/// size of the input.
+/// size of the input. With `parts` only those are computed and the rest of
+/// `into` stays as it is.
 #[allow(clippy::too_many_arguments)]
 fn run_model(
     state: &mut State,
-    model: &ModelSpec,
+    weights: Weights,
+    parts: Option<&[Rect]>,
     input: &[u8],
     (width, height): (u32, u32),
     tile: u32,
@@ -89,8 +111,10 @@ fn run_model(
 ) -> Result<()> {
     let mut retried = false;
     loop {
-        let upscaler = state.upscaler(model)?;
-        let done = if tta {
+        let upscaler = weights.upscaler(state)?;
+        let done = if let Some(parts) = parts {
+            upscaler.run_parts(input, width, height, parts, report, into)
+        } else if tta {
             averaged(
                 upscaler,
                 input,
@@ -130,7 +154,7 @@ struct Scratch {
 }
 
 fn averaged(
-    upscaler: &mut upn_engine::upscale::Upscaler,
+    upscaler: &mut Upscaler,
     input: &[u8],
     (width, height): (u32, u32),
     tile: u32,
@@ -219,8 +243,20 @@ impl Upscalers {
             bleed_transparent_pixels(&mut input.rgba, input.width, input.height);
         }
         if model.runtime == Runtime::Ncnn {
+            let started = std::time::Instant::now();
             match self.on_engine(job, Arc::new(input.clone()), model, options, progress) {
                 Ok(mut result) => {
+                    // For the estimate of later jobs.
+                    if job.kind() != crate::jobs::JobKind::Preview {
+                        crate::estimate::record(
+                            &self.paths.data,
+                            &model.id,
+                            &options.gpu,
+                            options.tta,
+                            u64::from(image.width) * u64::from(image.height),
+                            started.elapsed(),
+                        );
+                    }
                     if alpha {
                         image.copy_alpha_to(&mut result)?;
                     }
@@ -277,9 +313,14 @@ impl Upscalers {
         let (model, tile, tta) = (model.clone(), options.tile, options.tta);
         let work = move |state: &mut State, report: &mut dyn FnMut(f32) -> bool| {
             let mut output = pixels::buffer(width, height, 4)?;
+            let weights = Weights {
+                model: &model,
+                mixture: None,
+            };
             run_model(
                 state,
-                &model,
+                weights,
+                None,
                 &input.rgba,
                 (input.width, input.height),
                 tile,
@@ -362,10 +403,14 @@ impl Upscalers {
         }
         // Load now, so that a broken model or GPU is known before decoding.
         let loaded = model.clone();
-        self.threads.run(
+        let reach = self.threads.run(
             index,
             job,
-            move |state, _: &mut dyn FnMut(f32) -> bool| state.upscaler(&loaded).map(|_| ()),
+            move |state, _: &mut dyn FnMut(f32) -> bool| {
+                let upscaler = state.upscaler(&loaded)?;
+                let radius = upscaler.model().graph.receptive_radius();
+                Ok((radius <= upscaler.padding).then_some(upscaler.padding))
+            },
             &mut |_| {},
         )?;
         Ok(Frames {
@@ -377,6 +422,9 @@ impl Upscalers {
             scale,
             tile: options.tile,
             tta: options.tta,
+            reach: reach.filter(|_| !options.tta),
+            mixture: None,
+            current: false,
             buffers: Some((input, output, Scratch::default())),
         })
     }
@@ -392,6 +440,10 @@ pub struct Frames<'a> {
     scale: u32,
     tile: u32,
     tta: bool,
+    reach: Option<u32>,
+    mixture: Option<(Arc<Members>, Mix)>,
+    /// The buffer of the output holds the result of the last frame.
+    current: bool,
     /// Go to the GPU thread and back; none after an error.
     buffers: Option<(Vec<u8>, Vec<u8>, Scratch)>,
 }
@@ -406,21 +458,71 @@ impl Frames<'_> {
         (self.size.0 * self.scale, self.size.1 * self.scale)
     }
 
+    /// How far around a changed pixel the result can change, in input pixels.
+    /// None if parts cannot be computed on their own: the model sees too far,
+    /// or TTA.
+    pub fn reach(&self) -> Option<u32> {
+        self.reach
+    }
+
+    /// Run the following frames with this mixture of a model family.
+    pub fn set_mixture(&mut self, members: &Arc<Members>, mix: Mix) {
+        let same = self
+            .mixture
+            .as_ref()
+            .is_some_and(|(other, old)| other == members && *old == mix);
+        if !same {
+            self.mixture = Some((members.clone(), mix));
+            self.current = false;
+        }
+    }
+
     /// Upscale one opaque RGBA frame into `output`, which has the size of
     /// `output_size`.
     pub fn process(&mut self, input: &[u8], output: &mut [u8]) -> Result<()> {
+        self.compute(input, None, output)
+    }
+
+    /// Like `process` for a frame that differs from the one before only where
+    /// `changed` (in input pixels, already grown by `reach`) says: the rest of
+    /// the result is that of the frame before. Computes everything when there
+    /// is no such frame.
+    pub fn process_parts(
+        &mut self,
+        input: &[u8],
+        changed: &[Rect],
+        output: &mut [u8],
+    ) -> Result<()> {
+        let parts = (self.current && self.reach.is_some()).then(|| changed.to_vec());
+        self.compute(input, parts, output)
+    }
+
+    fn compute(&mut self, input: &[u8], parts: Option<Vec<Rect>>, output: &mut [u8]) -> Result<()> {
         let lost = || Error::failed("The upscaler stopped after an earlier error.");
         let (mut source, mut target, mut scratch) = self.buffers.take().ok_or_else(lost)?;
         if input.len() != source.len() || output.len() != target.len() {
             self.buffers = Some((source, target, scratch));
             return Err(Error::failed("The video frame has the wrong size."));
         }
+        // Nothing changed: the last result is the result.
+        if parts.as_ref().is_some_and(Vec::is_empty) {
+            output.copy_from_slice(&target);
+            self.buffers = Some((source, target, scratch));
+            return self.job.check();
+        }
         source.copy_from_slice(input);
+        self.current = false;
         let (model, size, tile, tta) = (self.model.clone(), self.size, self.tile, self.tta);
+        let mixture = self.mixture.clone();
         let work = move |state: &mut State, report: &mut dyn FnMut(f32) -> bool| {
+            let weights = Weights {
+                model: &model,
+                mixture: mixture.as_ref().map(|(members, mix)| (&**members, *mix)),
+            };
             run_model(
                 state,
-                &model,
+                weights,
+                parts.as_deref(),
                 &source,
                 size,
                 tile,
@@ -436,6 +538,7 @@ impl Frames<'_> {
             .run(self.index, &self.job, work, &mut |_: f32| {})?;
         output.copy_from_slice(&buffers.1);
         self.buffers = Some(buffers);
+        self.current = true;
         Ok(())
     }
 }

@@ -17,6 +17,9 @@ import {
   scaleAtom,
   selectedCompareModelsAtom,
   selectedModelIdAtom,
+  selectedVideoModelIdAtom,
+  videoScaleAtom,
+  videoDifferentialAtom,
   threadsAtom,
   tileSizeAtom,
   ttaModeAtom,
@@ -49,6 +52,9 @@ const RecipeBar = () => {
 
   const [customRecipes, setCustomRecipes] = useAtom(customRecipesAtom);
   const [selectedModelId, setSelectedModelId] = useAtom(selectedModelIdAtom);
+  const [videoModel, setVideoModel] = useAtom(selectedVideoModelIdAtom);
+  const [videoScale, setVideoScale] = useAtom(videoScaleAtom);
+  const [differential, setDifferential] = useAtom(videoDifferentialAtom);
   const [multiModelMode, setMultiModelMode] = useAtom(multiModelModeAtom);
   const [selectedCompareModels, setSelectedCompareModels] = useAtom(
     selectedCompareModelsAtom,
@@ -107,6 +113,10 @@ const RecipeBar = () => {
       setSelectedCompareModels(s.compareModels);
     }
     setScale(s.scale);
+    // Recipes of version 2 had one model and scale for both.
+    setVideoModel(s.videoModel ?? s.model);
+    setVideoScale(s.videoScale ?? s.scale);
+    setDifferential(s.differential ?? "exact");
     setDoubleUpscayl(s.doubleUpscayl);
     setSaveImageAs(s.saveImageAs);
     setCompression(s.compression);
@@ -163,6 +173,9 @@ const RecipeBar = () => {
         videoDeduplicateFrames,
         videoInterpolation,
         videoResumable,
+        videoModel,
+        videoScale,
+        differential,
         blendAlpha,
         blendSecondModel,
         faceRestore,

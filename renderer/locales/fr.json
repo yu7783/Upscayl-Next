@@ -335,5 +335,66 @@
     "MODEL_TITLE": "Model",
     "START_BUTTON": "Upscale Video",
     "SUCCESS_TITLE": "Video upscaled successfully"
+  },
+  "ORCA": {
+    "GROUP_TITLE": "Orca SR",
+    "AUTO_PICTURE": "Automatique",
+    "AUTO_PICTURE_DESCRIPTION": "Examine chaque fichier et choisit un modèle adapté.",
+    "AUTO_DESCRIPTION": "Mélange les modèles Orca SR selon chaque partie de la vidéo.",
+    "CORE_DESCRIPTION": "Notre modèle général 2x.",
+    "REAL_DESCRIPTION": "Pour les images réelles filmées (2x).",
+    "ANIME_DESCRIPTION": "Pour les animés et les dessins (2x).",
+    "TOOK": "Automatique a utilisé : {model}",
+    "ANALYZE_FAILED": "Le fichier n'a pas pu être examiné, ce modèle est donc utilisé : {model}",
+    "AUTO": "Orca SR Auto",
+    "CORE": "Orca SR Core",
+    "REAL": "Orca SR Real",
+    "ANIME": "Orca SR Anime"
+  },
+  "SUGGEST": {
+    "PHOTO": "Cela ressemble à une photo.",
+    "ANIME": "Cela ressemble à un dessin ou un animé.",
+    "TEXT": "Cela ressemble à du texte ou à une capture d'écran.",
+    "MIXED": "C'est un mélange, ou difficile à dire.",
+    "MODEL": "Modèle suggéré : {model}",
+    "AUTO_WILL_USE": "Automatique utilisera : {model}",
+    "USE": "Utiliser ce modèle",
+    "IN_USE": "Ce modèle est déjà choisi."
+  },
+  "ESTIMATE": {
+    "TIME": "Durée estimée : environ {time}",
+    "ROUGH": "Une première estimation approximative. Elle s'affine après quelques traitements."
+  },
+  "PREVIEW": {
+    "SWITCH": "Aperçu en direct",
+    "LABEL": "Aperçu en direct de la partie visible",
+    "HINT": "Faites glisser ou utilisez les flèches pour vous déplacer. Utilisez la molette ou + et - pour zoomer.",
+    "WORKING": "Préparation de l'aperçu...",
+    "TOO_SLOW": "Ce modèle est trop lent pour un aperçu en direct. Lancez le traitement pour voir le résultat.",
+    "FAILED": "L'aperçu a échoué : {error}",
+    "ZOOM_IN": "Zoom avant",
+    "ZOOM_OUT": "Zoom arrière",
+    "ORIGINAL": "Voir l'original",
+    "RESULT_ALT": "Aperçu agrandi"
+  },
+  "WATCH": {
+    "TITLE": "Regarder pendant le traitement",
+    "SOURCE": "Source",
+    "UPSCALED": "Agrandi",
+    "PART": "Partie {number}",
+    "AGAIN": "Lire depuis le début",
+    "WAITING": "En attente de la partie suivante...",
+    "UNPLAYABLE": "Ce format vidéo ne peut pas être lu ici. Vous pourrez le regarder à la fin du traitement."
+  },
+  "DIFFERENTIAL": {
+    "TITLE": "Traitement différentiel",
+    "OFF": "Désactivé",
+    "OFF_HELP": "Chaque image est traitée en entier.",
+    "EXACT": "Changements exacts seulement",
+    "EXACT_HELP": "Les parties inchangées sont réutilisées. Le résultat est identique à « Désactivé ».",
+    "NOISE": "Ignorer le bruit",
+    "NOISE_HELP": "Les très petits changements comptent aussi comme inchangés. Plus rapide, mais le grain fin peut être perdu.",
+    "MODELS_USED": "Modèles utilisés : {list}",
+    "REUSED": "Réutilisé : {percent} %"
   }
 }

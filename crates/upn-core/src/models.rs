@@ -4,11 +4,13 @@ use std::path::{Path, PathBuf};
 
 use upn_engine::graph::Graph;
 
+use crate::content::Shares;
+use crate::family::{AUTO_ID, CORE_ID};
 use crate::paths::Paths;
 use crate::{Error, Result};
 
 /// Ids whose files ship with the app.
-pub const BUNDLED: [&str; 11] = [
+pub const BUNDLED: [&str; 13] = [
     "upscayl-standard-4x",
     "upscayl-lite-4x",
     "high-fidelity-4x",
@@ -17,6 +19,8 @@ pub const BUNDLED: [&str; 11] = [
     "ultrasharp-4x",
     "digital-art-4x",
     "orca-sr-core-x2",
+    "orca-sr-real-x2",
+    "orca-sr-anime-x2",
     "realesr-animevideov3-x2",
     "realesr-animevideov3-x3",
     "realesr-animevideov3-x4",
@@ -217,8 +221,12 @@ pub struct ModelSpec {
 }
 
 impl ModelSpec {
-    /// The id without ".param" or ".bin".
+    /// The id without ".param" or ".bin". The automatic mixture stands for
+    /// the general model of the family wherever nothing is mixed.
     pub fn ncnn_name(&self) -> &str {
+        if self.id == AUTO_ID {
+            return CORE_ID;
+        }
         let ext = extension(&self.id);
         if NCNN_EXTENSIONS.contains(&ext.as_str()) {
             &self.id[..self.id.len() - ext.len()]
@@ -245,6 +253,23 @@ impl ModelSpec {
     }
 }
 
+/// The model that upscales a picture with this content when `id` is "Auto".
+/// Every other id is returned unchanged. The bundled models for pictures have
+/// different origins, so one is chosen instead of mixing them.
+pub fn resolve_picture_model(id: &str, shares: &Shares) -> String {
+    if id != AUTO_ID {
+        return id.to_string();
+    }
+    let chosen = if shares.anime > shares.real && shares.anime > shares.text {
+        "digital-art-4x"
+    } else if shares.text > shares.real {
+        "upscayl-lite-4x"
+    } else {
+        "upscayl-standard-4x"
+    };
+    chosen.to_string()
+}
+
 /// Where the files of `id` are. Bundled ids are taken from the app, all others
 /// from the custom models folder, or from the app when none is set.
 pub fn locate(id: &str, custom_dir: Option<&Path>, paths: &Paths) -> Result<ModelSpec> {
@@ -253,8 +278,9 @@ pub fn locate(id: &str, custom_dir: Option<&Path>, paths: &Paths) -> Result<Mode
         return Err(Error::Failed(format!("Invalid model name: {id}")));
     }
     let bundled = paths.model_dirs();
+    let file = if id == AUTO_ID { CORE_ID } else { id };
     let has = |dir: &Path| {
-        dir.join(format!("{id}.param")).is_file() || dir.join(format!("{id}.bin")).is_file()
+        dir.join(format!("{file}.param")).is_file() || dir.join(format!("{file}.bin")).is_file()
     };
     let in_app = bundled
         .iter()
@@ -263,7 +289,7 @@ pub fn locate(id: &str, custom_dir: Option<&Path>, paths: &Paths) -> Result<Mode
         .cloned()
         .unwrap_or_else(|| paths.resources.join("models"));
     let dir = match custom_dir {
-        Some(custom) if !BUNDLED.contains(&id) => custom.to_path_buf(),
+        Some(custom) if !BUNDLED.contains(&id) && id != AUTO_ID => custom.to_path_buf(),
         _ => in_app,
     };
     let mut spec = ModelSpec {
@@ -342,6 +368,11 @@ mod tests {
         }
         let spec = locate("orca-sr-core-x2", None, &paths).unwrap();
         assert_eq!(spec.graph_scale().unwrap(), 2);
+        // The members of the family are the app's own, also before they exist.
+        for id in ["orca-sr-real-x2", "orca-sr-anime-x2"] {
+            let spec = locate(id, Some(folder.path()), &paths).unwrap();
+            assert_ne!(spec.dir, folder.path(), "{id}");
+        }
         let custom = locate("mine.pth", Some(folder.path()), &paths).unwrap();
         assert_eq!(custom.dir, folder.path());
         assert_eq!(custom.runtime, Runtime::Python);

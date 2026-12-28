@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import {
   activeTabAtom,
   batchModeAtom,
@@ -46,7 +46,16 @@ import {
   faceRestoreAtom,
   faceRestoreStrengthAtom,
   roiRectAtom,
+  selectedVideoModelIdAtom,
+  videoScaleAtom,
+  videoDifferentialAtom,
+  autoPickAtom,
+  videoSegmentsAtom,
+  videoWatchSourceAtom,
 } from "../../atoms/user-settings-atom";
+import { AUTO_FALLBACK_MODEL, ORCA_AUTO_ID } from "@common/orca";
+import { analyze } from "../hooks/use-analysis";
+import useModelName from "../hooks/use-model-name";
 import useLogger from "../hooks/use-logger";
 import {
   BatchUpscaylPayload,
@@ -210,6 +219,33 @@ const Sidebar = ({
   const blockWhileProcessing = useProcessingGuard();
   const isProcessing = useAtomValue(isProcessingAtom);
 
+  const videoModelId = useAtomValue(selectedVideoModelIdAtom);
+  const videoScale = useAtomValue(videoScaleAtom);
+  const differential = useAtomValue(videoDifferentialAtom);
+  const setAutoPick = useSetAtom(autoPickAtom);
+  const setVideoSegments = useSetAtom(videoSegmentsAtom);
+  const setWatchSource = useSetAtom(videoWatchSourceAtom);
+  const modelName = useModelName();
+  const store = useStore();
+
+  /**
+   * "Automatic" looks at the file and takes a model; a model chosen by name is
+   * returned as it is.
+   */
+  const pictureModel = async (path: string): Promise<string> => {
+    if (selectedModelId !== ORCA_AUTO_ID) return String(selectedModelId);
+    const analysis = await analyze(path);
+    const model = analysis?.suggestedModel ?? AUTO_FALLBACK_MODEL;
+    setAutoPick(model);
+    toast({
+      description: t(analysis ? "ORCA.TOOK" : "ORCA.ANALYZE_FAILED", {
+        model: modelName(model),
+      }),
+    });
+    logit("🧭 Automatic model: ", model);
+    return model;
+  };
+
   const upscaylHandler = async () => {
     if (blockWhileProcessing()) return;
     logit("🔄 Resetting Upscaled Image Path");
@@ -250,6 +286,15 @@ const Sidebar = ({
 
     setProgress(t("APP.PROGRESS.WAIT_TITLE"));
 
+    let model = String(selectedModelId);
+    if (mode !== "multi-model") {
+      model = await pictureModel(
+        mode === "batch" ? batchFolderPath : imagePath,
+      );
+      // Stopped while the file was looked at.
+      if (!store.get(progressAtom)) return;
+    }
+
     if (mode === "batch") {
       window.electron.send<BatchUpscaylPayload>(
         ELECTRON_COMMANDS.FOLDER_UPSCAYL,
@@ -258,7 +303,7 @@ const Sidebar = ({
           files: batchFiles.length > 0 ? batchFiles : undefined,
           includeSubfolders,
           outputPath,
-          model: selectedModelId,
+          model,
           gpuId: gpuId.length === 0 ? null : gpuId,
           saveImageAs,
           scale,
@@ -326,7 +371,7 @@ const Sidebar = ({
         {
           imagePath,
           outputPath,
-          model: selectedModelId,
+          model,
           gpuId: gpuId.length === 0 ? null : gpuId,
           saveImageAs,
           scale,
@@ -357,7 +402,7 @@ const Sidebar = ({
     window.electron.send<ImageUpscaylPayload>(ELECTRON_COMMANDS.UPSCAYL, {
       imagePath,
       outputPath,
-      model: selectedModelId,
+      model,
       gpuId: gpuId.length === 0 ? null : gpuId,
       saveImageAs,
       scale,
@@ -395,15 +440,16 @@ const Sidebar = ({
       toast({ description: t("ROI.NO_REGION_ERROR") });
       return;
     }
-    const targetModels =
-      multiModelMode && selectedCompareModels.length > 0
-        ? selectedCompareModels
-        : [String(selectedModelId)];
-
     setUpscaledImagePath("");
     setMultiModelResults([]);
     setRoiPreview(null);
     setProgress(t("APP.PROGRESS.WAIT_TITLE"));
+
+    const targetModels =
+      multiModelMode && selectedCompareModels.length > 0
+        ? selectedCompareModels
+        : [await pictureModel(imagePath)];
+    if (!store.get(progressAtom)) return;
 
     window.electron.send<RoiUpscaylPayload>(ELECTRON_COMMANDS.ROI_UPSCAYL, {
       imagePath,
@@ -497,14 +543,16 @@ const Sidebar = ({
       message: t("APP.PROGRESS.WAIT_TITLE"),
     });
     setProgress(t("APP.PROGRESS.WAIT_TITLE"));
+    setVideoSegments([]);
+    setWatchSource({ path: videoPath, offset: parsedTrimStart ?? 0 });
 
     window.electron.send<VideoUpscaylPayload>(ELECTRON_COMMANDS.UPSCAYL_VIDEO, {
       videoPath,
       outputPath,
-      model: selectedModelId,
+      model: videoModelId,
       gpuId: gpuId.length === 0 ? null : gpuId,
       saveImageAs,
-      scale,
+      scale: videoScale,
       compression: compression.toString(),
       customWidth: customWidth > 0 ? customWidth.toString() : null,
       useCustomWidth,
@@ -521,6 +569,7 @@ const Sidebar = ({
       deduplicateFrames: videoDeduplicateFrames,
       frameInterpolation: videoInterpolation,
       interpolationEngine: "auto",
+      differential,
       trimStartSeconds: parsedTrimStart,
       trimEndSeconds: parsedTrimEnd,
       resumable: useResumable,
@@ -570,16 +619,19 @@ const Sidebar = ({
       message: t("APP.PROGRESS.WAIT_TITLE"),
     });
     setProgress(t("APP.PROGRESS.WAIT_TITLE"));
+    // Each video of the batch names itself while it runs.
+    setVideoSegments([]);
+    setWatchSource({ path: "", offset: 0 });
 
     window.electron.send<BatchVideoUpscaylPayload>(
       ELECTRON_COMMANDS.BATCH_VIDEO_UPSCAYL,
       {
         videoPaths: videoBatchPaths,
         outputPath,
-        model: selectedModelId,
+        model: videoModelId,
         gpuId: gpuId.length === 0 ? null : gpuId,
         saveImageAs,
-        scale,
+        scale: videoScale,
         compression: compression.toString(),
         customWidth: customWidth > 0 ? customWidth.toString() : null,
         useCustomWidth,
@@ -596,6 +648,7 @@ const Sidebar = ({
         deduplicateFrames: videoDeduplicateFrames,
         frameInterpolation: videoInterpolation,
         interpolationEngine: "auto",
+        differential,
         resumable: videoResumable,
       },
     );
@@ -655,19 +708,24 @@ const Sidebar = ({
       return;
     }
 
+    const model =
+      mode === "multi-model"
+        ? String(selectedModelId)
+        : await pictureModel(mode === "batch" ? batchFolderPath : imagePath);
+
     let label = "";
     let detail = "";
     let payload: any;
 
     if (mode === "batch") {
       label = getFilenameFromPath(batchFolderPath) || batchFolderPath;
-      detail = `${selectedModelId} · ${scale}x · ${saveImageAs.toUpperCase()}`;
+      detail = `${model} · ${scale}x · ${saveImageAs.toUpperCase()}`;
       payload = {
         batchFolderPath,
         files: batchFiles.length > 0 ? batchFiles : undefined,
         includeSubfolders,
         outputPath,
-        model: selectedModelId,
+        model,
         gpuId: gpuId.length === 0 ? null : gpuId,
         saveImageAs,
         scale,
@@ -708,11 +766,11 @@ const Sidebar = ({
       } as MultiModelUpscaylPayload;
     } else {
       label = getFilenameFromPath(imagePath);
-      detail = `${selectedModelId} · ${scale}x${mode === "double" ? " (×2)" : ""}`;
+      detail = `${model} · ${scale}x${mode === "double" ? " (×2)" : ""}`;
       payload = {
         imagePath,
         outputPath,
-        model: selectedModelId,
+        model,
         gpuId: gpuId.length === 0 ? null : gpuId,
         saveImageAs,
         scale,
@@ -756,16 +814,16 @@ const Sidebar = ({
     }
     if (hasInvalidTrim()) return;
     const label = getFilenameFromPath(videoPath);
-    const detail = `${selectedModelId} · ${scale}x · ${videoContainer.toUpperCase()}${
+    const detail = `${videoModelId} · ${videoScale}x · ${videoContainer.toUpperCase()}${
       videoInterpolation > 1 ? ` · ${videoInterpolation}x FPS` : ""
     }`;
     const payload: VideoUpscaylPayload = {
       videoPath,
       outputPath,
-      model: selectedModelId,
+      model: videoModelId,
       gpuId: gpuId.length === 0 ? null : gpuId,
       saveImageAs,
-      scale,
+      scale: videoScale,
       compression: compression.toString(),
       customWidth: customWidth > 0 ? customWidth.toString() : null,
       useCustomWidth,
@@ -782,6 +840,7 @@ const Sidebar = ({
       deduplicateFrames: videoDeduplicateFrames,
       frameInterpolation: videoInterpolation,
       interpolationEngine: "auto",
+      differential,
       trimStartSeconds: parseTimeInput(videoTrimStart),
       trimEndSeconds: parseTimeInput(videoTrimEnd),
       resumable: videoResumable,
@@ -856,6 +915,8 @@ const Sidebar = ({
             doubleUpscayl={doubleUpscayl}
             setDoubleUpscayl={setDoubleUpscayl}
             dimensions={dimensions}
+            batchFolderPath={batchFolderPath}
+            batchFiles={batchFiles}
             setGpuId={setGpuId}
             setSaveImageAs={setSaveImageAs}
           />

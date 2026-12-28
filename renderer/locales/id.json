@@ -335,5 +335,66 @@
     "MODEL_TITLE": "Model",
     "START_BUTTON": "Upscale Video",
     "SUCCESS_TITLE": "Video upscaled successfully"
+  },
+  "ORCA": {
+    "GROUP_TITLE": "Orca SR",
+    "AUTO_PICTURE": "Otomatis",
+    "AUTO_PICTURE_DESCRIPTION": "Memeriksa tiap file dan memilih model yang cocok.",
+    "AUTO_DESCRIPTION": "Mencampur model Orca SR sesuai tiap bagian video.",
+    "CORE_DESCRIPTION": "Model 2x serbaguna kami.",
+    "REAL_DESCRIPTION": "Untuk rekaman nyata (2x).",
+    "ANIME_DESCRIPTION": "Untuk anime dan gambar (2x).",
+    "TOOK": "Mode otomatis memakai: {model}",
+    "ANALYZE_FAILED": "File tidak dapat diperiksa, jadi model ini yang dipakai: {model}",
+    "AUTO": "Orca SR Auto",
+    "CORE": "Orca SR Core",
+    "REAL": "Orca SR Real",
+    "ANIME": "Orca SR Anime"
+  },
+  "SUGGEST": {
+    "PHOTO": "Ini tampak seperti foto.",
+    "ANIME": "Ini tampak seperti gambar atau anime.",
+    "TEXT": "Ini tampak seperti teks atau tangkapan layar.",
+    "MIXED": "Isinya campuran atau sulit dibedakan.",
+    "MODEL": "Model yang disarankan: {model}",
+    "AUTO_WILL_USE": "Mode otomatis akan memakai: {model}",
+    "USE": "Pakai model ini",
+    "IN_USE": "Model ini sudah dipilih."
+  },
+  "ESTIMATE": {
+    "TIME": "Perkiraan waktu: sekitar {time}",
+    "ROUGH": "Perkiraan awal yang kasar. Makin akurat setelah beberapa pekerjaan."
+  },
+  "PREVIEW": {
+    "SWITCH": "Pratinjau langsung",
+    "LABEL": "Pratinjau langsung bagian yang terlihat",
+    "HINT": "Seret atau pakai tombol panah untuk bergeser. Pakai roda mouse atau + dan - untuk memperbesar.",
+    "WORKING": "Membuat pratinjau...",
+    "TOO_SLOW": "Model ini terlalu lambat untuk pratinjau langsung. Mulai pekerjaan untuk melihat hasilnya.",
+    "FAILED": "Pratinjau gagal: {error}",
+    "ZOOM_IN": "Perbesar",
+    "ZOOM_OUT": "Perkecil",
+    "ORIGINAL": "Tampilkan asli",
+    "RESULT_ALT": "Pratinjau yang diperbesar"
+  },
+  "WATCH": {
+    "TITLE": "Tonton saat diproses",
+    "SOURCE": "Sumber",
+    "UPSCALED": "Hasil perbesaran",
+    "PART": "Bagian {number}",
+    "AGAIN": "Putar dari awal",
+    "WAITING": "Menunggu bagian berikutnya...",
+    "UNPLAYABLE": "Format video ini tidak dapat diputar di sini. Anda bisa menontonnya setelah pekerjaan selesai."
+  },
+  "DIFFERENTIAL": {
+    "TITLE": "Pemrosesan diferensial",
+    "OFF": "Mati",
+    "OFF_HELP": "Setiap frame diproses penuh.",
+    "EXACT": "Hanya perubahan persis",
+    "EXACT_HELP": "Bagian yang tidak berubah dipakai ulang. Hasilnya sama dengan Mati.",
+    "NOISE": "Abaikan derau",
+    "NOISE_HELP": "Perubahan yang sangat kecil juga dianggap tidak berubah. Lebih cepat, tetapi butiran halus bisa hilang.",
+    "MODELS_USED": "Model yang dipakai: {list}",
+    "REUSED": "Dipakai ulang: {percent}%"
   }
 }

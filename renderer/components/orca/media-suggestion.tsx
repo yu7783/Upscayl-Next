@@ -1,0 +1,64 @@
+import useAnalysis from "../hooks/use-analysis";
+import useModelName from "../hooks/use-model-name";
+import useTranslation from "../hooks/use-translation";
+import { ORCA_AUTO_ID } from "@common/orca";
+
+const KINDS = { photo: "PHOTO", anime: "ANIME", text: "TEXT" } as const;
+
+/**
+ * What was recognised in the loaded file and which model fits. Nothing changes
+ * until the button is pressed.
+ */
+const MediaSuggestion = ({
+  path,
+  selected,
+  video = false,
+  disabled,
+  onUse,
+}: {
+  path: string;
+  selected: string;
+  video?: boolean;
+  disabled: boolean;
+  onUse: (model: string) => void;
+}) => {
+  const t = useTranslation();
+  const modelName = useModelName();
+  const analysis = useAnalysis(path);
+  if (!analysis) return null;
+
+  const suggested = analysis.suggestedModel;
+  const automatic = !video && selected === ORCA_AUTO_ID;
+  return (
+    <div
+      role="status"
+      className="flex flex-col items-start gap-1 rounded-btn border border-base-content/10 bg-base-200/60 p-2.5 text-xs"
+    >
+      <p className="font-medium">
+        {analysis.reason === "mixed"
+          ? t("SUGGEST.MIXED")
+          : t(`SUGGEST.${KINDS[analysis.kind]}`)}
+      </p>
+      <p className="text-base-content/70">
+        {t(automatic ? "SUGGEST.AUTO_WILL_USE" : "SUGGEST.MODEL", {
+          model: modelName(suggested, !video),
+        })}
+      </p>
+      {!automatic &&
+        (selected === suggested ? (
+          <p className="text-base-content/70">{t("SUGGEST.IN_USE")}</p>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-outline btn-xs"
+            disabled={disabled}
+            onClick={() => onUse(suggested)}
+          >
+            {t("SUGGEST.USE")}
+          </button>
+        ))}
+    </div>
+  );
+};
+
+export default MediaSuggestion;

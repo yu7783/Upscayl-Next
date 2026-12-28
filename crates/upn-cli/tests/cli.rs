@@ -243,3 +243,54 @@ fn compare_runs_each_model_and_blend_mixes_two_pictures() {
     assert_eq!(mixed.get_pixel(0, 0).0, [50, 100, 50]);
     assert!(f.ok(&blend).starts_with("Skipped, already exists"));
 }
+
+/// Ctrl+C (sent as Ctrl+Break, which a test can aim at one process group) ends
+/// a run with code 1 and "Stopped.", and leaves no half written file.
+#[cfg(windows)]
+#[test]
+fn ctrl_c_stops_an_image_and_a_batch() {
+    use std::os::windows::process::CommandExt;
+    use std::process::Stdio;
+    use windows_sys::Win32::System::Console::{GenerateConsoleCtrlEvent, CTRL_BREAK_EVENT};
+    const NEW_PROCESS_GROUP: u32 = 0x200;
+
+    let mut f = Fixture::new("cli-stop");
+    f.python = testing::script(
+        f.folder.path(),
+        "slow",
+        "echo x>\"%~dp0running\"\r\n\"%SystemRoot%\\System32\\ping.exe\" -n 8 127.0.0.1 >nul",
+        "",
+    );
+    f.picture("in/a.png", 1);
+    for args in [
+        ["image", "-i", "in/a.png", "-o", "out", "-m", MODEL],
+        ["batch", "-i", "in", "-o", "out", "-m", MODEL],
+    ] {
+        let marker = f.path("running");
+        let _ = std::fs::remove_file(&marker);
+        let child = Command::new(env!("CARGO_BIN_EXE_upscayl-next-cli"))
+            .args(args)
+            .current_dir(f.folder.path())
+            .env("UPN_DATA_DIR", f.path("data"))
+            .env("UPSCAYL_PYTHON", &f.python)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .creation_flags(NEW_PROCESS_GROUP)
+            .spawn()
+            .unwrap();
+        let limit = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while !marker.exists() {
+            assert!(std::time::Instant::now() < limit, "the run did not start");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        // SAFETY: two numbers; the group is that of the child.
+        let sent = unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, child.id()) };
+        assert_ne!(sent, 0, "no console to send through");
+        let output = child.wait_with_output().unwrap();
+        assert_eq!(output.status.code(), Some(1), "{args:?}: {output:?}");
+        assert_eq!(lines(&output.stderr), "Stopped.\n", "{args:?}");
+        let out = f.path("out");
+        assert!(leftovers(&out).is_empty());
+        assert_eq!(std::fs::read_dir(&out).unwrap().count(), 0, "{args:?}");
+    }
+}

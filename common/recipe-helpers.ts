@@ -29,6 +29,10 @@ export type UpscaylRecipeSettings = {
   videoDeduplicateFrames: boolean;
   videoInterpolation: VideoInterpolationFactor;
   videoResumable: boolean;
+  /** Missing in recipes of version 2, which used `model` and `scale`. */
+  videoModel?: string;
+  videoScale?: string;
+  differential?: "off" | "exact" | "noise";
   blendAlpha: number;
   blendSecondModel: string | null;
   faceRestore: boolean;
@@ -73,6 +77,9 @@ export const BUILTIN_RECIPES: UpscaylRecipe[] = [
       videoDeduplicateFrames: true,
       videoInterpolation: 1,
       videoResumable: true,
+      videoModel: "orca-sr-auto-x2",
+      videoScale: "2",
+      differential: "exact",
       blendAlpha: 80,
       blendSecondModel: null,
       faceRestore: true,
@@ -107,6 +114,9 @@ export const BUILTIN_RECIPES: UpscaylRecipe[] = [
       videoDeduplicateFrames: true,
       videoInterpolation: 2,
       videoResumable: true,
+      videoModel: "realesr-animevideov3-x2",
+      videoScale: "2",
+      differential: "exact",
       blendAlpha: 100,
       blendSecondModel: null,
       faceRestore: false,
@@ -141,6 +151,9 @@ export const BUILTIN_RECIPES: UpscaylRecipe[] = [
       videoDeduplicateFrames: true,
       videoInterpolation: 1,
       videoResumable: true,
+      videoModel: "orca-sr-auto-x2",
+      videoScale: "2",
+      differential: "exact",
       blendAlpha: 100,
       blendSecondModel: null,
       faceRestore: false,
@@ -256,6 +269,15 @@ export function sanitizeRecipe(raw: any): UpscaylRecipe | null {
       videoDeduplicateFrames: s.videoDeduplicateFrames !== false,
       videoInterpolation: interp,
       videoResumable: s.videoResumable !== false,
+      videoModel:
+        toModelName(s.videoModel) ??
+        toModelName(s.model) ??
+        "orca-sr-auto-x2",
+      videoScale: toScale(s.videoScale ?? s.scale),
+      differential:
+        s.differential === "off" || s.differential === "noise"
+          ? s.differential
+          : "exact",
       blendAlpha:
         typeof s.blendAlpha === "number" && Number.isFinite(s.blendAlpha)
           ? Math.max(0, Math.min(100, Math.round(s.blendAlpha)))

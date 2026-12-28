@@ -8,6 +8,7 @@ use image::{ExtendedColorType, ImageEncoder};
 use upn_media::frames::Encoder;
 
 use crate::fallback::{self, External, Tools};
+use crate::jobs::lock;
 use crate::models::ModelSpec;
 use crate::process;
 use crate::types::ImageFormat;
@@ -71,7 +72,9 @@ fn empty_folder(folder: &Path) -> Result<()> {
 
 pub fn run(work: &Work, mut model: FilesModel, watch: &mut Watch) -> Result<()> {
     let plan = work.plan;
-    let mut source = work.source()?;
+    // Whole frames here: the pictures are written one by one anyway.
+    let mut source = work.source(None)?;
+    let orders = source.orders();
     let (width, height) = plan.size;
     let mut frame = vec![0; width as usize * height as usize * 4];
     let mut previous = Vec::new();
@@ -94,6 +97,10 @@ pub fn run(work: &Work, mut model: FilesModel, watch: &mut Watch) -> Result<()> 
             work.job.check()?;
             if !more.map_err(|e| media_error(e, false))? {
                 break;
+            }
+            let mix = lock(&orders).pop_front().unwrap_or_default().mix;
+            if let (FilesModel::Engine(frames), Some(members)) = (&mut model, &plan.members) {
+                frames.set_mixture(members, mix);
             }
             if plan.dedup && !order.is_empty() && frame == previous {
                 order.push(unique);

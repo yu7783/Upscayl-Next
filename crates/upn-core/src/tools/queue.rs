@@ -1,6 +1,7 @@
 //! The job queue: one job after the other, on its own kind of job, so that the
 //! Stop button leaves it alone. It lives in memory and is lost on quit.
 
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -204,7 +205,8 @@ fn take_next(app: &App) -> Option<(QueueJob, Arc<JobContext>)> {
             .jobs
             .iter_mut()
             .find(|job| job.status == QueueJobStatus::Pending)
-            .filter(|_| !state.paused);
+            // Nothing starts while the app quits.
+            .filter(|_| !state.paused && !app.quitting.load(Ordering::SeqCst));
         let Some(job) = next else {
             state.running = false;
             return None;

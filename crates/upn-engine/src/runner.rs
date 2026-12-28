@@ -146,6 +146,69 @@ fn pack_conv(conv: &crate::ncnn::Convolution, activation: &Activation) -> Vec<f3
     data
 }
 
+/// What a node keeps in its buffer, if it has weights or slopes.
+fn node_floats(op: &Op) -> Option<Vec<f32>> {
+    match op {
+        Op::Conv {
+            conv, activation, ..
+        } => Some(pack_conv(conv, activation)),
+        Op::Pointwise {
+            activation: Activation::PerChannel(slopes),
+            ..
+        } => {
+            let mut data = slopes.clone();
+            data.resize(planes(slopes.len()) * 4, 0.0);
+            Some(data)
+        }
+        _ => None,
+    }
+}
+
+/// Whether two nodes differ only in what their buffers hold: everything else is
+/// recorded into the plans.
+fn same_but_weights(a: &Node, b: &Node) -> bool {
+    let activation = |x: &Activation, y: &Activation| match (x, y) {
+        (Activation::PerChannel(x), Activation::PerChannel(y)) => x.len() == y.len(),
+        (x, y) => x == y,
+    };
+    a.output == b.output
+        && a.op.reads() == b.op.reads()
+        && pipeline_key(&a.op) == pipeline_key(&b.op)
+        && match (&a.op, &b.op) {
+            (
+                Op::Conv {
+                    conv: x,
+                    activation: p,
+                    scale: s,
+                    ..
+                },
+                Op::Conv {
+                    conv: y,
+                    activation: q,
+                    scale: t,
+                    ..
+                },
+            ) => (x.inputs, x.outputs) == (y.inputs, y.outputs) && s == t && activation(p, q),
+            (
+                Op::Pointwise {
+                    scale_a,
+                    scale_b,
+                    bias,
+                    activation: p,
+                    ..
+                },
+                Op::Pointwise {
+                    scale_a: c,
+                    scale_b: d,
+                    bias: e,
+                    activation: q,
+                    ..
+                },
+            ) => (scale_a, scale_b, bias) == (c, d, e) && activation(p, q),
+            _ => true,
+        }
+}
+
 impl Model {
     pub fn new(gpu: &Gpu, graph: Graph, tuning: Tuning) -> Result<Rc<Model>> {
         let fp16 = gpu.info.fp16;
@@ -168,20 +231,7 @@ impl Model {
             .unzip();
         let mut weights = HashMap::new();
         for (node, mut buffer) in stored.into_iter().zip(gpu.upload_buffers(&sizes)?) {
-            let data = match &node.op {
-                Op::Conv {
-                    conv, activation, ..
-                } => pack_conv(conv, activation),
-                Op::Pointwise {
-                    activation: Activation::PerChannel(slopes),
-                    ..
-                } => {
-                    let mut data = slopes.clone();
-                    data.resize(planes(slopes.len()) * 4, 0.0);
-                    data
-                }
-                _ => unreachable!("has no weights"),
-            };
+            let data = node_floats(&node.op).expect("stored nodes have weights");
             // Converted straight into the buffer, without a copy in between.
             let (bytes, padding) = buffer.as_mut_slice().split_at_mut(data.len() * value);
             if fp16 {
@@ -206,6 +256,44 @@ impl Model {
         model.add_pipelines()?;
         gpu.save_pipeline_cache();
         Ok(Rc::new(model))
+    }
+
+    /// Replace the weights by those of a graph of the same shape, such as a
+    /// mixture of models. Pipelines and plans stay as they are, so this costs
+    /// only the copy. Only between runs: the GPU must not be busy with this
+    /// model.
+    pub(crate) fn set_weights(&self, graph: &Graph) -> Result<()> {
+        // Nothing is written that a stopped device may still read.
+        self.gpu.check()?;
+        let same = self.graph.nodes.len() == graph.nodes.len()
+            && self
+                .graph
+                .nodes
+                .iter()
+                .zip(&graph.nodes)
+                .all(|(a, b)| same_but_weights(a, b));
+        if !same {
+            return Err(Error::Unsupported("weights of another network".into()));
+        }
+        for node in &graph.nodes {
+            let (Some(data), Some(buffer)) =
+                (node_floats(&node.op), self.weights.get(&node.output))
+            else {
+                continue;
+            };
+            // SAFETY: every run waits for its steps, also after an error, and
+            // only `Upscaler::set_weights` comes here, which no run overlaps.
+            unsafe {
+                if self.fp16 {
+                    let half: Vec<half::f16> =
+                        data.iter().map(|&v| half::f16::from_f32(v)).collect();
+                    buffer.overwrite(bytemuck::cast_slice(half.reinterpret_cast()));
+                } else {
+                    buffer.overwrite(bytemuck::cast_slice(&data));
+                }
+            }
+        }
+        Ok(())
     }
 
     fn shader(&self, pair: shaders::Pair) -> &'static [u8] {

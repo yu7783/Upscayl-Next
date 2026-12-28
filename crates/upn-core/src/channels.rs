@@ -87,3 +87,4 @@ pub const PREVIEW_REGION: &str = "PREVIEW_REGION";
 pub const ANALYZE_MEDIA: &str = "ANALYZE_MEDIA";
 pub const ESTIMATE_TIME: &str = "ESTIMATE_TIME";
 pub const VIDEO_SEGMENT: &str = "VIDEO_SEGMENT";
+pub const ORCA_FAMILY: &str = "ORCA_FAMILY";

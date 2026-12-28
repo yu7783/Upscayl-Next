@@ -2,19 +2,20 @@
 //! transparent areas stay transparent and the number of loops is kept. FFmpeg
 //! takes it apart and puts it together.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::pipeline::{upscale_all, Item, Tick, Work};
 use super::{Report, Run};
-use crate::jobs::{JobContext, JobKind};
+use crate::jobs::JobContext;
 use crate::output::{resolve_path, unique_path, Staged};
-use crate::process::{self, find_executable};
+use crate::process;
 use crate::types::{ImageFormat, TimeRange, VideoDoneInfo, VideoProgressInfo, VideoUpscaylPayload};
 use crate::upscale::Size;
-use crate::{channels, App, Error, Result};
+use crate::video::find_tool;
+use crate::{App, Error, Result};
 
 /// The delay of a frame without one, in hundredths of a second.
 const DEFAULT_DELAY: u32 = 10;
@@ -112,24 +113,6 @@ fn palette_filter(scale: f64) -> String {
     smooth + "[1:v]paletteuse=dither=sierra2_4a:diff_mode=rectangle:alpha_threshold=128"
 }
 
-/// FFmpeg or FFprobe, as version 2 looks for them.
-fn tool(app: &App, name: &str) -> Option<PathBuf> {
-    let variable = format!("UPSCAYL_{}_PATH", name.to_uppercase());
-    let explicit = std::env::var_os(variable)
-        .map(|v| PathBuf::from(v.to_string_lossy().trim()))
-        .filter(|p| p.is_file());
-    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
-    explicit
-        .or_else(|| {
-            [app.paths.bin_dir(), app.paths.data.join("ffmpeg")]
-                .iter()
-                .map(|folder| folder.join(&file))
-                .find(|p| p.is_file())
-        })
-        .or_else(|| find_executable(name))
-        .map(|p| resolve_path(&p))
-}
-
 fn ffmpeg(command: Command, job: &JobContext) -> Result<Vec<u8>> {
     let result = process::run(command, LIMIT, Some(job))?;
     if result.status.success() {
@@ -171,6 +154,7 @@ fn upscale_gif(
     job: &Arc<JobContext>,
     payload: &VideoUpscaylPayload,
     progress: &mut Progress,
+    warning: &mut dyn FnMut(&str),
 ) -> Result<VideoDoneInfo> {
     let started = Instant::now();
     let input = resolve_path(Path::new(&payload.video_path));
@@ -181,7 +165,8 @@ fn upscale_gif(
             folder.display()
         )));
     }
-    let (Some(ffmpeg_path), Some(ffprobe_path)) = (tool(app, "ffmpeg"), tool(app, "ffprobe"))
+    let (Some(ffmpeg_path), Some(ffprobe_path)) =
+        (find_tool(app, "ffmpeg"), find_tool(app, "ffprobe"))
     else {
         return Err(Error::failed(
             "FFmpeg was not found. Install FFmpeg to upscale animated GIFs.",
@@ -293,9 +278,7 @@ fn upscale_gif(
     upscaling(progress, 0);
     let mut report = |message: Report| {
         if let Report::Warning(text) = message {
-            if job.kind() == JobKind::Interactive {
-                app.emit(channels::UPSCAYL_WARNING, text);
-            }
+            warning(&text);
         }
     };
     let mut run = Run::new(app, job, &mut report);
@@ -398,18 +381,22 @@ fn upscale_gif(
         interpolation_factor: None,
         interpolation_engine_used: None,
         trimmed_range: trim,
+        models_used: None,
+        reused_share: None,
     })
 }
 
 /// Upscale an animated GIF into a GIF. `Ok(None)` when the job was stopped.
+/// `warning` gets what the page shows for the job, or its entry in the queue.
 pub fn run_gif(
     app: &App,
     job: &Arc<JobContext>,
     payload: &VideoUpscaylPayload,
     progress: &mut dyn FnMut(&VideoProgressInfo),
+    warning: &mut dyn FnMut(&str),
 ) -> Result<Option<VideoDoneInfo>> {
     let mut progress = Progress { report: progress };
-    match upscale_gif(app, job, payload, &mut progress) {
+    match upscale_gif(app, job, payload, &mut progress, warning) {
         _ if job.stopped() => Ok(None),
         Ok(done) => {
             let frames = done.total_frames as usize;

@@ -57,7 +57,8 @@ fn collect(
             continue;
         };
         let name = entry.file_name().to_string_lossy().into_owned();
-        if kind.is_file() {
+        // A crash can leave a half written result behind: see `output::Staged`.
+        if kind.is_file() && !name.starts_with(".upscayl-tmp-") {
             if names::is_folder_image(&name) {
                 folder.images.push(name);
             } else if names::is_comic(Path::new(&name)) {
@@ -401,6 +402,7 @@ fn batch(run: &mut Run, settings: &BatchUpscaylPayload, flat: bool) -> Result<Pa
     }
 
     let passes = if settings.double_upscale { 2 } else { 1 };
+    let model = render::model(run, &image.model)?;
     // Preferably on the output volume.
     let beside = base.join(".upscayl-tmp");
     let temp = if std::fs::create_dir_all(&beside).is_ok() {
@@ -409,7 +411,7 @@ fn batch(run: &mut Run, settings: &BatchUpscaylPayload, flat: bool) -> Result<Pa
         run.app.paths.temp.clone()
     };
     let work = Work {
-        model: render::model(run, &image.model)?,
+        model,
         size: render::size(image),
         passes,
         tile: image.tile_size,

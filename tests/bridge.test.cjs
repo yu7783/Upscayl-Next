@@ -76,10 +76,13 @@ test("settings are loaded first and saved in the order of the changes", async ()
     if (args.channel === "UI_SETTINGS_GET") {
       return { theme: '"dark"', gpuId: "0,1" };
     }
+    assert.strictEqual(command, "ipc_send");
     const { key, value } = args.payload;
-    // The first write is the slowest, as another thread could be.
-    await new Promise((resolve) => setTimeout(resolve, value === "1" ? 20 : 0));
+    // The app saves what is sent in the order it arrives. None is ever
+    // answered here: the next one must leave all the same, or a reload would
+    // drop it.
     saved.push([key, value]);
+    return new Promise(() => {});
   });
   localStorage.setItem("stale", "x");
   await bridge.hydrateSettings();

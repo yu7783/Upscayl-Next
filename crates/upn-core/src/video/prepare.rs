@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
+use crate::family::{self, Members};
 use crate::jobs::{lock, JobContext};
 use crate::models::ModelSpec;
 use crate::output::{self, mtime_ms, unique_path};
@@ -59,6 +60,7 @@ pub(super) fn manifest_of(payload: &VideoUpscaylPayload) -> VideoSessionManifest
         trim_start_seconds: payload.trim_start_seconds,
         trim_end_seconds: payload.trim_end_seconds,
         color_pipeline: Some(1),
+        differential: Some(payload.differential.clone()),
         ..Default::default()
     }
 }
@@ -94,21 +96,31 @@ pub(super) fn payload_of(manifest: &VideoSessionManifest) -> VideoUpscaylPayload
         trim_start_seconds: manifest.trim_start_seconds,
         trim_end_seconds: manifest.trim_end_seconds,
         resumable: true,
+        differential: manifest
+            .differential
+            .clone()
+            .unwrap_or_else(|| "exact".into()),
         ..Default::default()
     }
 }
 
 /// Identifies the files of a model, so that a session is not finished with
 /// another one.
-pub(super) fn model_hash(model: &ModelSpec) -> String {
+pub(super) fn model_hash(model: &ModelSpec, members: Option<&Members>) -> String {
     let mut hash = Sha256::new();
     let name = model.ncnn_name();
-    for file in [
+    let own = [
         format!("{name}.param"),
         format!("{name}.bin"),
         model.id.clone(),
-    ] {
-        let Ok(mut file) = std::fs::File::open(model.dir.join(file)) else {
+    ];
+    let mixed = members.map(family::files).unwrap_or_default();
+    for file in own
+        .map(|file| model.dir.join(file))
+        .into_iter()
+        .chain(mixed)
+    {
+        let Ok(mut file) = std::fs::File::open(file) else {
             continue;
         };
         let mut block = vec![0; 1 << 20];

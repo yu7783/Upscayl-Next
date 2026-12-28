@@ -3,7 +3,7 @@
 //! border: the next encoder is started early and the finished one ends on a
 //! thread of its own.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender};
@@ -16,6 +16,7 @@ use crate::jobs::{lock, JobContext};
 use crate::process;
 
 use super::args::Args;
+use super::direct::{Director, Order, Tally};
 
 /// Frames before the end of a segment at which the next encoder is started.
 const EARLY: u64 = 30;
@@ -65,7 +66,12 @@ pub struct Decoded {
     pub frames: AtomicU64,
     /// The hardware decoder was given up.
     pub software: AtomicBool,
+    /// What the frames were made of.
+    pub tally: Arc<Mutex<Tally>>,
 }
+
+/// What to do with the frames that the source has handed out, in their order.
+pub type Orders = Arc<Mutex<VecDeque<Order>>>;
 
 /// The frames of the segments that are still to do, from one decoder.
 pub struct FrameSource {
@@ -73,10 +79,8 @@ pub struct FrameSource {
     software: Args,
     decoder: Decoder,
     hardware: bool,
-    /// Source frames per segment.
-    per: u64,
-    /// Finished segments, counted from 1.
-    done: BTreeSet<u64>,
+    director: Director,
+    orders: Orders,
     seen: Arc<Decoded>,
     kills: Kills,
 }
@@ -85,8 +89,7 @@ pub struct SourceRequest {
     pub ffmpeg: PathBuf,
     pub hardware: Option<Args>,
     pub software: Args,
-    pub per: u64,
-    pub done: BTreeSet<u64>,
+    pub director: Director,
 }
 
 impl FrameSource {
@@ -103,8 +106,8 @@ impl FrameSource {
             ffmpeg: request.ffmpeg,
             software: request.software,
             hardware,
-            per: request.per,
-            done: request.done,
+            director: request.director,
+            orders: Orders::default(),
             seen,
             kills: kills.clone(),
         })
@@ -126,15 +129,14 @@ impl FrameSource {
         Ok(())
     }
 
-    pub fn next_frame(&mut self, frame: &mut [u8]) -> upn_media::Result<bool> {
+    /// The next frame as decoded.
+    fn decoded(&mut self, frame: &mut [u8]) -> upn_media::Result<bool> {
         loop {
             let read = self.seen.frames.load(Ordering::SeqCst);
             match self.decoder.read_frame(frame) {
                 Ok(true) => {
                     self.seen.frames.store(read + 1, Ordering::SeqCst);
-                    if !self.done.contains(&(read / self.per + 1)) {
-                        return Ok(true);
-                    }
+                    return Ok(true);
                 }
                 Ok(false) if self.hardware && read == 0 => self.restart(frame)?,
                 Ok(false) => return Ok(false),
@@ -142,6 +144,31 @@ impl FrameSource {
                 Err(error) => return Err(error),
             }
         }
+    }
+
+    /// The next frame of a segment that is still to do. What to do with it is
+    /// added to `orders`.
+    pub fn next_frame(&mut self, frame: &mut [u8]) -> upn_media::Result<bool> {
+        // Taken out so that it can read from the rest of the source.
+        let mut director = std::mem::replace(&mut self.director, Director::idle());
+        let result = loop {
+            match director.next(frame, &mut |buffer| self.decoded(buffer)) {
+                Ok(Some((index, order))) => {
+                    if !director.finished(index) {
+                        lock(&self.orders).push_back(order);
+                        break Ok(true);
+                    }
+                }
+                Ok(None) => break Ok(false),
+                Err(error) => break Err(error),
+            }
+        };
+        self.director = director;
+        result
+    }
+
+    pub fn orders(&self) -> Orders {
+        self.orders.clone()
     }
 }
 
@@ -324,6 +351,7 @@ impl<A: Fn(u64) -> Args + Send> Sink for SegmentSink<A> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::direct::{Differential, Setup};
     use super::*;
 
     /// `count` grey pictures, the n-th of level `n * 40`, as raw RGBA.
@@ -342,14 +370,21 @@ mod tests {
         };
         // 24 bytes: one and a half frames, so it fails after the first one.
         let broken = pictures("6x1", 1);
+        let seen = Arc::new(Decoded::default());
+        let setup = Setup {
+            size: (2, 2),
+            per: 2,
+            done: BTreeSet::from([2]),
+            differential: Differential::Off,
+            reach: 0,
+            members: None,
+        };
         let request = SourceRequest {
             ffmpeg,
             hardware: Some(broken),
             software: pictures("2x2", 6),
-            per: 2,
-            done: BTreeSet::from([2]),
+            director: Director::new(setup, seen.tally.clone()),
         };
-        let seen = Arc::new(Decoded::default());
         let mut source = FrameSource::new(request, seen.clone(), &Kills::default()).unwrap();
         let mut frame = [0; 16];
         let mut got = Vec::new();

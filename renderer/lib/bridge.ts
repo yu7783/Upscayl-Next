@@ -137,15 +137,10 @@ if (inTauri()) install();
 
 /** Sends every change of localStorage to settings.json, which is the truth. */
 const mirrorStorage = () => {
-  // One after the other: the calls run on several threads, and an older value
-  // must not overtake a newer one.
-  let saved: Promise<unknown> = Promise.resolve();
+  // Sent, not invoked: each leaves at once, so a reload cannot drop what is
+  // still waiting, and the app saves them in the order they arrive.
   const save = (key: string | null, value: string | null) => {
-    saved = saved
-      .then(() =>
-        channelInvoke(ELECTRON_COMMANDS.UI_SETTINGS_SET, { key, value }),
-      )
-      .catch(report);
+    window.electron.send(ELECTRON_COMMANDS.UI_SETTINGS_SET, { key, value });
   };
   // Patched on the prototype: assigning to localStorage would store an item.
   const { setItem, removeItem, clear } = Storage.prototype;

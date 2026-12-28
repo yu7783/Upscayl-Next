@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 use upn_core::host::{Host, PickRequest};
-use upn_core::{channels, App, Paths};
+use upn_core::{App, Paths};
 
 use parser::{Args, Command};
 
@@ -28,17 +28,11 @@ fn complain(line: impl Display) {
     let _ = writeln!(std::io::stderr(), "{line}");
 }
 
-/// There is no window: only the warnings of a GIF job arrive as events.
+/// There is no window, and the commands hear of warnings by their callbacks.
 struct Terminal;
 
 impl Host for Terminal {
-    fn event(&self, channel: &str, data: Value) {
-        if channel == channels::UPSCAYL_WARNING {
-            if let Some(text) = data.as_str() {
-                complain(format_args!("Warning: {text}"));
-            }
-        }
-    }
+    fn event(&self, _: &str, _: Value) {}
     fn taskbar(&self, _: Option<f64>) {}
     fn notify(&self, _: &str, _: &str) {}
     fn log(&self, _: &str) {}

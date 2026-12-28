@@ -6,7 +6,7 @@ import React, { forwardRef, useMemo, useRef, useState } from "react";
 import { useAtomValue } from "jotai";
 import {
   customWidthAtom,
-  scaleAtom,
+  videoScaleAtom,
   useCustomWidthAtom,
 } from "@/atoms/user-settings-atom";
 import { ELECTRON_COMMANDS } from "@common/electron-commands";
@@ -23,6 +23,7 @@ import {
   formatVideoDuration,
 } from "@common/video-upscayl-helpers";
 import useTranslation from "../hooks/use-translation";
+import useModelName from "../hooks/use-model-name";
 
 type VideoWorkspaceProps = {
   version: string;
@@ -75,7 +76,8 @@ const VideoWorkspace = ({
   resetVideoHandler,
 }: VideoWorkspaceProps) => {
   const t = useTranslation();
-  const scale = useAtomValue(scaleAtom);
+  const scale = useAtomValue(videoScaleAtom);
+  const modelName = useModelName();
   const customWidth = useAtomValue(customWidthAtom);
   const useCustomWidth = useAtomValue(useCustomWidthAtom) && customWidth > 0;
 
@@ -142,6 +144,17 @@ const VideoWorkspace = ({
     }
   };
 
+  /** "Orca SR Core 75%, Orca SR Anime 25%", the largest first. */
+  const usedModels = (used: NonNullable<VideoDoneInfo["modelsUsed"]>) =>
+    (["core", "real", "anime"] as const)
+      .filter((part) => used[part] > 0)
+      .sort((a, b) => used[b] - used[a])
+      .map(
+        (part) =>
+          `${modelName(`orca-sr-${part}-x2`, false)} ${Math.round(used[part] * 100)}%`,
+      )
+      .join(", ");
+
   // Batch video completed state
   if (batchVideoResults.length > 0 && !videoDoneInfo) {
     const succeeded = batchVideoResults.filter((r) => r.status === "done").length;
@@ -196,6 +209,12 @@ const VideoWorkspace = ({
                     {item.doneInfo.interpolationFactor &&
                     item.doneInfo.interpolationFactor > 1
                       ? ` · ${item.doneInfo.interpolationFactor}x FPS`
+                      : ""}
+                    {item.doneInfo.modelsUsed
+                      ? ` · ${t("DIFFERENTIAL.MODELS_USED", { list: usedModels(item.doneInfo.modelsUsed) })}`
+                      : ""}
+                    {item.doneInfo.reusedShare !== undefined
+                      ? ` · ${t("DIFFERENTIAL.REUSED", { percent: String(Math.round(item.doneInfo.reusedShare * 100)) })}`
                       : ""}
                   </p>
                 )}
@@ -253,7 +272,7 @@ const VideoWorkspace = ({
           {t("VIDEO_UPSCAYL.SELECT_VIDEO_BUTTON")}
         </button>
 
-        <p className="badge badge-primary text-sm">
+        <p className="badge badge-primary h-auto py-1 text-center text-sm">
           Upscayl-Next {version ? (version.startsWith("v") ? version : `v${version}`) : ""} · Orion
         </p>
       </div>
@@ -375,7 +394,8 @@ const VideoWorkspace = ({
                 <div className="flex items-center justify-between bg-base-100/90 px-3 py-1 text-xs font-semibold text-primary">
                   <span>{t("VIDEO_UPSCAYL.COMPARE_UPSCALED")}</span>
                   <span className="font-normal text-base-content/70">
-                    {videoDoneInfo.model} · {videoDoneInfo.scaleLabel}
+                    {modelName(videoDoneInfo.model, false)} ·{" "}
+                    {videoDoneInfo.scaleLabel}
                   </span>
                 </div>
                 <MediaPlayer
@@ -442,6 +462,22 @@ const VideoWorkspace = ({
                 ⚡{" "}
                 {t("VIDEO_UPSCAYL.SKIPPED_FRAMES", {
                   count: String(videoDoneInfo.skippedDuplicateFrames),
+                })}
+              </span>
+            )}
+            {videoDoneInfo.modelsUsed && (
+              <span className="badge badge-neutral badge-sm">
+                {t("DIFFERENTIAL.MODELS_USED", {
+                  list: usedModels(videoDoneInfo.modelsUsed),
+                })}
+              </span>
+            )}
+            {videoDoneInfo.reusedShare !== undefined && (
+              <span className="badge badge-success badge-sm">
+                {t("DIFFERENTIAL.REUSED", {
+                  percent: String(
+                    Math.round(videoDoneInfo.reusedShare * 100),
+                  ),
                 })}
               </span>
             )}

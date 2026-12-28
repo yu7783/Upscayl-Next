@@ -1,14 +1,16 @@
-# Runs the real Setup.exe on a throw-away CI machine: update from 2.1.1 with the
-# user's own files in the folder, start, locked file, uninstall, fresh installs.
-# It installs and uninstalls for all users, so it refuses to run anywhere else.
+# Runs the real Setup.exe on a throw-away CI machine: updates from 2.1.1 and
+# 2.1.2 with the arguments their updater passes, the user's own files in the
+# folder, start, an update of version 3, a locked file, uninstall, fresh
+# installs. It installs and uninstalls for all users, so it refuses to run
+# anywhere else.
 #
 # Usage (GitHub-hosted runner only):
-#   ./scripts/test-setup.ps1 -NewSetup <exe> -Version 2.1.2 -OldSetup <2.1.1 exe>
+#   ./scripts/test-setup.ps1 -NewSetup <exe> -Version 3.0.0 -OldSetup <2.1.1 exe>,<2.1.2 exe>
 
 param(
   [Parameter(Mandatory = $true)][string]$NewSetup,
   [Parameter(Mandatory = $true)][string]$Version,
-  [Parameter(Mandatory = $true)][string]$OldSetup
+  [Parameter(Mandatory = $true)][string[]]$OldSetup
 )
 
 if ($env:GITHUB_ACTIONS -ne "true" -or $env:RUNNER_ENVIRONMENT -ne "github-hosted") {
@@ -33,6 +35,18 @@ public static class UpnWindows {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int size);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
 
+  // The window of NSIS holds its pages as child dialogs; a message box does not.
+  static bool HasPages(IntPtr window) {
+    var found = false;
+    EnumChildWindows(window, (child, x) => {
+      var name = new StringBuilder(64);
+      GetClassName(child, name, name.Capacity);
+      found = found || name.ToString() == "#32770";
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+
   static string Text(IntPtr window) {
     var text = new StringBuilder(1024);
     GetWindowText(window, text, text.Capacity);
@@ -47,7 +61,7 @@ public static class UpnWindows {
       GetWindowThreadProcessId(window, out id);
       var name = new StringBuilder(64);
       GetClassName(window, name, name.Capacity);
-      if (id == process && IsWindowVisible(window) && name.ToString() == "#32770") {
+      if (id == process && IsWindowVisible(window) && name.ToString() == "#32770" && !HasPages(window)) {
         var all = new StringBuilder(Text(window));
         EnumChildWindows(window, (child, x) => { all.Append(" | ").Append(Text(child)); return true; }, IntPtr.Zero);
         found.Add(new KeyValuePair<IntPtr, string>(window, all.ToString()));
@@ -164,23 +178,42 @@ function New-Files($dir, $names) {
   return Get-Snapshot $dir
 }
 
+$uninstallKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+$oldGuid = "b0f6be7d-0c56-50f9-abcc-91b61de660a2"
+
 function Assert-Installed($dir, $expectedVersion) {
-  foreach ($name in @("Upscayl-Next.exe", "Uninstall Upscayl-Next.exe", "resources\app.asar", "resources\bin\upscayl-bin.exe")) {
+  foreach ($name in @("Upscayl-Next.exe", "uninstall.exe", "resources\app.asar", "resources\upn-manifest.txt", "resources\bin\upscayl-bin.exe", "resources\models\orca-sr-core-x2.bin")) {
     Assert (Test-Path -LiteralPath (Join-Path $dir $name) -PathType Leaf) "installed: $name"
   }
-  $found = (Get-Item -LiteralPath (Join-Path $dir "Upscayl-Next.exe")).VersionInfo.FileVersion
-  Assert ($found -like "$expectedVersion*") "the app is version $expectedVersion (got $found)"
+  $found = (Get-Item -LiteralPath (Join-Path $dir "Upscayl-Next.exe")).VersionInfo.ProductVersion
+  Assert ($found -like "$($expectedVersion.Split('-')[0])*") "the app is version $expectedVersion (got $found)"
   $entry = @(Get-Entry)
-  Assert ($entry.Count -eq 1) "one uninstall entry"
+  Assert ($entry.Count -eq 1) "one uninstall entry (got $($entry.PSChildName -join ', '))"
+  Assert ($entry[0].PSChildName -eq "Upscayl-Next") "the entry is the new one"
   Assert ($entry[0].DisplayVersion -eq $expectedVersion) "the entry says $expectedVersion (got $($entry[0].DisplayVersion))"
-  Assert ($entry[0].UninstallString.StartsWith("`"$dir\Uninstall Upscayl-Next.exe`"")) "the entry points into $dir (got $($entry[0].UninstallString))"
+  Assert ($entry[0].UninstallString -eq "`"$dir\uninstall.exe`"") "the entry points into $dir (got $($entry[0].UninstallString))"
+  Assert (-not (Test-Path -LiteralPath "HKLM:\SOFTWARE\$oldGuid")) "the key of version 2 is gone"
+  Assert (-not (Test-Path -LiteralPath "$uninstallKey\$oldGuid")) "the entry of version 2 is gone"
+  Assert (-not (Test-Path -LiteralPath "$dir\.upn-setup-backup")) "no backup folder is left"
+  foreach ($shortcut in $shortcuts) {
+    Assert (Test-Path -LiteralPath $shortcut) "shortcut: $shortcut"
+  }
+}
+
+# The exact file list of an installation: what the manifest names and no more.
+function Assert-OnlyShipped($dir, $others) {
+  $shipped = @(Get-Content -LiteralPath "$dir\resources\upn-manifest.txt")
+  $extra = @((Get-Snapshot $dir).Keys | Where-Object {
+      $shipped -notcontains $_ -and -not $others.ContainsKey($_) -and $_ -notlike "resources\native\.venv\*" })
+  Assert ($extra.Count -eq 0) "no file of version 2 is left (left: $($extra -join ', '))"
+  foreach ($name in "locales\en-US.pak", "vulkan-1.dll", "resources\app.asar.unpacked", "Uninstall Upscayl-Next.exe", "resources\uninstall-manifest.txt", "resources\elevate.exe") {
+    Assert (-not (Test-Path -LiteralPath (Join-Path $dir $name))) "gone: $name"
+  }
 }
 
 # Without _?= the uninstaller copies itself to TEMP and returns at once.
 function Uninstall($dir) {
-  $key = @(Get-Entry)[0].PSChildName
-  Assert (Test-Path -LiteralPath "HKLM:\SOFTWARE\$key") "the install location is registered"
-  $process = Start-Tool (Join-Path $dir "Uninstall Upscayl-Next.exe") "/allusers /S"
+  $process = Start-Tool (Join-Path $dir "uninstall.exe") "/S"
   [void](Wait-Tool $process "the uninstaller")
   $deadline = (Get-Date).AddMinutes(10)
   while ($true) {
@@ -193,7 +226,6 @@ function Uninstall($dir) {
     }
     Start-Sleep -Seconds 1
   }
-  Assert (-not (Test-Path -LiteralPath "HKLM:\SOFTWARE\$key")) "the registry keys are gone"
   foreach ($shortcut in $shortcuts) {
     Assert (-not (Test-Path -LiteralPath $shortcut)) "shortcut removed: $shortcut"
   }
@@ -203,8 +235,16 @@ function Get-AppProcesses($dir) {
   @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith("$dir\", [StringComparison]::OrdinalIgnoreCase) })
 }
 
+# Ends what runs from the test installation, and only that.
+function Stop-App($dir) {
+  Get-AppProcesses $dir | Stop-Process -Force -ErrorAction SilentlyContinue
+  $deadline = (Get-Date).AddSeconds(30)
+  while ((Get-AppProcesses $dir).Count -gt 0 -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
+  Start-Sleep -Seconds 2
+}
+
 $NewSetup = (Resolve-Path -LiteralPath $NewSetup).Path
-$OldSetup = (Resolve-Path -LiteralPath $OldSetup).Path
+$OldSetup = @($OldSetup | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
 $newSetupHash = (Get-FileHash -LiteralPath $NewSetup).Hash
 Assert (-not (Get-Entry)) "the runner has no Upscayl-Next yet"
 
@@ -213,39 +253,58 @@ Assert (-not (Get-Entry)) "the runner has no Upscayl-Next yet"
 # stand-in next to the old Setup answers instead.
 $work = Join-Path $env:RUNNER_TEMP "upn-setup-test"
 [void][IO.Directory]::CreateDirectory($work)
-$oldCopy = Join-Path $work "old-setup.exe"
-Copy-Item -LiteralPath $OldSetup -Destination $oldCopy
 $stubSource = Join-Path $work "stub.cs"
 Set-Content -LiteralPath $stubSource -Encoding ascii -Value 'class P { static void Main() { System.IO.File.WriteAllText(System.Reflection.Assembly.GetExecutingAssembly().Location + ".called", ""); } }'
 $stub = Join-Path $work "powershell.exe"
 & (Join-Path $env:SystemRoot "Microsoft.NET\Framework64\v4.0.30319\csc.exe") /nologo "/out:$stub" $stubSource
 Assert ($LASTEXITCODE -eq 0) "the stand-in for powershell.exe is built"
 
-Write-Step "a) update of a 2.1.1 installation that holds the user's files"
+Write-Step "a) updates of version 2 installations that hold the user's files"
 $mixed = "C:\upn test\Upscayl-Next"
 $nonAscii = "$([char]0x65E5)$([char]0x672C) $([char]0x00E9).txt"
-$foreign = New-Files $mixed @(
+$ownFiles = @(
   "mine.txt",
   "my project\src\main.c",
   $nonAscii,
   "resources\my notes.txt",
   "resources\models\my own model.bin"
 )
-Invoke-Setup $oldCopy "/S /D=$mixed"
-Assert (Test-Path -LiteralPath "$stub.called") "the stand-in ran instead of the old backend setup"
-Assert-Installed $mixed "2.1.1"
-$oldUninstaller = (Get-FileHash -LiteralPath "$mixed\Uninstall Upscayl-Next.exe").Hash
-# Stands for the environment of the AI backend, which the app owns.
-[void][IO.Directory]::CreateDirectory("$mixed\resources\native\.venv")
-Set-Content -LiteralPath "$mixed\resources\native\.venv\pyvenv.cfg" -Value "home = none"
+# The two argument forms of the updater of version 2, neither names a folder.
+$cases = foreach ($old in $OldSetup) {
+  foreach ($arguments in "--updated /S", "--updated --force-run") {
+    @{ Old = $old; Arguments = $arguments }
+  }
+}
+$foreign = $null
+$caseNumber = 0
+foreach ($case in $cases) {
+  $caseNumber++
+  Write-Step "a$caseNumber) $(Split-Path -Leaf $case.Old) then $($case.Arguments)"
+  if ($caseNumber -gt 1) {
+    Uninstall $mixed
+    Remove-Item -LiteralPath $mixed -Recurse -Force
+  }
+  $foreign = New-Files $mixed $ownFiles
+  $oldCopy = Join-Path $work "old-setup.exe"
+  Copy-Item -LiteralPath $case.Old -Destination $oldCopy -Force
+  Invoke-Setup $oldCopy "/S /D=$mixed"
+  Assert (Test-Path -LiteralPath "$mixed\Uninstall Upscayl-Next.exe") "version 2 is installed"
+  # Stands for the environment of the AI backend, which the app owns.
+  [void][IO.Directory]::CreateDirectory("$mixed\resources\native\.venv")
+  Set-Content -LiteralPath "$mixed\resources\native\.venv\pyvenv.cfg" -Value "home = none"
 
-# What electron-updater passes, without --force-run.
-Invoke-Setup $NewSetup "--updated /S"
-Assert-Unchanged $mixed $foreign "the update keeps the user's files"
-Assert-Installed $mixed $Version
-Assert ((Get-FileHash -LiteralPath "$mixed\Uninstall Upscayl-Next.exe").Hash -ne $oldUninstaller) "the uninstaller is the new one"
-Assert (Test-Path -LiteralPath "$mixed\resources\uninstall-manifest.txt") "the new file list is installed"
-Assert (-not (Test-Path -LiteralPath "$mixed\resources\native\.venv")) "the old environment is removed"
+  Invoke-Setup $NewSetup $case.Arguments
+  Assert-Unchanged $mixed $foreign "the update keeps the user's files"
+  Assert-Installed $mixed $Version
+  Assert-OnlyShipped $mixed $foreign
+  Assert (Test-Path -LiteralPath "$mixed\resources\native\.venv\pyvenv.cfg") "the environment of the AI backend is kept"
+  if ($case.Arguments -like "*--force-run*") {
+    $deadline = (Get-Date).AddSeconds(60)
+    while ((Get-AppProcesses $mixed).Count -eq 0 -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
+    Assert ((Get-AppProcesses $mixed).Count -gt 0) "--force-run starts the new version"
+    Stop-App $mixed
+  }
+}
 
 Write-Step "b) the installed app runs"
 $info = [Diagnostics.ProcessStartInfo]::new("$mixed\Upscayl-Next.exe", "--cli --version")
@@ -289,16 +348,22 @@ $deadline = (Get-Date).AddSeconds(30)
 while ((Get-AppProcesses $mixed).Count -gt 0 -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
 Assert ((Get-AppProcesses $mixed).Count -eq 0) "no process of the app is left"
 
-Write-Step "c) update while a file is in use"
+Write-Step "c) update of version 3, as its updater runs it"
+Invoke-Setup $NewSetup "/P /UPDATE /R"
+Assert-Installed $mixed $Version
+Assert-Unchanged $mixed $foreign "the update keeps the user's files"
+$deadline = (Get-Date).AddSeconds(60)
+while ((Get-AppProcesses $mixed).Count -eq 0 -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
+Assert ((Get-AppProcesses $mixed).Count -gt 0) "/R starts the app again"
+Stop-App $mixed
+
+Write-Step "c2) update while a file is in use"
 $before = Get-Snapshot $mixed
 $lock = [IO.File]::Open("$mixed\resources\app.asar", "Open", "Read", "Read")
 try {
   $update = Start-Tool $NewSetup "--updated /S"
-  # electron-builder reports a failed uninstall of the old version even when
-  # silent: a message box that ends with the uninstaller's exit code.
-  $dialog = Wait-Tool $update "Setup" 15 ":\s*2(\s|\||$)"
-  Write-Host "  dialog: $dialog"
-  Assert ($update.ExitCode -ne 0) "Setup reports the failure (exit code $($update.ExitCode))"
+  [void](Wait-Tool $update "Setup" 15)
+  Assert ($update.ExitCode -eq 2) "Setup reports the failure with 2 (got $($update.ExitCode))"
 } finally {
   $lock.Dispose()
 }
@@ -306,7 +371,10 @@ Assert-Only $mixed $before "the installation is as before"
 Assert-Installed $mixed $Version
 
 Write-Step "d) silent uninstall"
+$menu = "HKCU:\Software\Classes\Directory\shell\UpscaylNext"
+[void](New-Item -Path $menu -Force)
 Uninstall $mixed
+Assert (-not (Test-Path -LiteralPath $menu)) "the Explorer menu entry is removed"
 Assert-Only $mixed $foreign "only the user's files remain"
 
 Write-Step "e) fresh installs"
@@ -323,6 +391,14 @@ foreach ($case in @(
   Assert (-not (Test-Path -LiteralPath $target)) "the app folder is gone: $target"
   Assert-Only $case.Chosen $own "uninstalling keeps the user's files"
 }
+
+$taken = "C:\upn taken"
+$own = New-Files $taken @("a.txt", "Upscayl-Next\b.txt")
+$process = Start-Tool $NewSetup "/S /D=$taken"
+[void](Wait-Tool $process "Setup")
+Assert ($process.ExitCode -eq 2) "a folder with other files in both places ends Setup with 2 (got $($process.ExitCode))"
+Assert-Only $taken $own "nothing is written there"
+Assert (-not (Get-Entry)) "and nothing is registered"
 
 $default = Join-Path $env:ProgramFiles "Upscayl-Next"
 Assert (-not (Test-Path -LiteralPath $default)) "the default folder does not exist yet"

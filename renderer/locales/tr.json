@@ -335,5 +335,66 @@
     "MODEL_TITLE": "Model",
     "START_BUTTON": "Upscale Video",
     "SUCCESS_TITLE": "Video upscaled successfully"
+  },
+  "ORCA": {
+    "GROUP_TITLE": "Orca SR",
+    "AUTO_PICTURE": "Otomatik",
+    "AUTO_PICTURE_DESCRIPTION": "Her dosyaya bakıp uygun bir model seçer.",
+    "AUTO_DESCRIPTION": "Videonun her bölümüne göre Orca SR modellerini karıştırır.",
+    "CORE_DESCRIPTION": "Genel amaçlı 2x modelimiz.",
+    "REAL_DESCRIPTION": "Gerçek çekim görüntüler için (2x).",
+    "ANIME_DESCRIPTION": "Anime ve çizimler için (2x).",
+    "TOOK": "Otomatik mod şunu kullandı: {model}",
+    "ANALYZE_FAILED": "Dosya incelenemedi, bu yüzden şu model kullanılıyor: {model}",
+    "AUTO": "Orca SR Auto",
+    "CORE": "Orca SR Core",
+    "REAL": "Orca SR Real",
+    "ANIME": "Orca SR Anime"
+  },
+  "SUGGEST": {
+    "PHOTO": "Fotoğrafa benziyor.",
+    "ANIME": "Çizim veya animeye benziyor.",
+    "TEXT": "Metin veya ekran görüntüsüne benziyor.",
+    "MIXED": "Karışık ya da ayırt etmesi zor.",
+    "MODEL": "Önerilen model: {model}",
+    "AUTO_WILL_USE": "Otomatik mod şunu kullanacak: {model}",
+    "USE": "Bu modeli kullan",
+    "IN_USE": "Bu model zaten seçili."
+  },
+  "ESTIMATE": {
+    "TIME": "Tahmini süre: yaklaşık {time}",
+    "ROUGH": "Kaba bir ilk tahmin. Birkaç işten sonra daha doğru olur."
+  },
+  "PREVIEW": {
+    "SWITCH": "Canlı önizleme",
+    "LABEL": "Görünen kısmın canlı önizlemesi",
+    "HINT": "Gezinmek için sürükleyin veya ok tuşlarını kullanın. Yakınlaştırmak için fare tekerleği ya da + ve -.",
+    "WORKING": "Önizleme hazırlanıyor...",
+    "TOO_SLOW": "Bu model canlı önizleme için çok yavaş. Sonucu görmek için işi başlatın.",
+    "FAILED": "Önizleme başarısız: {error}",
+    "ZOOM_IN": "Yakınlaştır",
+    "ZOOM_OUT": "Uzaklaştır",
+    "ORIGINAL": "Orijinali göster",
+    "RESULT_ALT": "Büyütülmüş önizleme"
+  },
+  "WATCH": {
+    "TITLE": "İşlerken izle",
+    "SOURCE": "Kaynak",
+    "UPSCALED": "Büyütülmüş",
+    "PART": "Bölüm {number}",
+    "AGAIN": "Baştan oynat",
+    "WAITING": "Sonraki bölüm bekleniyor...",
+    "UNPLAYABLE": "Bu video biçimi burada oynatılamıyor. İş bitince izleyebilirsiniz."
+  },
+  "DIFFERENTIAL": {
+    "TITLE": "Fark işleme",
+    "OFF": "Kapalı",
+    "OFF_HELP": "Her kare tamamen işlenir.",
+    "EXACT": "Yalnızca birebir değişiklikler",
+    "EXACT_HELP": "Değişmeyen kısımlar yeniden kullanılır. Sonuç Kapalı ile aynıdır.",
+    "NOISE": "Gürültüyü yok say",
+    "NOISE_HELP": "Çok küçük değişiklikler de değişmemiş sayılır. Daha hızlıdır ama ince gren kaybolabilir.",
+    "MODELS_USED": "Kullanılan modeller: {list}",
+    "REUSED": "Yeniden kullanılan: %{percent}"
   }
 }

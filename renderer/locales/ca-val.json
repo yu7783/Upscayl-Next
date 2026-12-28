@@ -336,5 +336,66 @@
     "MODEL_TITLE": "Model",
     "START_BUTTON": "Upscale Video",
     "SUCCESS_TITLE": "Video upscaled successfully"
+  },
+  "ORCA": {
+    "GROUP_TITLE": "Orca SR",
+    "AUTO_PICTURE": "Automàtic",
+    "AUTO_PICTURE_DESCRIPTION": "Examina cada fitxer i tria un model adequat.",
+    "AUTO_DESCRIPTION": "Mescla els models Orca SR segons cada part del vídeo.",
+    "CORE_DESCRIPTION": "El nostre model general 2x.",
+    "REAL_DESCRIPTION": "Per a imatges reals gravades (2x).",
+    "ANIME_DESCRIPTION": "Per a anime i dibuixos (2x).",
+    "TOOK": "El mode automàtic ha usat: {model}",
+    "ANALYZE_FAILED": "No s'ha pogut examinar el fitxer, així que s'usa este model: {model}",
+    "AUTO": "Orca SR Auto",
+    "CORE": "Orca SR Core",
+    "REAL": "Orca SR Real",
+    "ANIME": "Orca SR Anime"
+  },
+  "SUGGEST": {
+    "PHOTO": "Pareix una foto.",
+    "ANIME": "Pareix un dibuix o anime.",
+    "TEXT": "Pareix text o una captura de pantalla.",
+    "MIXED": "És una mescla, o costa de distingir.",
+    "MODEL": "Model suggerit: {model}",
+    "AUTO_WILL_USE": "El mode automàtic usarà: {model}",
+    "USE": "Usar este model",
+    "IN_USE": "Este model ja està triat."
+  },
+  "ESTIMATE": {
+    "TIME": "Temps estimat: uns {time}",
+    "ROUGH": "Una primera aproximació. Millora després d'unes quantes tasques."
+  },
+  "PREVIEW": {
+    "SWITCH": "Previsualització en directe",
+    "LABEL": "Previsualització en directe de la part visible",
+    "HINT": "Arrossega o usa les fletxes per a moure't. Usa la roda del ratolí o + i - per a fer zoom.",
+    "WORKING": "S'està creant la previsualització...",
+    "TOO_SLOW": "Este model és massa lent per a la previsualització en directe. Inicia la tasca per a veure el resultat.",
+    "FAILED": "La previsualització ha fallat: {error}",
+    "ZOOM_IN": "Apropar",
+    "ZOOM_OUT": "Allunyar",
+    "ORIGINAL": "Mostrar l'original",
+    "RESULT_ALT": "Previsualització ampliada"
+  },
+  "WATCH": {
+    "TITLE": "Veure mentre es processa",
+    "SOURCE": "Origen",
+    "UPSCALED": "Ampliat",
+    "PART": "Part {number}",
+    "AGAIN": "Reproduir des del principi",
+    "WAITING": "S'està esperant la part següent...",
+    "UNPLAYABLE": "Este format de vídeo no es pot reproduir ací. Podràs veure'l quan acabe la tasca."
+  },
+  "DIFFERENTIAL": {
+    "TITLE": "Processament diferencial",
+    "OFF": "Desactivat",
+    "OFF_HELP": "Cada fotograma es processa sencer.",
+    "EXACT": "Només canvis exactes",
+    "EXACT_HELP": "Es reutilitzen les parts que no han canviat. El resultat és igual que amb Desactivat.",
+    "NOISE": "Ignorar el soroll",
+    "NOISE_HELP": "Els canvis molt xicotets també compten com a sense canvis. Més ràpid, però es pot perdre el gra fi.",
+    "MODELS_USED": "Models usats: {list}",
+    "REUSED": "Reutilitzat: {percent}%"
   }
 }

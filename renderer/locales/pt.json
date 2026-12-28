@@ -336,5 +336,66 @@
     "MODEL_TITLE": "Model",
     "START_BUTTON": "Upscale Video",
     "SUCCESS_TITLE": "Video upscaled successfully"
+  },
+  "ORCA": {
+    "GROUP_TITLE": "Orca SR",
+    "AUTO_PICTURE": "Automático",
+    "AUTO_PICTURE_DESCRIPTION": "Analisa cada ficheiro e escolhe um modelo adequado.",
+    "AUTO_DESCRIPTION": "Mistura os modelos Orca SR conforme cada parte do vídeo.",
+    "CORE_DESCRIPTION": "O nosso modelo geral 2x.",
+    "REAL_DESCRIPTION": "Para imagens reais filmadas (2x).",
+    "ANIME_DESCRIPTION": "Para anime e desenhos (2x).",
+    "TOOK": "O modo automático usou: {model}",
+    "ANALYZE_FAILED": "Não foi possível analisar o ficheiro, por isso é usado este modelo: {model}",
+    "AUTO": "Orca SR Auto",
+    "CORE": "Orca SR Core",
+    "REAL": "Orca SR Real",
+    "ANIME": "Orca SR Anime"
+  },
+  "SUGGEST": {
+    "PHOTO": "Parece uma fotografia.",
+    "ANIME": "Parece um desenho ou anime.",
+    "TEXT": "Parece texto ou uma captura de ecrã.",
+    "MIXED": "É uma mistura, ou difícil de dizer.",
+    "MODEL": "Modelo sugerido: {model}",
+    "AUTO_WILL_USE": "O modo automático vai usar: {model}",
+    "USE": "Usar este modelo",
+    "IN_USE": "Este modelo já está escolhido."
+  },
+  "ESTIMATE": {
+    "TIME": "Tempo estimado: cerca de {time}",
+    "ROUGH": "Uma primeira estimativa aproximada. Melhora após alguns trabalhos."
+  },
+  "PREVIEW": {
+    "SWITCH": "Pré-visualização em direto",
+    "LABEL": "Pré-visualização em direto da parte visível",
+    "HINT": "Arraste ou use as setas para mover. Use a roda do rato ou + e - para ampliar.",
+    "WORKING": "A criar a pré-visualização...",
+    "TOO_SLOW": "Este modelo é demasiado lento para pré-visualização em direto. Inicie o trabalho para ver o resultado.",
+    "FAILED": "A pré-visualização falhou: {error}",
+    "ZOOM_IN": "Ampliar",
+    "ZOOM_OUT": "Reduzir",
+    "ORIGINAL": "Mostrar original",
+    "RESULT_ALT": "Pré-visualização ampliada"
+  },
+  "WATCH": {
+    "TITLE": "Ver durante o processamento",
+    "SOURCE": "Origem",
+    "UPSCALED": "Ampliado",
+    "PART": "Parte {number}",
+    "AGAIN": "Reproduzir do início",
+    "WAITING": "A aguardar a próxima parte...",
+    "UNPLAYABLE": "Este formato de vídeo não pode ser reproduzido aqui. Poderá vê-lo quando o trabalho terminar."
+  },
+  "DIFFERENTIAL": {
+    "TITLE": "Processamento diferencial",
+    "OFF": "Desligado",
+    "OFF_HELP": "Cada fotograma é processado por completo.",
+    "EXACT": "Só alterações exatas",
+    "EXACT_HELP": "As partes que não mudaram são reutilizadas. O resultado é igual ao de Desligado.",
+    "NOISE": "Ignorar ruído",
+    "NOISE_HELP": "Alterações muito pequenas também contam como inalteradas. Mais rápido, mas o grão fino pode perder-se.",
+    "MODELS_USED": "Modelos usados: {list}",
+    "REUSED": "Reutilizado: {percent}%"
   }
 }

@@ -336,5 +336,66 @@
     "MODEL_TITLE": "Model",
     "START_BUTTON": "Upscale Video",
     "SUCCESS_TITLE": "Video upscaled successfully"
+  },
+  "ORCA": {
+    "GROUP_TITLE": "Orca SR",
+    "AUTO_PICTURE": "Automático",
+    "AUTO_PICTURE_DESCRIPTION": "Examina cada archivo y elige un modelo adecuado.",
+    "AUTO_DESCRIPTION": "Mezcla los modelos Orca SR según cada parte del video.",
+    "CORE_DESCRIPTION": "Nuestro modelo general 2x.",
+    "REAL_DESCRIPTION": "Para material real filmado (2x).",
+    "ANIME_DESCRIPTION": "Para anime y dibujos (2x).",
+    "TOOK": "Automático usó: {model}",
+    "ANALYZE_FAILED": "No se pudo examinar el archivo, así que se usa este modelo: {model}",
+    "AUTO": "Orca SR Auto",
+    "CORE": "Orca SR Core",
+    "REAL": "Orca SR Real",
+    "ANIME": "Orca SR Anime"
+  },
+  "SUGGEST": {
+    "PHOTO": "Parece una foto.",
+    "ANIME": "Parece un dibujo o anime.",
+    "TEXT": "Parece texto o una captura de pantalla.",
+    "MIXED": "Es una mezcla, o cuesta distinguirlo.",
+    "MODEL": "Modelo sugerido: {model}",
+    "AUTO_WILL_USE": "Automático usará: {model}",
+    "USE": "Usar este modelo",
+    "IN_USE": "Este modelo ya está elegido."
+  },
+  "ESTIMATE": {
+    "TIME": "Tiempo estimado: unos {time}",
+    "ROUGH": "Una primera aproximación. Mejora después de algunos trabajos."
+  },
+  "PREVIEW": {
+    "SWITCH": "Vista previa en vivo",
+    "LABEL": "Vista previa en vivo de la parte visible",
+    "HINT": "Arrastra o usa las flechas para moverte. Usa la rueda del ratón o + y - para hacer zoom.",
+    "WORKING": "Creando la vista previa...",
+    "TOO_SLOW": "Este modelo es demasiado lento para la vista previa en vivo. Inicia el trabajo para ver el resultado.",
+    "FAILED": "La vista previa falló: {error}",
+    "ZOOM_IN": "Acercar",
+    "ZOOM_OUT": "Alejar",
+    "ORIGINAL": "Ver original",
+    "RESULT_ALT": "Vista previa ampliada"
+  },
+  "WATCH": {
+    "TITLE": "Ver mientras se procesa",
+    "SOURCE": "Original",
+    "UPSCALED": "Ampliado",
+    "PART": "Parte {number}",
+    "AGAIN": "Reproducir desde el principio",
+    "WAITING": "Esperando la siguiente parte...",
+    "UNPLAYABLE": "Este formato de video no se puede reproducir aquí. Podrás verlo cuando termine el trabajo."
+  },
+  "DIFFERENTIAL": {
+    "TITLE": "Procesamiento diferencial",
+    "OFF": "Desactivado",
+    "OFF_HELP": "Cada fotograma se procesa por completo.",
+    "EXACT": "Solo cambios exactos",
+    "EXACT_HELP": "Se reutilizan las partes que no cambiaron. El resultado es igual que desactivado.",
+    "NOISE": "Ignorar el ruido",
+    "NOISE_HELP": "Los cambios muy pequeños también cuentan como sin cambios. Más rápido, pero puede perderse el grano fino.",
+    "MODELS_USED": "Modelos usados: {list}",
+    "REUSED": "Reutilizado: {percent}%"
   }
 }

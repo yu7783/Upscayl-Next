@@ -800,6 +800,17 @@ pub struct Buffer {
 }
 
 impl Buffer {
+    /// Copy `bytes` to the start of a buffer that others hold too, such as the
+    /// weights of a model that plans are bound to.
+    ///
+    /// # Safety
+    /// The GPU must not be reading the buffer, and no slice of it may be in use.
+    pub(crate) unsafe fn overwrite(&self, bytes: &[u8]) {
+        assert!(!self.mapped.is_null(), "the buffer is not mapped");
+        assert!(bytes.len() as u64 <= self.bytes, "the buffer is too small");
+        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), self.mapped, bytes.len()) }
+    }
+
     /// The CPU's view of an upload or download buffer. No submission that uses
     /// the buffer may be running.
     pub fn as_mut_slice(&mut self) -> &mut [u8] {

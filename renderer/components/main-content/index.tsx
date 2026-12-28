@@ -15,7 +15,11 @@ import {
   videoProgressAtom,
   roiModeAtom,
   roiRectAtom,
+  livePreviewAtom,
+  videoSegmentsAtom,
 } from "../../atoms/user-settings-atom";
+import LivePreview from "@/components/orca/live-preview";
+import LiveWatch from "@/components/orca/live-watch";
 import { useToast } from "@/components/ui/use-toast";
 import { localFileUrl } from "@/lib/local-file-url";
 import getDirectoryFromPath from "@common/get-directory-from-path";
@@ -129,6 +133,8 @@ const MainContent = ({
   const roiMode = useAtomValue(roiModeAtom);
   const [roiRect, setRoiRect] = useAtom(roiRectAtom);
   const [singleBlendOpen, setSingleBlendOpen] = useState(false);
+  const [livePreview, setLivePreview] = useAtom(livePreviewAtom);
+  const videoSegments = useAtomValue(videoSegmentsAtom);
 
   useEffect(() => {
     setSingleBlendOpen(false);
@@ -351,6 +357,20 @@ const MainContent = ({
   // previous result, so nothing else has to be checked.
   const showProgressOverlay = progress.length > 0;
 
+  // A running video can be watched as far as it is done.
+  const watching =
+    isVideoTab && progress.length > 0 && videoSegments.length > 0;
+
+  // The preview waits while a job runs: the job has the GPU.
+  const previewPossible =
+    !isVideoTab &&
+    !batchMode &&
+    !hasMultiModelResults &&
+    !roiMode &&
+    imagePath.length > 0 &&
+    progress.length === 0;
+  const previewing = previewPossible && livePreview;
+
   return (
     <div
       className="relative flex h-screen w-full flex-col items-center justify-center"
@@ -378,12 +398,22 @@ const MainContent = ({
           batchProgress={batchProgress}
           multiModelProgress={multiModelProgress}
           videoProgress={videoProgress}
-          compact={!isVideoTab && hasMultiModelResults}
+          compact={(!isVideoTab && hasMultiModelResults) || watching}
         />
       )}
 
+      {watching && (
+        <div
+          // Above the progress panel at the bottom.
+          className="flex h-full w-full flex-col items-center justify-center p-4 pb-72"
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          <LiveWatch key={videoSegments[0].sessionId} />
+        </div>
+      )}
+
       {/* VIDEO WORKSPACE */}
-      {isVideoTab && (
+      {isVideoTab && !watching && (
         <VideoWorkspace
           version={version}
           videoPath={videoPath}
@@ -410,8 +440,29 @@ const MainContent = ({
         />
       )}
 
+      {/* LIVE PREVIEW */}
+      {previewPossible && (
+        <label
+          className="absolute left-2 top-4 z-40 flex cursor-pointer md:left-1/2 md:-translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-btn bg-base-100 px-3 py-1 text-xs font-medium shadow-md"
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          <input
+            type="checkbox"
+            role="switch"
+            className="toggle toggle-primary toggle-xs"
+            checked={livePreview}
+            onChange={(e) => setLivePreview(e.target.checked)}
+          />
+          {t("PREVIEW.SWITCH")}
+        </label>
+      )}
+      {previewing && (
+        <LivePreview imagePath={imagePath} setDimensions={setDimensions} />
+      )}
+
       {/* SHOW SELECTED IMAGE */}
-      {!isVideoTab &&
+      {!previewing &&
+        !isVideoTab &&
         !batchMode &&
         upscaledImagePath.length === 0 &&
         !hasMultiModelResults &&
@@ -478,7 +529,8 @@ const MainContent = ({
       )}
 
       {/* SINGLE IMAGE BLEND FLOATING TOGGLE */}
-      {!isVideoTab &&
+      {!previewing &&
+        !isVideoTab &&
         !batchMode &&
         !hasMultiModelResults &&
         upscaledImagePath.length > 0 &&
@@ -498,7 +550,8 @@ const MainContent = ({
         )}
 
       {/* SINGLE IMAGE BLEND PANEL */}
-      {!isVideoTab &&
+      {!previewing &&
+        !isVideoTab &&
         !batchMode &&
         !hasMultiModelResults &&
         singleBlendOpen &&
@@ -523,7 +576,8 @@ const MainContent = ({
           </div>
         )}
 
-      {!isVideoTab &&
+      {!previewing &&
+        !isVideoTab &&
         !batchMode &&
         !hasMultiModelResults &&
         !singleBlendOpen &&
@@ -537,7 +591,8 @@ const MainContent = ({
         )}
 
       {/* COMPARISON SLIDER */}
-      {!isVideoTab &&
+      {!previewing &&
+        !isVideoTab &&
         !batchMode &&
         !hasMultiModelResults &&
         !singleBlendOpen &&

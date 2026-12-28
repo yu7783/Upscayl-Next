@@ -9,7 +9,7 @@ import {
   MultiModelProgressInfo,
   VideoProgressInfo,
 } from "@common/types/types";
-import { ModelId, MODELS } from "@common/models-list";
+import useModelName from "../hooks/use-model-name";
 
 const clampPercent = (value: number) => Math.min(Math.max(value, 0), 100);
 
@@ -50,6 +50,7 @@ function ProgressBar({
 }) {
   const t = useAtomValue(translationAtom);
   const logit = useLogger();
+  const modelName = useModelName();
 
   const stopHandler = () => {
     window.electron.send(ELECTRON_COMMANDS.STOP);
@@ -268,12 +269,7 @@ function ProgressBar({
     ? t("MULTI_MODEL.PROGRESS_TITLE", {
         current: String(multiModelProgress.modelIndex + 1),
         total: String(multiModelProgress.totalModels),
-        model:
-          multiModelProgress.modelId in MODELS
-            ? t(
-                `APP.MODEL_SELECTION.MODELS.${MODELS[multiModelProgress.modelId as ModelId].id}.NAME` as any,
-              )
-            : multiModelProgress.modelId,
+        model: modelName(multiModelProgress.modelId),
       })
     : "";
 
@@ -291,12 +287,12 @@ function ProgressBar({
     <div
       className={
         compact
-          ? "absolute bottom-4 left-1/2 z-50 -translate-x-1/2"
+          ? "absolute inset-x-2 bottom-4 z-50 flex justify-center"
           : "absolute z-50 flex h-full w-full flex-col items-center justify-center bg-base-300/50 backdrop-blur-lg"
       }
     >
       <div
-        className={`flex w-96 max-w-[90vw] flex-col items-center gap-2 rounded-btn shadow-xl backdrop-blur-lg ${
+        className={`flex w-96 ${compact ? "max-w-full" : "max-w-[90vw]"} flex-col items-center gap-2 rounded-btn shadow-xl backdrop-blur-lg ${
           compact ? "bg-base-100/95 p-3" : "bg-base-100/70 p-5"
         }`}
       >
@@ -375,7 +371,7 @@ function ProgressBar({
           </span>
         </div>
 
-        {batchMode && !showBatchProgress && (
+        {batchMode && !showBatchProgress && !videoProgress && (
           <p className="rounded-full px-2 font-bold">
             {t("APP.PROGRESS_BAR.BATCH_UPSCAYL_IN_PROGRESS_TITLE")}
           </p>

@@ -6,14 +6,16 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use crate::family;
 use crate::jobs::{lock, JobContext};
 use crate::models;
 use crate::output::{resolve_path, unique_path};
-use crate::types::{TimeRange, VideoDoneInfo, VideoUpscaylPayload};
+use crate::types::{ModelsUsed, TimeRange, VideoDoneInfo, VideoUpscaylPayload};
 use crate::upscale::{Options, Size};
 use crate::{App, Error, Result};
 
 use super::args::{self, Decode, StreamInput};
+use super::direct::Differential;
 use super::ffmpeg::{self, Capabilities};
 use super::files::FilesModel;
 use super::pipe::{Decoded, Kills};
@@ -55,7 +57,7 @@ pub fn run(
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("gif"));
     if gif && payload.keep_gif && payload.resume_session_id.is_none() {
-        let done = crate::images::run_gif(app, job, payload, hooks.progress)?;
+        let done = crate::images::run_gif(app, job, payload, hooks.progress, hooks.warning)?;
         return done.ok_or(Error::Stopped);
     }
     let mut payload = payload.clone();
@@ -90,6 +92,9 @@ pub fn run(
             manifest.input_video
         ))
     })?;
+    // The page plays the source next to the result. A resumed or queued job
+    // may have a file that nobody picked since the app started.
+    app.allow_file(&input);
     let out_dir = resolve_path(Path::new(&manifest.output_base_path));
     if manifest.output_base_path.is_empty() || !out_dir.is_dir() {
         return Err(Error::Failed(format!(
@@ -140,6 +145,13 @@ pub fn run(
     // The model, before anything is decoded.
     let custom_dir = app.store.custom_models_path();
     let model = models::locate(&manifest.model, custom_dir.as_deref(), &app.paths)?;
+    // The mixture of the model family, when there is something to mix.
+    let auto = model.id == family::AUTO_ID;
+    let members = auto
+        .then(|| family::available(&app.paths))
+        .filter(|members| members.real.is_some() || members.anime.is_some())
+        .map(Arc::new);
+    let differential = Differential::of(manifest.differential.as_deref().unwrap_or_default());
     let size = (info.width, info.height);
     let options = Options {
         size: Size::Native,
@@ -297,7 +309,7 @@ pub fn run(
         None => format!("external {}", env!("CARGO_PKG_VERSION")),
     };
     let hash = if resumable {
-        model_hash(&model)
+        model_hash(&model, members.as_deref())
     } else {
         String::new()
     };
@@ -343,6 +355,8 @@ pub fn run(
         factor,
         rife,
         dedup: manifest.deduplicate_frames,
+        differential,
+        members,
         per: segment_frames,
         segments: segments.clone(),
         single: (!segmented).then(|| (partial.clone(), stream_input.clone())),
@@ -544,6 +558,30 @@ pub fn run(
     } else {
         None
     };
+    // What this run looked at; nothing when all segments were there already.
+    let tally = *lock(&seen.tally);
+    let models_used = (auto && tally.frames > 0).then(|| {
+        let share = |quarters: u64| quarters as f64 / (4 * tally.frames) as f64;
+        let (real, anime) = (share(tally.real), share(tally.anime));
+        ModelsUsed {
+            real,
+            anime,
+            core: (1.0 - real - anime).max(0.0),
+        }
+    });
+    let reused_share = (tally.pixels > 0 && plan.differential != Differential::Off)
+        .then(|| tally.reused as f64 / tally.pixels as f64);
+    if tally.pixels > 0 {
+        // For the estimate of the next job; the whole of it, reading and writing too.
+        crate::estimate::record_video(
+            &app.paths.data,
+            &model.id,
+            &payload.gpu_id,
+            payload.tta_mode,
+            tally.pixels,
+            started.elapsed(),
+        );
+    }
     Ok(VideoDoneInfo {
         output_path: file.to_string_lossy().into_owned(),
         input_path: input.to_string_lossy().into_owned(),
@@ -559,5 +597,7 @@ pub fn run(
         interpolation_factor: (factor > 1).then_some(factor),
         interpolation_engine_used: used.map(str::to_string),
         trimmed_range: trim,
+        models_used,
+        reused_share,
     })
 }

@@ -31,9 +31,12 @@
 //! * Tests: `testing::app` and `testing::RecordingHost`.
 
 pub mod channels;
+pub mod content;
 pub mod dispatch;
 mod error;
+pub mod estimate;
 pub mod fallback;
+pub mod family;
 mod foundation;
 pub mod gpu;
 pub mod host;
@@ -44,6 +47,7 @@ pub mod opened;
 pub mod output;
 pub mod paths;
 pub mod pixels;
+pub mod preview;
 pub mod process;
 pub mod store;
 mod system;

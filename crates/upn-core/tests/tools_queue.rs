@@ -194,3 +194,61 @@ fn waiting_jobs_are_reordered_removed_and_cleared() {
     let cleared = ids(&setup.call(channels::QUEUE_CLEAR, Value::Null));
     assert_eq!(cleared, [&all[1], &all[3]].map(Value::clone));
 }
+
+/// The process ends next: no further job may start.
+#[test]
+fn quit_ends_the_running_job_and_starts_no_other() {
+    let setup = setup("queue-quit", true);
+    let image = setup.picture("a.png");
+    setup.add("image", setup.payload(&image, true));
+    setup.add("image", setup.payload(&image, true));
+    setup.call(channels::QUEUE_START, Value::Null);
+    std::thread::sleep(Duration::from_millis(300));
+    setup.app.quit();
+    let snapshot = setup.finished();
+    assert_eq!(snapshot["jobs"][0]["status"], "cancelled", "{snapshot}");
+    assert_eq!(snapshot["jobs"][1]["status"], "pending", "{snapshot}");
+}
+
+/// The warnings of an animated GIF belong to its entry, not only to the page.
+#[test]
+fn a_queued_gif_keeps_its_warnings() {
+    let Some(ffmpeg) = upn_core::process::find_executable("ffmpeg") else {
+        eprintln!("skipped: no FFmpeg");
+        return;
+    };
+    let setup = setup("queue-gif", false);
+    // Out of GPU memory once, then the frames are copied.
+    let python = script(
+        setup.folder.path(),
+        "memory",
+        "if exist \"%~dp0once\" goto ok\r\necho x>\"%~dp0once\"\r\n\
+         echo vkAllocateMemory failed -2 1>&2\r\nexit /b 1\r\n:ok\r\n\
+         copy /y \"%~3\\*\" \"%~5\" >nul",
+        "once=\"$(dirname \"$0\")/once\"\nif [ ! -e \"$once\" ]; then : > \"$once\"\n\
+         echo 'vkAllocateMemory failed -2' >&2; exit 1; fi\ncp \"$3\"/* \"$5\"/",
+    );
+    let mut tools = setup.app.upscalers.tools();
+    tools.python = Some(python);
+    setup.app.upscalers.set_tools(tools);
+    let gif = setup.folder.path().join("in.gif");
+    let mut make = upn_core::process::command(&ffmpeg);
+    make.args([
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc=size=16x16:rate=5",
+    ])
+    .args(["-frames:v", "2"])
+    .arg(&gif);
+    let made = upn_core::process::run(make, Duration::from_secs(30), None).unwrap();
+    assert!(made.status.success(), "{}", made.stderr_text());
+    let payload = json!({"videoPath": gif.to_str(), "outputPath": setup.folder.path().to_str(),
+                         "model": "fake-4x.pth", "scale": "4"});
+    let job = setup.run("video", payload);
+    assert_eq!(job["status"], "done", "{job}");
+    let warnings = job["warnings"].to_string();
+    assert!(warnings.contains("smaller tile size"), "{job}");
+}

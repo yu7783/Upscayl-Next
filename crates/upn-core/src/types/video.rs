@@ -69,6 +69,10 @@ pub struct VideoUpscaylPayload {
     pub face_restore: bool,
     #[serde(deserialize_with = "de::strength")]
     pub face_restore_strength: u32,
+    /// Compute only what changed since the frame before: "off", "exact" (same
+    /// result as computing all) or "noise" (small differences count as none).
+    #[serde(deserialize_with = "de::string")]
+    pub differential: String,
 }
 
 impl Default for VideoUpscaylPayload {
@@ -102,6 +106,7 @@ impl Default for VideoUpscaylPayload {
             interpolation_engine: "auto".into(),
             face_restore: false,
             face_restore_strength: FACE_STRENGTH,
+            differential: "exact".into(),
         }
     }
 }
@@ -217,6 +222,21 @@ pub struct VideoDoneInfo {
     pub interpolation_engine_used: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trimmed_range: Option<TimeRange>,
+    /// Which parts of the model family made the frames, for the automatic
+    /// mixture.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub models_used: Option<ModelsUsed>,
+    /// Share of the pixels taken over from the frame before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reused_share: Option<f64>,
+}
+
+/// Shares of the frames, 0 to 1, adding up to 1.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct ModelsUsed {
+    pub real: f64,
+    pub anime: f64,
+    pub core: f64,
 }
 
 /// The manifest of a resumable job, as saved on disk. Sessions of version 2
@@ -286,6 +306,9 @@ pub struct VideoSessionManifest {
     /// "hw" or "sw".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decode_mode: Option<String>,
+    /// As the request's, so that a resumed job does the same.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub differential: Option<String>,
     /// Source frames in each finished segment.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub segment_frames: std::collections::BTreeMap<u64, u64>,

@@ -35,6 +35,9 @@ impl Table {
             crate::images::handlers(),
             crate::video::handlers(),
             crate::tools::handlers(),
+            crate::content::handlers(),
+            crate::estimate::handlers(),
+            crate::preview::handlers(),
         ];
         let mut table = HashMap::new();
         for (channel, handler) in areas.into_iter().flatten() {

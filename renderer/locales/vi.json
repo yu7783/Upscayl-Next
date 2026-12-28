@@ -335,5 +335,66 @@
     "MODEL_TITLE": "Model",
     "START_BUTTON": "Upscale Video",
     "SUCCESS_TITLE": "Video upscaled successfully"
+  },
+  "ORCA": {
+    "GROUP_TITLE": "Orca SR",
+    "AUTO_PICTURE": "Tự động",
+    "AUTO_PICTURE_DESCRIPTION": "Xem từng tệp và chọn mô hình phù hợp.",
+    "AUTO_DESCRIPTION": "Pha trộn các mô hình Orca SR theo từng phần của video.",
+    "CORE_DESCRIPTION": "Mô hình 2x đa dụng của chúng tôi.",
+    "REAL_DESCRIPTION": "Dành cho cảnh quay thật (2x).",
+    "ANIME_DESCRIPTION": "Dành cho anime và tranh vẽ (2x).",
+    "TOOK": "Chế độ tự động đã dùng: {model}",
+    "ANALYZE_FAILED": "Không thể phân tích tệp nên dùng mô hình này: {model}",
+    "AUTO": "Orca SR Auto",
+    "CORE": "Orca SR Core",
+    "REAL": "Orca SR Real",
+    "ANIME": "Orca SR Anime"
+  },
+  "SUGGEST": {
+    "PHOTO": "Đây có vẻ là ảnh chụp.",
+    "ANIME": "Đây có vẻ là tranh vẽ hoặc anime.",
+    "TEXT": "Đây có vẻ là chữ hoặc ảnh chụp màn hình.",
+    "MIXED": "Nội dung pha trộn hoặc khó phân biệt.",
+    "MODEL": "Mô hình đề xuất: {model}",
+    "AUTO_WILL_USE": "Chế độ tự động sẽ dùng: {model}",
+    "USE": "Dùng mô hình này",
+    "IN_USE": "Mô hình này đã được chọn."
+  },
+  "ESTIMATE": {
+    "TIME": "Thời gian ước tính: khoảng {time}",
+    "ROUGH": "Ước đoán sơ bộ. Sẽ chính xác hơn sau vài tác vụ."
+  },
+  "PREVIEW": {
+    "SWITCH": "Xem trước trực tiếp",
+    "LABEL": "Xem trước trực tiếp phần đang hiển thị",
+    "HINT": "Kéo hoặc dùng phím mũi tên để di chuyển. Dùng con lăn chuột hoặc + và - để thu phóng.",
+    "WORKING": "Đang tạo bản xem trước...",
+    "TOO_SLOW": "Mô hình này quá chậm để xem trước trực tiếp. Hãy bắt đầu tác vụ để xem kết quả.",
+    "FAILED": "Xem trước thất bại: {error}",
+    "ZOOM_IN": "Phóng to",
+    "ZOOM_OUT": "Thu nhỏ",
+    "ORIGINAL": "Xem ảnh gốc",
+    "RESULT_ALT": "Bản xem trước đã phóng to"
+  },
+  "WATCH": {
+    "TITLE": "Xem trong khi xử lý",
+    "SOURCE": "Nguồn",
+    "UPSCALED": "Đã phóng to",
+    "PART": "Phần {number}",
+    "AGAIN": "Phát từ đầu",
+    "WAITING": "Đang chờ phần tiếp theo...",
+    "UNPLAYABLE": "Không thể phát định dạng video này tại đây. Bạn có thể xem khi tác vụ hoàn tất."
+  },
+  "DIFFERENTIAL": {
+    "TITLE": "Xử lý theo phần khác biệt",
+    "OFF": "Tắt",
+    "OFF_HELP": "Mọi khung hình đều được xử lý toàn bộ.",
+    "EXACT": "Chỉ thay đổi chính xác",
+    "EXACT_HELP": "Dùng lại các phần không đổi. Kết quả giống như khi Tắt.",
+    "NOISE": "Bỏ qua nhiễu",
+    "NOISE_HELP": "Thay đổi rất nhỏ cũng được coi là không đổi. Nhanh hơn nhưng có thể mất hạt mịn.",
+    "MODELS_USED": "Mô hình đã dùng: {list}",
+    "REUSED": "Đã dùng lại: {percent}%"
   }
 }

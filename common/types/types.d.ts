@@ -97,6 +97,81 @@ export type VideoUpscaylPayload = {
   resumeSessionId?: string;
   frameInterpolation?: VideoInterpolationFactor;
   interpolationEngine?: VideoInterpolationEngine;
+  /** Compute only what changed since the frame before. Default "exact". */
+  differential?: VideoDifferential;
+};
+
+export type VideoDifferential = "off" | "exact" | "noise";
+
+/** A finished part of a running video job. */
+export type VideoSegment = {
+  sessionId: string;
+  index: number;
+  path: string;
+  /** In the result, which starts where the trimmed range starts. */
+  startSeconds: number;
+  durationSeconds: number;
+  playable: boolean;
+};
+
+export type MediaAnalysis = {
+  kind: "photo" | "anime" | "text";
+  confidence: number;
+  suggestedModel: string;
+  reason: "clear" | "mixed";
+  shares: [number, number, number];
+};
+
+export type OrcaFamily = {
+  auto: string | null;
+  core: string | null;
+  real: string | null;
+  anime: string | null;
+};
+
+export type EstimateRequest = {
+  kind: "image" | "video";
+  width: number;
+  height: number;
+  count: number;
+  model: string;
+  scale: string;
+  double: boolean;
+  tta: boolean;
+  gpuId: string | null;
+  /** A folder, whose pictures are counted instead. */
+  path?: string;
+  files?: string[];
+  includeSubfolders?: boolean;
+};
+
+export type TimeEstimate = { seconds: number; measured: boolean };
+
+export type PreviewRect = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+export type PreviewRequest = {
+  token: number;
+  imagePath: string;
+  rect: PreviewRect;
+  model: string;
+  scale: string;
+  tileSize: number | null;
+  ttaMode: boolean;
+  gpuId: string | null;
+  saveImageAs: ImageFormat;
+  double: boolean;
+};
+
+export type PreviewResult = {
+  token: number;
+  path: string;
+  rect: PreviewRect;
+  model: string;
 };
 
 export type ExplorerMenuStatus = {
@@ -185,6 +260,10 @@ export type VideoDoneInfo = {
   interpolationFactor?: VideoInterpolationFactor;
   interpolationEngineUsed?: string | null;
   trimmedRange?: { start: number; end: number } | null;
+  /** Share of the frames made by each model of the family, 0 to 1. */
+  modelsUsed?: { real: number; anime: number; core: number };
+  /** Share of the picture taken over from the frame before, 0 to 1. */
+  reusedShare?: number;
 };
 
 export type VideoSessionManifest = {

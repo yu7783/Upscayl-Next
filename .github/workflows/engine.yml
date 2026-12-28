@@ -1,5 +1,6 @@
-# Tests the engine of version 3 with a software Vulkan driver and packages the
-# benchmark. Runners have no GPU, so nothing here says anything about speed.
+# Tests version 3: the crates on Linux with a software Vulkan driver (and
+# packages the benchmark), the page and the window on Windows. Runners have no
+# GPU, so nothing here says anything about speed.
 name: Engine
 
 on:
@@ -9,7 +10,17 @@ on:
       - "models/**"
       - "Cargo.*"
       - "rust-toolchain.toml"
-      - "scripts/package-bench.sh"
+      - "scripts/**"
+      - "src-tauri/**"
+      - "renderer/**"
+      - "common/**"
+      - "electron/**"
+      - "cli/**"
+      - "native/**"
+      - "build/**"
+      - "tests/**"
+      - "package*.json"
+      - "tsconfig.json"
       - ".github/workflows/engine.yml"
   workflow_dispatch:
 
@@ -72,3 +83,34 @@ jobs:
           if ($code -eq 0) { exit 0 }
           if ($code -ne 1 -or $output -notmatch "Vulkan") { throw "Unexpected exit code $code" }
           exit 0
+
+  # The page, the window and every Rust and node test on Windows.
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - run: npm ci
+
+      - name: Node tests
+        run: npm test
+
+      - name: Build the page
+        run: npm run build
+
+      - run: cargo clippy --release --locked --workspace --all-targets -- -D warnings
+
+      # The runner has no Vulkan driver: the tests that need one (the engine,
+      # its use in upn-core, video jobs) run on Linux with lavapipe, above.
+      - run: cargo test --release --locked -p upn-cli -p upn-media -p upn-bench -p upscayl-next-shell
+
+      - run: cargo test --release --locked -p upn-core --lib --test images --test tools --test tools_queue --test tools_update
+
+      - run: cargo test --release --locked -p upn-engine --lib -- --skip gpu::tests --skip runner::tests --skip upscale::tests

@@ -2,7 +2,7 @@
 //! model, on tiny pictures.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use serde_json::{json, Value};
 use upn_core::channels;
@@ -14,8 +14,15 @@ use upn_core::types::{VideoDoneInfo, VideoUpscaylPayload};
 use upn_core::video::upscale_video;
 use upn_core::App;
 
-/// The tests share one GPU.
-static GPU: Mutex<()> = Mutex::new(());
+/// Tests run side by side, each with its own app; only the one that sets an
+/// environment variable runs alone.
+static ENVIRONMENT: RwLock<()> = RwLock::new(());
+
+#[allow(dead_code)] // Held, not read.
+enum Turn {
+    Shared(RwLockReadGuard<'static, ()>),
+    Alone(RwLockWriteGuard<'static, ()>),
+}
 
 struct Setup {
     app: Arc<App>,
@@ -23,16 +30,20 @@ struct Setup {
     folder: TempFolder,
     ffmpeg: PathBuf,
     ffprobe: PathBuf,
-    _gpu: MutexGuard<'static, ()>,
+    _turn: Turn,
 }
 
 fn setup(name: &str) -> Option<Setup> {
+    let turn = ENVIRONMENT.read().unwrap_or_else(PoisonError::into_inner);
+    setup_with(name, Turn::Shared(turn))
+}
+
+fn setup_with(name: &str, turn: Turn) -> Option<Setup> {
     let (Some(ffmpeg), Some(ffprobe)) = (find_executable("ffmpeg"), find_executable("ffprobe"))
     else {
         eprintln!("skipped: no FFmpeg");
         return None;
     };
-    let gpu = GPU.lock().unwrap_or_else(PoisonError::into_inner);
     let folder = TempFolder::new(name);
     let (app, host) = testing::app(folder.path());
     Some(Setup {
@@ -41,7 +52,7 @@ fn setup(name: &str) -> Option<Setup> {
         folder,
         ffmpeg,
         ffprobe,
-        _gpu: gpu,
+        _turn: turn,
     })
 }
 
@@ -215,9 +226,13 @@ fn a_stopped_job_is_resumed_exactly() {
     let file = t.session_folder(&id).join("manifest.json");
     std::fs::write(file, manifest.to_string()).unwrap();
 
+    t.host.clear();
     let (resumed, _, warnings) = t.run(&t.resume(&payload, &id), None);
     let resumed = resumed.unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");
+    // After a restart nobody has picked the source, which the page shows.
+    let source = Call::AllowFile(resumed.input_path.clone().into());
+    assert!(t.host.calls().contains(&source));
     assert_eq!(resumed.total_frames, 400);
     assert_eq!(t.frames(&resumed.output_path), expected);
     assert!(!t.session_folder(&id).exists());
@@ -626,11 +641,11 @@ fn audio_is_copied_and_subtitles_and_tags_stay() {
     }
 }
 
-/// A script in place of RIFE that gives every picture twice. No other test lets
-/// the variable reach its job: they choose FFmpeg's interpolation or none.
+/// A script in place of RIFE that gives every picture twice.
 #[test]
 fn rife_gets_the_frames_of_each_segment() {
-    let Some(t) = setup("video-rife") else {
+    let turn = ENVIRONMENT.write().unwrap_or_else(PoisonError::into_inner);
+    let Some(t) = setup_with("video-rife", Turn::Alone(turn)) else {
         return;
     };
     let rife = testing::script(
@@ -657,4 +672,383 @@ fn rife_gets_the_frames_of_each_segment() {
             .next(),
         Some("50/1")
     );
+}
+
+/// Scenes and the frames that change them, for the automatic mixture and the
+/// differential processing.
+mod scenes {
+    use upn_engine::ncnn::{self, LayerKind};
+
+    pub const WIDTH: usize = 320;
+    pub const HEIGHT: usize = 192;
+
+    /// Flat areas with hard outlines.
+    pub fn drawn(n: usize) -> Vec<u8> {
+        picture(|x, y| {
+            let (cx, cy) = ((x + n * 2) / 48, y / 48);
+            let edge = (x + n * 2) % 48 < 2 || y % 48 < 2;
+            match (edge, (cx + cy) % 2) {
+                (true, _) => [40, 40, 40],
+                (false, 0) => [150, 100, 110],
+                (false, _) => [90, 120, 160],
+            }
+        })
+    }
+
+    /// Soft light with grain.
+    pub fn filmed(n: usize) -> Vec<u8> {
+        picture(|x, y| {
+            let grain = (x.wrapping_mul(7919) ^ (y + n).wrapping_mul(104_729)) % 23;
+            let base = 70 + (x + 2 * n) * 60 / WIDTH + y * 30 / HEIGHT + grain;
+            [base as u8, (base + 10) as u8, (base - 10) as u8]
+        })
+    }
+
+    /// A still background and a small square that runs along the border.
+    pub fn little_motion(n: usize) -> Vec<u8> {
+        let around = 2 * (WIDTH - 24 + HEIGHT - 24);
+        let at = n * 11 % around;
+        let (right, down) = (WIDTH - 24, HEIGHT - 24);
+        let (left, top) = match at {
+            a if a < right => (a, 0),
+            a if a < right + down => (right, a - right),
+            a if a < 2 * right + down => (2 * right + down - a, down),
+            a => (0, around - a),
+        };
+        let mut frame = filmed(0);
+        for y in top..top + 24 {
+            for x in left..left + 24 {
+                frame[(y * WIDTH + x) * 4..][..3].copy_from_slice(&[200, 30, (n % 200) as u8]);
+            }
+        }
+        frame
+    }
+
+    fn picture(colour: impl Fn(usize, usize) -> [u8; 3]) -> Vec<u8> {
+        let mut frame = Vec::with_capacity(WIDTH * HEIGHT * 4);
+        for y in 0..HEIGHT {
+            for x in 0..WIDTH {
+                frame.extend(colour(x, y));
+                frame.push(255);
+            }
+        }
+        frame
+    }
+
+    /// The core model with `shift` added to the colour `channel` of its result.
+    pub fn tinted(folder: &std::path::Path, name: &str, core: &str, channel: usize, shift: f32) {
+        let dir = folder.join("resources/models");
+        let mut layers = ncnn::load(&dir, core).unwrap();
+        let last = layers
+            .iter_mut()
+            .rev()
+            .find_map(|layer| match &mut layer.kind {
+                LayerKind::Convolution(conv) => Some(conv),
+                _ => None,
+            })
+            .unwrap();
+        last.bias[channel * 4..][..4]
+            .iter_mut()
+            .for_each(|b| *b += shift);
+        let mut bin = Vec::new();
+        for layer in &layers {
+            let values: Vec<f32> = match &layer.kind {
+                LayerKind::Convolution(conv) => {
+                    bin.extend([0; 4]);
+                    conv.weights.iter().chain(&conv.bias).copied().collect()
+                }
+                LayerKind::PReLU(slopes) => slopes.clone(),
+                _ => continue,
+            };
+            bin.extend(values.iter().flat_map(|v| v.to_le_bytes()));
+        }
+        std::fs::write(dir.join(format!("{name}.bin")), bin).unwrap();
+        std::fs::copy(
+            dir.join(format!("{core}.param")),
+            dir.join(format!("{name}.param")),
+        )
+        .unwrap();
+    }
+}
+
+/// How much the tinted members add to a colour when they are all of the mixture.
+const TINT: f32 = 0.2;
+
+impl Setup {
+    /// Use a models folder of its own with the core model and, if asked, the
+    /// tinted members: real footage turns red, anime green.
+    fn family(&mut self, members: bool) {
+        let folder = self.folder.path().to_path_buf();
+        let models = folder.join("resources/models");
+        std::fs::create_dir_all(&models).unwrap();
+        let ours = testing::paths(&folder).resources.join("../models");
+        for name in ["orca-sr-core-x2.param", "orca-sr-core-x2.bin"] {
+            std::fs::copy(ours.join(name), models.join(name)).unwrap();
+        }
+        std::fs::copy(
+            ours.join("orca-sr-x2.family.json"),
+            models.join("orca-sr-x2.family.json"),
+        )
+        .unwrap();
+        if members {
+            scenes::tinted(&folder, "orca-sr-real-x2", "orca-sr-core-x2", 0, TINT);
+            scenes::tinted(&folder, "orca-sr-anime-x2", "orca-sr-core-x2", 1, TINT);
+        }
+        let mut paths = testing::paths(&folder);
+        paths.resources = folder.join("resources");
+        let host = Arc::new(RecordingHost::default());
+        self.app = App::new(host.clone(), paths);
+        self.app.upscalers.set_tuning(false);
+        self.app.upscalers.set_tools(Tools::default());
+        self.host = host;
+    }
+
+    /// A lossless video of these frames.
+    fn raw_clip(&self, name: &str, frames: &[Vec<u8>]) -> String {
+        let raw = self.path("frames.rgba");
+        std::fs::write(&raw, frames.concat()).unwrap();
+        let path = self.path(name);
+        let size = format!("{}x{}", scenes::WIDTH, scenes::HEIGHT);
+        output_of(
+            &self.ffmpeg,
+            &[
+                "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &size, "-r", "25",
+                "-i", &raw, "-c:v", "ffv1", "-pix_fmt", "bgr0", &path,
+            ],
+        );
+        path
+    }
+
+    /// The mean red, green and blue of every frame.
+    fn colours(&self, file: &str) -> Vec<[f64; 3]> {
+        let pixels = output_of(
+            &self.ffmpeg,
+            &[
+                "-v",
+                "error",
+                "-i",
+                file,
+                "-vf",
+                "scale=in_color_matrix=bt709:in_range=tv:flags=area+accurate_rnd+full_chroma_int,\
+                 scale=16:16:flags=area,format=rgb24",
+                "-fps_mode",
+                "passthrough",
+                "-f",
+                "rawvideo",
+                "pipe:1",
+            ],
+        );
+        pixels
+            .chunks_exact(16 * 16 * 3)
+            .map(|frame| {
+                let mean = |c| {
+                    let sum: u32 = frame.iter().skip(c).step_by(3).map(|&v| u32::from(v)).sum();
+                    f64::from(sum) / 256.0
+                };
+                [mean(0), mean(1), mean(2)]
+            })
+            .collect()
+    }
+}
+
+/// Two scenes of 170 and 60 frames, with a flash in the first.
+fn two_scenes() -> Vec<Vec<u8>> {
+    let mut frames: Vec<_> = (0..170).map(scenes::drawn).collect();
+    frames.extend((0..60).map(scenes::filmed));
+    for frame in &mut frames[60..62] {
+        frame.chunks_exact_mut(4).for_each(|p| p[..3].fill(250));
+    }
+    frames
+}
+
+#[test]
+fn every_scene_gets_its_mixture_also_after_a_resume() {
+    let Some(mut t) = setup("video-auto") else {
+        return;
+    };
+    t.family(true);
+    let frames = two_scenes();
+    let input = t.raw_clip("scenes.mkv", &frames);
+    let members = upn_core::family::available(&t.app.paths);
+    assert!(members.real.is_some() && members.anime.is_some());
+    let mix_of = |frame: &[u8]| {
+        let (w, h) = (scenes::WIDTH as u32, scenes::HEIGHT as u32);
+        let shares = upn_core::content::look(frame, w, h);
+        upn_core::family::Mix::from_shares(&shares, &members)
+    };
+    let (drawn, filmed) = (mix_of(&frames[0]), mix_of(&frames[170]));
+    assert_ne!(drawn, filmed, "the test needs two mixtures");
+
+    let mut payload = t.payload(&input);
+    let (core, _, _) = t.run(&payload, None);
+    let core = t.colours(&core.unwrap().output_path);
+    payload.model = "orca-sr-auto-x2".into();
+    let (done, _, warnings) = t.run(&payload, None);
+    let done = done.unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let auto = t.colours(&done.output_path);
+    assert_eq!(auto.len(), 230);
+    for (n, (auto, core)) in auto.iter().zip(&core).enumerate() {
+        if (58..64).contains(&n) {
+            continue;
+        }
+        let mix = if n < 170 { drawn } else { filmed };
+        for (channel, quarters) in [(0, mix.real), (1, mix.anime), (2, 0)] {
+            let expected = f64::from(TINT) * 255.0 * f64::from(quarters) / 4.0;
+            let found = auto[channel] - core[channel];
+            assert!(
+                (found - expected).abs() < 5.0,
+                "frame {n}: {found} {expected} {mix:?}"
+            );
+        }
+    }
+    let used = done.models_used.unwrap();
+    let share = |a: u8, b: u8| (170.0 * f64::from(a) + 60.0 * f64::from(b)) / 920.0;
+    assert!(
+        (used.real - share(drawn.real, filmed.real)).abs() < 1e-9,
+        "{used:?}"
+    );
+    assert!(
+        (used.anime - share(drawn.anime, filmed.anime)).abs() < 1e-9,
+        "{used:?}"
+    );
+
+    // The second segment holds the cut.
+    let expected = t.frames(&done.output_path);
+    let (stopped, id, _) = t.run(&payload, Some(200));
+    assert!(stopped.is_none());
+    let (resumed, _, warnings) = t.run(&t.resume(&payload, &id), None);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(t.frames(&resumed.unwrap().output_path), expected);
+}
+
+#[test]
+fn auto_without_members_is_the_core_model() {
+    let Some(mut t) = setup("video-auto-core") else {
+        return;
+    };
+    t.family(false);
+    let input = t.raw_clip("in.mkv", &(0..20).map(scenes::drawn).collect::<Vec<_>>());
+    let mut payload = t.payload(&input);
+    let (core, _, _) = t.run(&payload, None);
+    let expected = t.frames(&core.unwrap().output_path);
+    payload.model = "orca-sr-auto-x2".into();
+    let (done, _, warnings) = t.run(&payload, None);
+    let done = done.unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(done.model, "orca-sr-auto-x2");
+    assert!(done
+        .output_path
+        .ends_with("in_upscayl_orca-sr-auto-x2_2x.mkv"));
+    assert_eq!(t.frames(&done.output_path), expected);
+    assert_eq!(done.models_used.unwrap().core, 1.0);
+}
+
+#[test]
+fn exact_differential_processing_changes_no_byte() {
+    let Some(t) = setup("video-differential") else {
+        return;
+    };
+    // Motion along all borders and corners, then a cut to full motion, over a
+    // segment border.
+    let mut frames: Vec<_> = (0..165).map(scenes::little_motion).collect();
+    frames.extend((0..15).map(scenes::filmed));
+    let input = t.raw_clip("in.mkv", &frames);
+    let mut payload = t.payload(&input);
+    payload.differential = "off".into();
+    let (full, _, _) = t.run(&payload, None);
+    let full = full.unwrap();
+    assert_eq!(full.reused_share, None);
+    let expected = t.frames(&full.output_path);
+    assert_eq!(expected.len(), 180);
+
+    payload.differential = "exact".into();
+    let (done, _, _) = t.run(&payload, None);
+    let done = done.unwrap();
+    assert!(done.reused_share.unwrap() > 0.6, "{:?}", done.reused_share);
+    assert_eq!(t.frames(&done.output_path), expected);
+
+    payload.differential = "noise".into();
+    let (done, _, _) = t.run(&payload, None);
+    let done = done.unwrap();
+    assert!(done.reused_share.unwrap() > 0.5, "{:?}", done.reused_share);
+    assert_eq!(t.frames(&done.output_path).len(), 180);
+}
+
+/// Not a test: times one job. Set UPN_MEASURE_INPUT, and if wanted _MODEL,
+/// _DIFFERENTIAL, _HARDWARE and _RESOURCES. Run one at a time with
+/// `--ignored --nocapture`.
+#[test]
+#[ignore = "a measurement, needs a video"]
+fn measure() {
+    let var = |name: &str| std::env::var(format!("UPN_MEASURE_{name}")).ok();
+    let (Some(mut t), Some(input)) = (setup("video-measure"), var("INPUT")) else {
+        return;
+    };
+    if var("RESOURCES").is_some() {
+        t.family(true);
+    }
+    let mut payload = t.payload(&input);
+    payload.model = var("MODEL").unwrap_or_else(|| "orca-sr-core-x2".into());
+    payload.differential = var("DIFFERENTIAL").unwrap_or_else(|| "exact".into());
+    payload.video_codec = "h264".into();
+    payload.video_container = "mp4".into();
+    payload.video_quality = "balanced".into();
+    payload.use_hardware_encoding = var("HARDWARE").is_some();
+    let started = std::time::Instant::now();
+    let (done, _, _) = t.run(&payload, None);
+    let done = done.unwrap();
+    println!(
+        "{:.1} s, {} frames, {} skipped, reused {:?}, {:?}, {}",
+        started.elapsed().as_secs_f64(),
+        done.total_frames,
+        done.skipped_duplicate_frames,
+        done.reused_share,
+        done.models_used,
+        done.used_encoder
+    );
+    for call in t.host.calls() {
+        if let Call::Log(line) = call {
+            println!("{line}");
+        }
+    }
+}
+
+/// A picture that begins after the sound, as in many recordings: the frames
+/// must not move to the front.
+#[test]
+fn a_late_picture_stays_in_step_with_the_sound() {
+    let Some(t) = setup("video-late") else {
+        return;
+    };
+    let input = t.path("late.mkv");
+    output_of(
+        &t.ffmpeg,
+        &[
+            "-v",
+            "error",
+            "-itsoffset",
+            "1",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=s=96x64:r=25:d=1",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=d=2",
+            "-c:v",
+            "mpeg4",
+            "-c:a",
+            "aac",
+            &input,
+        ],
+    );
+    let (done, _, warnings) = t.run(&t.payload(&input), None);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let frames = t.frames(&done.unwrap().output_path);
+    // One second of the first picture, then the video.
+    assert_eq!(frames.len(), 50);
+    assert_eq!(frames[0], frames[24]);
+    assert_ne!(frames[25], frames[49]);
 }

@@ -16,6 +16,7 @@
 
 mod args;
 mod commands;
+mod direct;
 mod ffmpeg;
 mod files;
 mod install;
@@ -36,9 +37,15 @@ use crate::jobs::JobContext;
 use crate::types::{VideoDoneInfo, VideoProgressInfo, VideoUpscaylPayload};
 use crate::{App, Error, Result};
 
+/// For reading the first frames of a video (`content`).
+pub(crate) use ffmpeg::find as find_ffmpeg;
+
 pub fn handlers() -> Vec<(&'static str, Handler)> {
     commands::handlers()
 }
+
+/// The one lookup of FFmpeg and FFprobe, also for animated GIFs.
+pub(crate) use ffmpeg::find as find_tool;
 
 /// Whether FFmpeg and FFprobe are there.
 pub fn has_ffmpeg(app: &App) -> bool {

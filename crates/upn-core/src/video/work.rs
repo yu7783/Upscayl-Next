@@ -8,6 +8,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::sync_channel;
 use std::sync::{Arc, Mutex};
 
+use crate::family::Members;
 use upn_media::pipeline::{self, Config};
 use upn_media::Error as MediaError;
 
@@ -17,6 +18,7 @@ use crate::upscale::Frames;
 use crate::{channels, App, Error, Result};
 
 use super::args::{self, Args, Encode, Profile, StreamInput};
+use super::direct::{Differential, Director, Setup};
 use super::files::{self, FilesModel};
 use super::pipe::{self, Decoded, FrameSource, Kills, SegmentSink, SourceRequest};
 use super::session;
@@ -38,6 +40,9 @@ pub struct Plan {
     pub factor: u32,
     pub rife: Option<PathBuf>,
     pub dedup: bool,
+    pub differential: Differential,
+    /// Set for the automatic mixture when there are members to mix.
+    pub members: Option<Arc<Members>>,
     /// Source frames per segment; `u64::MAX` for one encoder for everything.
     pub per: u64,
     /// Where segments go.
@@ -200,13 +205,24 @@ pub struct Work<'a, 'b> {
 }
 
 impl Work<'_, '_> {
-    pub fn source(&self) -> Result<FrameSource> {
+    /// `reach` of the model, none when it cannot compute parts.
+    pub fn source(&self, reach: Option<u32>) -> Result<FrameSource> {
+        let setup = Setup {
+            size: self.plan.size,
+            per: self.plan.per,
+            done: self.done.clone(),
+            differential: match reach {
+                Some(_) => self.plan.differential,
+                None => Differential::Off,
+            },
+            reach: reach.unwrap_or(0),
+            members: self.plan.members.clone(),
+        };
         let request = SourceRequest {
             ffmpeg: self.plan.ffmpeg.clone(),
             hardware: self.plan.decode_hardware.clone(),
             software: self.plan.decode_software.clone(),
-            per: self.plan.per,
-            done: self.done.clone(),
+            director: Director::new(setup, self.seen.tally.clone()),
         };
         FrameSource::new(request, self.seen.clone(), &self.kills)
             .map_err(|error| media_error(error, false))
@@ -220,7 +236,8 @@ impl Work<'_, '_> {
         let input_bytes = width as usize * height as usize * 4;
         let output = frames.output_size();
         let output_bytes = output.0 as usize * output.1 as usize * 4;
-        let source = self.source()?;
+        let source = self.source(frames.reach())?;
+        let orders = source.orders();
         let failure: pipe::Failure = Arc::default();
         let (closing, to_close) = sync_channel(0);
         let (alive, closed) = sync_channel::<()>(0);
@@ -252,12 +269,22 @@ impl Work<'_, '_> {
                 Config::new(input_bytes, output_bytes),
                 |index, input, result: &mut [u8]| {
                     let new_segment = index % plan.per == 0;
-                    if plan.dedup && !new_segment && input == &last_input[..] {
+                    let order = lock(&orders).pop_front().unwrap_or_default();
+                    if let Some(members) = &plan.members {
+                        frames.set_mixture(members, order.mix);
+                    }
+                    // Nothing to compute by the differential processing either.
+                    let idle = order.changed.as_ref().is_none_or(Vec::is_empty);
+                    if plan.dedup && idle && !new_segment && input == &last_input[..] {
                         result.copy_from_slice(&last_output);
                         ledger.skip(pending(&self.done, index / plan.per));
                         return Ok(());
                     }
-                    if let Err(error) = frames.process(input, result) {
+                    let done = match &order.changed {
+                        Some(parts) => frames.process_parts(input, parts, result),
+                        None => frames.process(input, result),
+                    };
+                    if let Err(error) = done {
                         engine_error = Some(error);
                         return Err(MediaError::Stopped);
                     }
@@ -284,7 +311,18 @@ impl Work<'_, '_> {
         if let Some(error) = lock(&failure).take() {
             return Err(media_error(error, single));
         }
-        result.map_err(|error| media_error(error, single))?;
+        let stats = result.map_err(|error| media_error(error, single))?;
+        // Where the time went: a slow run can be explained from the log.
+        let each = |time: std::time::Duration| time.as_secs_f64() / stats.frames.max(1) as f64;
+        self.ledger.app.log(&format!(
+            "Video: {} frames in {:.1} s; per frame {:.3} s upscaling, {:.3} s waiting for the \
+             decoder, {:.3} s for the encoder",
+            stats.frames,
+            stats.total.as_secs_f64(),
+            each(stats.process),
+            each(stats.wait_for_source),
+            each(stats.wait_for_sink),
+        ));
         Ok(())
     }
 

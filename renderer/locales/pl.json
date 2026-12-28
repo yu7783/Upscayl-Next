@@ -335,5 +335,66 @@
     "MODEL_TITLE": "Model",
     "START_BUTTON": "Upscale Video",
     "SUCCESS_TITLE": "Video upscaled successfully"
+  },
+  "ORCA": {
+    "GROUP_TITLE": "Orca SR",
+    "AUTO_PICTURE": "Automatycznie",
+    "AUTO_PICTURE_DESCRIPTION": "Sprawdza każdy plik i wybiera odpowiedni model.",
+    "AUTO_DESCRIPTION": "Miesza modele Orca SR zależnie od każdej części filmu.",
+    "CORE_DESCRIPTION": "Nasz ogólny model 2x.",
+    "REAL_DESCRIPTION": "Do prawdziwych, sfilmowanych materiałów (2x).",
+    "ANIME_DESCRIPTION": "Do anime i rysunków (2x).",
+    "TOOK": "Tryb automatyczny użył: {model}",
+    "ANALYZE_FAILED": "Nie udało się sprawdzić pliku, więc używany jest ten model: {model}",
+    "AUTO": "Orca SR Auto",
+    "CORE": "Orca SR Core",
+    "REAL": "Orca SR Real",
+    "ANIME": "Orca SR Anime"
+  },
+  "SUGGEST": {
+    "PHOTO": "To wygląda na zdjęcie.",
+    "ANIME": "To wygląda na rysunek lub anime.",
+    "TEXT": "To wygląda na tekst lub zrzut ekranu.",
+    "MIXED": "Treść mieszana lub trudna do rozpoznania.",
+    "MODEL": "Sugerowany model: {model}",
+    "AUTO_WILL_USE": "Tryb automatyczny użyje: {model}",
+    "USE": "Użyj tego modelu",
+    "IN_USE": "Ten model jest już wybrany."
+  },
+  "ESTIMATE": {
+    "TIME": "Szacowany czas: około {time}",
+    "ROUGH": "Wstępne, przybliżone oszacowanie. Po kilku zadaniach będzie dokładniejsze."
+  },
+  "PREVIEW": {
+    "SWITCH": "Podgląd na żywo",
+    "LABEL": "Podgląd na żywo widocznej części",
+    "HINT": "Przeciągnij lub użyj strzałek, aby przesuwać. Kółko myszy albo + i - zmieniają powiększenie.",
+    "WORKING": "Tworzenie podglądu...",
+    "TOO_SLOW": "Ten model jest zbyt wolny na podgląd na żywo. Uruchom zadanie, aby zobaczyć wynik.",
+    "FAILED": "Podgląd się nie udał: {error}",
+    "ZOOM_IN": "Przybliż",
+    "ZOOM_OUT": "Oddal",
+    "ORIGINAL": "Pokaż oryginał",
+    "RESULT_ALT": "Powiększony podgląd"
+  },
+  "WATCH": {
+    "TITLE": "Oglądaj podczas przetwarzania",
+    "SOURCE": "Źródło",
+    "UPSCALED": "Powiększone",
+    "PART": "Część {number}",
+    "AGAIN": "Odtwórz od początku",
+    "WAITING": "Oczekiwanie na następną część...",
+    "UNPLAYABLE": "Tego formatu wideo nie można tu odtworzyć. Obejrzysz go po zakończeniu zadania."
+  },
+  "DIFFERENTIAL": {
+    "TITLE": "Przetwarzanie różnicowe",
+    "OFF": "Wyłączone",
+    "OFF_HELP": "Każda klatka jest przetwarzana w całości.",
+    "EXACT": "Tylko dokładne zmiany",
+    "EXACT_HELP": "Niezmienione części są używane ponownie. Wynik jest taki sam jak przy wyłączonym.",
+    "NOISE": "Ignoruj szum",
+    "NOISE_HELP": "Bardzo małe zmiany też liczą się jako brak zmian. Szybciej, ale drobne ziarno może zniknąć.",
+    "MODELS_USED": "Użyte modele: {list}",
+    "REUSED": "Użyto ponownie: {percent}%"
   }
 }

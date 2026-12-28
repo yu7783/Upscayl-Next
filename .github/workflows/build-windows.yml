@@ -1,14 +1,16 @@
+# Packages version 3 for Windows and tests the packages on a throw-away runner.
+# A run for a tag v<version> then creates a draft release; a run for a branch
+# (workflow_dispatch) publishes nothing.
 name: Build for Windows
 
 on:
+  push:
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Release tag; must be v<version of package.json>, which is also the default. A missing release is created as a draft."
-        required: false
-        default: ""
       replace_published:
-        description: "Replace the assets of a release that is already published"
+        description: "When run for a tag: replace the assets of a release that is already published"
         type: boolean
         default: false
 
@@ -18,12 +20,15 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 150
     outputs:
       tag: ${{ steps.release.outputs.tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          # The update test reads the code of the tag v2.1.2.
+          fetch-depth: 0
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -33,13 +38,11 @@ jobs:
       - name: Check the release tag
         id: release
         shell: pwsh
-        env:
-          RELEASE_TAG: ${{ inputs.tag }}
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $tag = "v$version"
-          if ($env:RELEASE_TAG -and $env:RELEASE_TAG -cne $tag) {
-            throw "The tag '$($env:RELEASE_TAG)' does not match the version in package.json ($tag)."
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -cne $tag) {
+            throw "The tag '$($env:GITHUB_REF_NAME)' does not match the version in package.json ($tag)."
           }
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
@@ -51,50 +54,52 @@ jobs:
       - name: Test
         run: npm test
 
-      - name: Build the app packages
-        run: npm run dist:win -- --publish never
+      - name: Build the packages
+        shell: pwsh
+        run: ./scripts/package-windows.ps1
 
-      - name: Build the downloader
-        run: npm run installer-app
+      - name: Test the logic of Setup
+        shell: pwsh
+        run: ./scripts/test-nsis.ps1
 
-      - name: Generate SHA256SUMS.txt
+      # The published files of version 2, checked against their known hashes.
+      - name: Download version 2
         shell: pwsh
         run: |
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $orderedPaths = @(
-            "dist/Upscayl-Next-Setup-$version.exe",
-            "dist/Upscayl-Next-Setup-$version.exe.blockmap",
-            "dist/Upscayl-Next-Setup-$version.zip",
-            "dist/latest.yml",
-            "installer/dist/Upscayl-Next-Installer-$version.exe"
-          )
-          $lines = @()
-          foreach ($rel in $orderedPaths) {
-            if (-not (Test-Path $rel)) {
-              throw "Expected build artifact is missing: $rel"
-            }
-            $item = Get-Item $rel
-            $hash = (Get-FileHash -Path $item.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            $lines += "$hash  $($item.Name)"
+          $ProgressPreference = "SilentlyContinue"
+          $files = @{
+            "v2.1.1/Upscayl-Next-Setup-2.1.1.exe" = "034f63e632c3c4801546d164b9b8eae5f5780c93f81f8011012183234f0bcae7"
+            "v2.1.2/Upscayl-Next-Setup-2.1.2.exe" = "418c8e1ecc8f2a2d100bcaf8ed5797788284765509499528dff6856035571b62"
+            "v2.1.2/Upscayl-Next-Setup-2.1.2.zip" = "c08acce493aae75d380f1d5f47fdf79fb28234733984820200e26c548e8f2de0"
           }
-          $lines | Set-Content -Path "dist/SHA256SUMS.txt" -Encoding ascii
-          Get-Content "dist/SHA256SUMS.txt"
+          foreach ($name in $files.Keys) {
+            $file = Join-Path $env:RUNNER_TEMP (Split-Path -Leaf $name)
+            Invoke-WebRequest -Uri "https://github.com/yu7783/Upscayl-Next/releases/download/$name" -OutFile $file
+            if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $files[$name]) {
+              throw "$name does not have the expected SHA-256."
+            }
+          }
 
-      # Installs the built Setup.exe on this throw-away machine, over 2.1.1 too.
+      - name: Test the update of a ZIP install
+        shell: pwsh
+        timeout-minutes: 30
+        run: |
+          $old = Join-Path $env:RUNNER_TEMP "v212"
+          [void](New-Item -ItemType Directory $old)
+          & "$env:SystemRoot\System32\tar.exe" -xf (Join-Path $env:RUNNER_TEMP "Upscayl-Next-Setup-2.1.2.zip") -C $old
+          if ($LASTEXITCODE -ne 0) { throw "Could not unpack version 2.1.2" }
+          node scripts/test-update.cjs $old
+
+      # Installs the built Setup.exe on this throw-away machine, over version 2.
       - name: Test Setup
         shell: pwsh
         timeout-minutes: 60
         env:
           TAG: ${{ steps.release.outputs.tag }}
         run: |
-          $ProgressPreference = "SilentlyContinue"
-          $old = Join-Path $env:RUNNER_TEMP "Upscayl-Next-Setup-2.1.1.exe"
-          Invoke-WebRequest -Uri "https://github.com/yu7783/Upscayl-Next/releases/download/v2.1.1/Upscayl-Next-Setup-2.1.1.exe" -OutFile $old
-          if ((Get-FileHash $old -Algorithm SHA256).Hash -ne "034f63e632c3c4801546d164b9b8eae5f5780c93f81f8011012183234f0bcae7") {
-            throw "The downloaded 2.1.1 Setup does not have the expected SHA-256."
-          }
           $version = $env:TAG.Substring(1)
-          ./scripts/test-setup.ps1 -NewSetup "dist/Upscayl-Next-Setup-$version.exe" -Version $version -OldSetup $old
+          $old = "2.1.1", "2.1.2" | ForEach-Object { Join-Path $env:RUNNER_TEMP "Upscayl-Next-Setup-$_.exe" }
+          ./scripts/test-setup.ps1 -NewSetup "target/package/Upscayl-Next-Setup-$version.exe" -Version $version -OldSetup $old
 
       - name: Upload Windows Build Artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -102,17 +107,13 @@ jobs:
           name: windows-build
           if-no-files-found: error
           path: |
-            dist/*.blockmap
-            dist/*.zip
-            dist/*.exe
-            dist/latest.yml
-            dist/SHA256SUMS.txt
-            installer/dist/*.exe
+            target/package/*
             RELEASE_NOTES_${{ steps.release.outputs.tag }}.md
 
   # The only job that may write. It runs no code from npm or the repository.
   release:
     needs: windows
+    if: github.ref_type == 'tag'
     runs-on: windows-latest
     permissions:
       contents: write
@@ -132,17 +133,17 @@ jobs:
           $tag = $env:TAG
           $version = $tag.Substring(1)
           $assets = @(
-            "dist/Upscayl-Next-Setup-$version.exe",
-            "dist/Upscayl-Next-Setup-$version.exe.blockmap",
-            "dist/Upscayl-Next-Setup-$version.zip",
-            "dist/latest.yml",
-            "installer/dist/Upscayl-Next-Installer-$version.exe",
-            "dist/SHA256SUMS.txt"
+            "target/package/Upscayl-Next-Setup-$version.exe",
+            "target/package/Upscayl-Next-Setup-$version.zip",
+            "target/package/latest.yml",
+            "target/package/SHA256SUMS.txt"
           )
           $isDraft = gh release view $tag --json isDraft --jq .isDraft 2>$null
           if ($LASTEXITCODE -ne 0) {
             # A draft stays invisible to the updater until it is published.
-            gh release create $tag --draft --target $env:GITHUB_SHA --title "Upscayl-Next $tag" --notes-file "RELEASE_NOTES_$tag.md"
+            # Version 2 does not see pre-releases.
+            $extra = @(if ($version.Contains("-")) { "--prerelease" })
+            gh release create $tag --draft @extra --target $env:GITHUB_SHA --title "Upscayl-Next $tag" --notes-file "RELEASE_NOTES_$tag.md"
             if ($LASTEXITCODE -ne 0) { throw "Could not create the release $tag" }
           } elseif ($isDraft -ne "true" -and $env:REPLACE_PUBLISHED -ne "true") {
             throw "The release $tag is already published. Set replace_published to overwrite its assets."

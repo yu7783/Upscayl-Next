@@ -19,6 +19,8 @@ import {
   roiRectAtom,
   roiModeAtom,
   multiModelModeAtom,
+  videoSegmentsAtom,
+  videoWatchSourceAtom,
 } from "../atoms/user-settings-atom";
 import useLogger from "../components/hooks/use-logger";
 import { useToast } from "@/components/ui/use-toast";
@@ -42,6 +44,7 @@ import {
   VideoDoneInfo,
   VideoMediaInfo,
   VideoProgressInfo,
+  VideoSegment,
   VideoSessionManifest,
 } from "@common/types/types";
 import { ImageFormat, VALID_IMAGE_FORMATS } from "@/lib/valid-formats";
@@ -113,6 +116,8 @@ const Home = () => {
   const setVideoBatchPaths = useSetAtom(videoBatchPathsAtom);
   const setModelIds = useSetAtom(customModelIdsAtom);
   const setUserStats = useSetAtom(userStatsAtom);
+  const setVideoSegments = useSetAtom(videoSegmentsAtom);
+  const setWatchSource = useSetAtom(videoWatchSourceAtom);
 
   const refreshVideoSessions = useCallback(async () => {
     try {
@@ -228,6 +233,12 @@ const Home = () => {
       sessionId,
     });
     setProgress(t("APP.PROGRESS.WAIT_TITLE"));
+    const session = videoSessions.find((s) => s.sessionId === sessionId);
+    setVideoSegments([]);
+    setWatchSource({
+      path: session?.inputVideo ?? "",
+      offset: session?.trimStartSeconds ?? 0,
+    });
     window.electron.send(ELECTRON_COMMANDS.RESUME_VIDEO_SESSION, sessionId);
     logit("▶️ RESUME_VIDEO_SESSION: ", sessionId);
   };
@@ -602,10 +613,26 @@ const Home = () => {
         logit(`💯 UPSCAYL_VIDEO_DONE: `, JSON.stringify(data));
       },
     );
+    // FINISHED PARTS OF A RUNNING VIDEO
+    listen(ELECTRON_COMMANDS.VIDEO_SEGMENT, (_, segment: VideoSegment) => {
+      setVideoSegments((parts) => [
+        // The next video of a batch starts over.
+        ...parts.filter(
+          (p) =>
+            p.sessionId === segment.sessionId && p.index !== segment.index,
+        ),
+        segment,
+      ]);
+    });
     // BATCH VIDEO PROGRESS
     listen(
       ELECTRON_COMMANDS.BATCH_VIDEO_PROGRESS,
       (_, data: BatchVideoProgressInfo) => {
+        setWatchSource((source) =>
+          source.path === data.currentVideoPath
+            ? source
+            : { path: data.currentVideoPath, offset: 0 },
+        );
         const prefix = `[${data.videoIndex}/${data.totalVideos}] `;
         if (data.videoProgress) {
           setVideoProgress(

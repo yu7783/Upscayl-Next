@@ -554,5 +554,66 @@
     "STATUS_CANCELLED": "キャンセル",
     "WARNINGS": "警告 ({count} 件)",
     "SHOW_OUTPUT": "出力を開く"
+  },
+  "ORCA": {
+    "GROUP_TITLE": "Orca SR",
+    "AUTO_PICTURE": "自動",
+    "AUTO_PICTURE_DESCRIPTION": "ファイルごとに中身を調べて、合うモデルを選びます。",
+    "AUTO_DESCRIPTION": "映像の部分ごとに合わせて Orca SR の各モデルを混ぜます。",
+    "CORE_DESCRIPTION": "独自の汎用2倍モデルです。",
+    "REAL_DESCRIPTION": "実写映像向けです（2倍）。",
+    "ANIME_DESCRIPTION": "アニメやイラスト向けです（2倍）。",
+    "TOOK": "自動で選んだモデル: {model}",
+    "ANALYZE_FAILED": "ファイルを調べられなかったため、このモデルを使います: {model}",
+    "AUTO": "Orca SR Auto",
+    "CORE": "Orca SR Core",
+    "REAL": "Orca SR Real",
+    "ANIME": "Orca SR Anime"
+  },
+  "SUGGEST": {
+    "PHOTO": "写真のようです。",
+    "ANIME": "イラストかアニメのようです。",
+    "TEXT": "文字か画面キャプチャのようです。",
+    "MIXED": "混在しているか、判別が難しい内容です。",
+    "MODEL": "おすすめのモデル: {model}",
+    "AUTO_WILL_USE": "自動で使うモデル: {model}",
+    "USE": "このモデルを使う",
+    "IN_USE": "このモデルは選択済みです。"
+  },
+  "ESTIMATE": {
+    "TIME": "予想時間: 約 {time}",
+    "ROUGH": "大まかな予想です。何回か処理すると正確になります。"
+  },
+  "PREVIEW": {
+    "SWITCH": "ライブプレビュー",
+    "LABEL": "表示している部分のライブプレビュー",
+    "HINT": "ドラッグか矢印キーで移動、マウスホイールか + と - で拡大縮小できます。",
+    "WORKING": "プレビューを作成中...",
+    "TOO_SLOW": "このモデルは遅いためライブプレビューできません。処理を開始して結果を確認してください。",
+    "FAILED": "プレビューに失敗しました: {error}",
+    "ZOOM_IN": "拡大",
+    "ZOOM_OUT": "縮小",
+    "ORIGINAL": "元画像を表示",
+    "RESULT_ALT": "アップスケール後のプレビュー"
+  },
+  "WATCH": {
+    "TITLE": "処理中に視聴",
+    "SOURCE": "元の動画",
+    "UPSCALED": "アップスケール後",
+    "PART": "パート {number}",
+    "AGAIN": "最初から再生",
+    "WAITING": "次のパートを待っています...",
+    "UNPLAYABLE": "この動画形式はここでは再生できません。処理が終わってからご覧ください。"
+  },
+  "DIFFERENTIAL": {
+    "TITLE": "差分処理",
+    "OFF": "オフ",
+    "OFF_HELP": "すべてのフレームを丸ごと処理します。",
+    "EXACT": "完全一致のみ",
+    "EXACT_HELP": "変化のない部分は再利用します。結果はオフと同じです。",
+    "NOISE": "ノイズを無視",
+    "NOISE_HELP": "ごく小さな変化も「変化なし」とみなします。速くなりますが、細かな粒状感は失われることがあります。",
+    "MODELS_USED": "使用モデル: {list}",
+    "REUSED": "再利用: {percent}%"
   }
 }

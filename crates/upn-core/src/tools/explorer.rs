@@ -47,7 +47,9 @@ pub fn keys() -> Vec<String> {
         .collect()
 }
 
+/// A line break would start a new line of the .reg file.
 fn quote(value: &str) -> String {
+    let value: String = value.chars().filter(|c| !c.is_control()).collect();
     format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
@@ -209,4 +211,13 @@ fn sync_menu(app: &Arc<App>, payload: Value) -> Result<Value, String> {
 
 pub(super) fn handlers() -> Vec<(&'static str, Handler)> {
     vec![(channels::SYNC_EXPLORER_MENU, Handler::Invoke(sync_menu))]
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_label_cannot_add_lines_to_the_registry_file() {
+        let file = super::registry_file(Some(("C:\\a.exe", "x\r\n[HKEY_CURRENT_USER\\y]")));
+        assert!(!file.contains("\n[HKEY_CURRENT_USER\\y]"));
+    }
 }

@@ -20,6 +20,7 @@ import {
   scaleAtom,
   selectedCompareModelsAtom,
   selectedModelIdAtom,
+  selectedVideoModelIdAtom,
   threadsAtom,
   tileSizeAtom,
   ttaModeAtom,
@@ -28,6 +29,9 @@ import { customModelIdsAtom } from "@/atoms/models-list-atom";
 import useTranslation from "@/components/hooks/use-translation";
 import { getModelCompatibility } from "@common/model-compatibility";
 import { resolveModelSettings } from "@common/model-profiles";
+import { isOrcaId, ORCA_KEYS, OrcaId } from "@common/orca";
+import useModelName from "@/components/hooks/use-model-name";
+import useOrcaFamily from "@/components/hooks/use-orca-family";
 
 const CUSTOM_MODELS_URL = "https://github.com/upscayl/custom-models";
 const BACKEND_GUIDE_URL =
@@ -50,11 +54,27 @@ const engineBadgeClass = (engine: string) => {
 
 type SelectModelDialogProps = {
   multiSelect?: boolean;
+  /** Choose the model of the video tab, which is kept apart. */
+  video?: boolean;
 };
 
-const SelectModelDialog = ({ multiSelect = false }: SelectModelDialogProps) => {
+const SelectModelDialog = ({
+  multiSelect = false,
+  video = false,
+}: SelectModelDialogProps) => {
   const t = useTranslation();
-  const [selectedModelId, setSelectedModelId] = useAtom(selectedModelIdAtom);
+  const [selectedModelId, setSelectedModelId] = useAtom(
+    video ? selectedVideoModelIdAtom : selectedModelIdAtom,
+  );
+  const family = useOrcaFamily();
+  const modelName = useModelName();
+  // Only those whose files are there. "Auto" cannot be compared with others.
+  const orcaIds = [
+    multiSelect ? null : family?.auto,
+    family?.core,
+    family?.real,
+    family?.anime,
+  ].filter((id): id is OrcaId => Boolean(id) && isOrcaId(id));
   const [selectedCompareModels, setSelectedCompareModels] = useAtom(
     selectedCompareModelsAtom,
   );
@@ -81,10 +101,7 @@ const SelectModelDialog = ({ multiSelect = false }: SelectModelDialogProps) => {
   const [open, setOpen] = useState(false);
   const [zoomedModel, setZoomedModel] = useState<ModelId | null>(null);
 
-  const getModelDisplayName = (modelId: string) =>
-    modelId in MODELS
-      ? t(`APP.MODEL_SELECTION.MODELS.${MODELS[modelId as ModelId]?.id}.NAME` as any)
-      : modelId;
+  const getModelDisplayName = (modelId: string) => modelName(modelId, !video);
 
   const toggleCompareModel = (model: string) => {
     setSelectedCompareModels((prev) => {
@@ -102,6 +119,11 @@ const SelectModelDialog = ({ multiSelect = false }: SelectModelDialogProps) => {
     }
 
     setSelectedModelId(model);
+    // The settings of a profile are those of pictures.
+    if (video) {
+      setOpen(false);
+      return;
+    }
 
     const next = resolveModelSettings(model, autoOptimize, {
       scale: currentScale,
@@ -220,6 +242,52 @@ const SelectModelDialog = ({ multiSelect = false }: SelectModelDialogProps) => {
 
           <ScrollArea className="max-h-[480px] pr-4">
             <div className="flex flex-col gap-4">
+              {orcaIds.length > 0 && (
+                <div
+                  role="group"
+                  aria-label={t("ORCA.GROUP_TITLE")}
+                  className="flex flex-col gap-2 border-b border-base-content/10 pb-4"
+                >
+                  <p className="font-semibold">{t("ORCA.GROUP_TITLE")}</p>
+                  {orcaIds.map((id) => {
+                    const isSelected = multiSelect
+                      ? selectedCompareModels.includes(id)
+                      : selectedModelId === id;
+                    const description =
+                      id === family.auto && !video
+                        ? "AUTO_PICTURE_DESCRIPTION"
+                        : (`${ORCA_KEYS[id]}_DESCRIPTION` as const);
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        className={`btn h-auto w-full flex-col items-start gap-1 p-4 ${
+                          isSelected
+                            ? "ring-2 ring-primary ring-offset-1 ring-offset-base-100"
+                            : ""
+                        }`}
+                        onClick={() => handleModelSelect(id)}
+                      >
+                        <span className="flex items-center gap-2">
+                          {multiSelect && (
+                            <input
+                              type="checkbox"
+                              readOnly
+                              checked={isSelected}
+                              className="checkbox checkbox-primary checkbox-sm pointer-events-none"
+                            />
+                          )}
+                          {modelName(id, !video)}
+                        </span>
+                        <span className="text-left text-xs font-normal leading-normal text-base-content/70">
+                          {t(`ORCA.${description}`)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               {Object.entries(MODELS).map((modelData) => {
                 const modelId = modelData[0] as ModelId;
                 const compatibility = getModelCompatibility(modelId);

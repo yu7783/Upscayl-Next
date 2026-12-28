@@ -10,6 +10,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use super::names::{decode_entry_name, is_comic_page, page_names, sanitize_entry};
 use crate::jobs::JobContext;
+use crate::output::Staged;
 use crate::types::ImageFormat;
 use crate::{Error, Result};
 
@@ -170,14 +171,12 @@ pub(crate) fn write_comic(
     limits: Limits,
 ) -> Result<()> {
     let (mut archive, entries) = open(source)?;
-    let mut part = target.as_os_str().to_owned();
-    part.push(".part");
-    let part = PathBuf::from(part);
-    let written = write_archive(&mut archive, &entries, &part, upscaled, format, job, limits)
-        .and_then(|()| Ok(crate::output::rename(&part, target)?));
-    // Gone already after the rename.
-    let _ = std::fs::remove_file(&part);
-    written
+    // A name of its own: two jobs can write the same book, and a file of the
+    // user called "book.cbz.part" stays.
+    let staged = Staged::new(target);
+    let path = staged.path();
+    write_archive(&mut archive, &entries, path, upscaled, format, job, limits)?;
+    staged.commit()
 }
 
 #[cfg(test)]
@@ -224,12 +223,18 @@ mod tests {
 
         let target = folder.path().join("out.cbz");
         std::fs::write(&target, "old").unwrap();
+        let theirs = folder.path().join("out.cbz.part");
+        std::fs::write(&theirs, "theirs").unwrap();
         let none = HashMap::new();
         let write = |limits| write_comic(&source, &target, &none, ImageFormat::Png, &job, limits);
         assert!(write(small).is_err());
         assert_eq!(std::fs::read(&target).unwrap(), b"old");
-        assert!(!folder.path().join("out.cbz.part").exists());
         write(Limits::default()).unwrap();
+        assert_eq!(std::fs::read(&theirs).unwrap(), b"theirs");
+        let left = std::fs::read_dir(folder.path()).unwrap().flatten();
+        assert!(!left
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .any(|name| name.starts_with(".upscayl-tmp")));
         assert_eq!(count_pages(&target).unwrap(), 1);
     }
 }

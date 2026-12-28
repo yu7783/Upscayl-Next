@@ -412,6 +412,15 @@ fn the_clean_up_removes_only_listed_files_inside_the_folder() {
     let mut legacy = legacy.join("\r\n");
     legacy.push_str(&format!("\r\n{}\r\n", outside.display()));
     write(install, "resources/legacy-electron-files.txt", &legacy);
+    // What the Setup of version 2 wrote can name files that the fixed list
+    // does not, and the failed start of its updater left a file behind.
+    write(install, "resources/sharp-nested.dll", "x");
+    write(
+        install,
+        "resources/uninstall-manifest.txt",
+        "resources\\sharp-nested.dll\r\n",
+    );
+    write(install, ".update${UPDATE_STARTED_NAME}", "");
 
     // Without the list of this version nothing is known, so nothing happens.
     tools::cleanup(&setup.app, install, false, Some(&local));
@@ -419,7 +428,13 @@ fn the_clean_up_removes_only_listed_files_inside_the_folder() {
     write(install, "resources/upn-manifest.txt", manifest);
     tools::cleanup(&setup.app, install, false, Some(&local));
 
-    for name in ["vulkan-1.dll", "locales", "resources/elevate.exe"] {
+    for name in [
+        "vulkan-1.dll",
+        "locales",
+        "resources/elevate.exe",
+        "resources/sharp-nested.dll",
+        ".update${UPDATE_STARTED_NAME}",
+    ] {
         assert!(!install.join(name).exists(), "{name}");
     }
     for name in [

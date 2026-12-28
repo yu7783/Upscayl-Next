@@ -4,6 +4,7 @@
 use std::rc::Rc;
 
 use crate::gpu::{Buffer, Gpu};
+use crate::graph::Graph;
 use crate::runner::{Model, Plan};
 use crate::{Error, Result};
 use tile::Image;
@@ -97,6 +98,12 @@ impl Upscaler {
 
     pub fn model(&self) -> &Rc<Model> {
         &self.model
+    }
+
+    /// Replace the weights of the model by those of a graph of the same shape.
+    /// It costs only the copy. Also changes other upscalers of the same model.
+    pub fn set_weights(&mut self, graph: &Graph) -> Result<()> {
+        self.model.set_weights(graph)
     }
 
     /// The largest tile that leaves room for the rest of the system.
@@ -437,7 +444,6 @@ mod tests {
 
     use super::*;
     use crate::gpu::tests::{inject, inject_submit, open};
-    use crate::graph::Graph;
     use crate::runner::Tuning;
     use crate::synthetic;
 
@@ -514,6 +520,35 @@ mod tests {
         let short = &mut output[4..];
         let result = upscaler.run_into(&image, 70, 40, 32, &mut |_| true, short);
         assert!(matches!(result, Err(Error::Unsupported(_))), "{result:?}");
+    }
+
+    /// The plans of an upscaler take the new weights without being made again.
+    #[test]
+    fn new_weights_give_the_result_of_their_model() {
+        let gpu = open();
+        let layers = synthetic::compact(8, 2, 2);
+        let mut other = layers.clone();
+        for layer in &mut other {
+            if let crate::ncnn::LayerKind::Convolution(conv) = &mut layer.kind {
+                conv.weights.iter_mut().for_each(|w| *w *= -0.5);
+                conv.bias.iter_mut().for_each(|b| *b += 0.2);
+            }
+        }
+        let new = |layers| {
+            let graph = Graph::new(layers).unwrap();
+            Upscaler::new(&gpu, Model::new(&gpu, graph, Tuning::default()).unwrap())
+        };
+        let image: Vec<u8> = (0..40 * 24 * 4).map(|i| (i % 251) as u8).collect();
+        let run = |u: &mut Upscaler| u.run(&image, 40, 24, 0, &mut |_| true).unwrap();
+        let (mut first, mut second) = (new(&layers), new(&other));
+        let (of_first, of_second) = (run(&mut first), run(&mut second));
+        assert!(of_first != of_second);
+        first.set_weights(&Graph::new(&other).unwrap()).unwrap();
+        assert!(run(&mut first) == of_second);
+        first.set_weights(&Graph::new(&layers).unwrap()).unwrap();
+        assert!(run(&mut first) == of_first);
+        let wider = Graph::new(&synthetic::compact(12, 2, 2)).unwrap();
+        assert!(first.set_weights(&wider).is_err());
     }
 
     #[test]

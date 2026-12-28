@@ -335,5 +335,66 @@
     "MODEL_TITLE": "Model",
     "START_BUTTON": "Upscale Video",
     "SUCCESS_TITLE": "Video upscaled successfully"
+  },
+  "ORCA": {
+    "GROUP_TITLE": "Orca SR",
+    "AUTO_PICTURE": "Automatikus",
+    "AUTO_PICTURE_DESCRIPTION": "Megvizsgálja az egyes fájlokat, és megfelelő modellt választ.",
+    "AUTO_DESCRIPTION": "A videó egyes részeihez igazítva keveri az Orca SR modelleket.",
+    "CORE_DESCRIPTION": "Saját általános 2x modellünk.",
+    "REAL_DESCRIPTION": "Valódi, kamerával rögzített felvételekhez (2x).",
+    "ANIME_DESCRIPTION": "Animékhez és rajzokhoz (2x).",
+    "TOOK": "Az automatikus mód ezt használta: {model}",
+    "ANALYZE_FAILED": "A fájlt nem sikerült megvizsgálni, ezért ez a modell lesz használva: {model}",
+    "AUTO": "Orca SR Auto",
+    "CORE": "Orca SR Core",
+    "REAL": "Orca SR Real",
+    "ANIME": "Orca SR Anime"
+  },
+  "SUGGEST": {
+    "PHOTO": "Ez fényképnek tűnik.",
+    "ANIME": "Ez rajznak vagy animének tűnik.",
+    "TEXT": "Ez szövegnek vagy képernyőképnek tűnik.",
+    "MIXED": "Vegyes tartalom, vagy nehéz eldönteni.",
+    "MODEL": "Javasolt modell: {model}",
+    "AUTO_WILL_USE": "Az automatikus mód ezt fogja használni: {model}",
+    "USE": "Modell használata",
+    "IN_USE": "Ez a modell már ki van választva."
+  },
+  "ESTIMATE": {
+    "TIME": "Becsült idő: körülbelül {time}",
+    "ROUGH": "Durva első becslés. Néhány feladat után pontosabb lesz."
+  },
+  "PREVIEW": {
+    "SWITCH": "Élő előnézet",
+    "LABEL": "A látható rész élő előnézete",
+    "HINT": "Mozgatáshoz húzza vagy használja a nyílbillentyűket. Nagyításhoz egérgörgő vagy + és -.",
+    "WORKING": "Előnézet készítése...",
+    "TOO_SLOW": "Ez a modell túl lassú az élő előnézethez. Indítsa el a feladatot az eredmény megtekintéséhez.",
+    "FAILED": "Az előnézet nem sikerült: {error}",
+    "ZOOM_IN": "Nagyítás",
+    "ZOOM_OUT": "Kicsinyítés",
+    "ORIGINAL": "Eredeti mutatása",
+    "RESULT_ALT": "Felnagyított előnézet"
+  },
+  "WATCH": {
+    "TITLE": "Megtekintés feldolgozás közben",
+    "SOURCE": "Forrás",
+    "UPSCALED": "Felnagyított",
+    "PART": "{number}. rész",
+    "AGAIN": "Lejátszás az elejétől",
+    "WAITING": "Várakozás a következő részre...",
+    "UNPLAYABLE": "Ez a videóformátum itt nem játszható le. A feladat végén megtekintheti."
+  },
+  "DIFFERENTIAL": {
+    "TITLE": "Különbségi feldolgozás",
+    "OFF": "Ki",
+    "OFF_HELP": "Minden képkocka teljes egészében feldolgozásra kerül.",
+    "EXACT": "Csak pontos változások",
+    "EXACT_HELP": "A nem változott részek újra felhasználásra kerülnek. Az eredmény ugyanaz, mint kikapcsolva.",
+    "NOISE": "Zaj figyelmen kívül hagyása",
+    "NOISE_HELP": "A nagyon apró változások is változatlannak számítanak. Gyorsabb, de a finom szemcsézettség elveszhet.",
+    "MODELS_USED": "Használt modellek: {list}",
+    "REUSED": "Újrahasznosítva: {percent}%"
   }
 }

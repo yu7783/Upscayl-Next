@@ -12,6 +12,10 @@ use crate::App;
 
 const MANIFEST: &str = "resources/upn-manifest.txt";
 const LEGACY: &str = "resources/legacy-electron-files.txt";
+/// The list that the Setup of version 2 wrote; it knows its own install best.
+const OLD_SETUP: &str = "resources/uninstall-manifest.txt";
+/// Left behind by the updater of version 2.1.2, which waited for another name.
+const MARKER: &str = ".update${UPDATE_STARTED_NAME}";
 /// The version whose cleanup was complete.
 const DONE: &str = "cleanup-version";
 /// Never removed, even when a list names them.
@@ -104,7 +108,10 @@ pub fn cleanup(app: &App, install: &Path, registered: bool, local: Option<&Path>
         return;
     };
     let list = install.join(FILE_LIST);
-    let old = lines(&list).or_else(|| lines(&install.join(LEGACY)));
+    let old = lines(&list).or_else(|| {
+        let setup = lines(&install.join(OLD_SETUP)).unwrap_or_default();
+        lines(&install.join(LEGACY)).map(|legacy| [legacy, setup].concat())
+    });
     let Some(old) = old else {
         return;
     };
@@ -116,6 +123,7 @@ pub fn cleanup(app: &App, install: &Path, registered: bool, local: Option<&Path>
         .filter(|entry| !exe.eq_ignore_ascii_case(entry))
         .filter(|entry| inside(entry).is_some_and(|path| !remove(&root, &path)))
         .collect();
+    let _ = std::fs::remove_file(root.join(MARKER));
     // Downloads of version 2, about 300 MB.
     let _ = std::fs::remove_dir_all(app.paths.data.join("updates"));
     if let Some(local) = local {

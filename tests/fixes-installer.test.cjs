@@ -545,7 +545,7 @@ test("releases are version checked and built without write access", () => {
   assert.match(build, /-cne \$tag/);
   assert.doesNotMatch(release, /npm |checkout/);
   assert.match(release, /REPLACE_PUBLISHED -ne "true"/);
-  for (const name of ["build-windows", "main", "stale"]) {
+  for (const name of ["build-windows", "engine", "stale"]) {
     for (const [, ref] of read(`.github/workflows/${name}.yml`).matchAll(
       /uses: (\S+)/g,
     )) {

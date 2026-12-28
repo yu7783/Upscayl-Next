@@ -335,5 +335,66 @@
     "MODEL_TITLE": "Model",
     "START_BUTTON": "Upscale Video",
     "SUCCESS_TITLE": "Video upscaled successfully"
+  },
+  "ORCA": {
+    "GROUP_TITLE": "Orca SR",
+    "AUTO_PICTURE": "Automatisch",
+    "AUTO_PICTURE_DESCRIPTION": "Prüft jede Datei und wählt ein passendes Modell.",
+    "AUTO_DESCRIPTION": "Mischt die Orca-SR-Modelle passend zu jedem Teil des Videos.",
+    "CORE_DESCRIPTION": "Unser allgemeines 2x-Modell.",
+    "REAL_DESCRIPTION": "Für gefilmtes, echtes Material (2x).",
+    "ANIME_DESCRIPTION": "Für Anime und Zeichnungen (2x).",
+    "TOOK": "Automatisch verwendet: {model}",
+    "ANALYZE_FAILED": "Die Datei konnte nicht geprüft werden, daher wird dieses Modell verwendet: {model}",
+    "AUTO": "Orca SR Auto",
+    "CORE": "Orca SR Core",
+    "REAL": "Orca SR Real",
+    "ANIME": "Orca SR Anime"
+  },
+  "SUGGEST": {
+    "PHOTO": "Das sieht nach einem Foto aus.",
+    "ANIME": "Das sieht nach einer Zeichnung oder Anime aus.",
+    "TEXT": "Das sieht nach Text oder einem Bildschirmfoto aus.",
+    "MIXED": "Das ist gemischt oder schwer zu erkennen.",
+    "MODEL": "Vorgeschlagenes Modell: {model}",
+    "AUTO_WILL_USE": "Automatisch wird verwenden: {model}",
+    "USE": "Dieses Modell verwenden",
+    "IN_USE": "Dieses Modell ist bereits gewählt."
+  },
+  "ESTIMATE": {
+    "TIME": "Geschätzte Zeit: etwa {time}",
+    "ROUGH": "Eine grobe erste Schätzung. Nach einigen Aufträgen wird sie genauer."
+  },
+  "PREVIEW": {
+    "SWITCH": "Live-Vorschau",
+    "LABEL": "Live-Vorschau des sichtbaren Ausschnitts",
+    "HINT": "Zum Verschieben ziehen oder Pfeiltasten benutzen. Zum Zoomen Mausrad oder + und -.",
+    "WORKING": "Vorschau wird erstellt...",
+    "TOO_SLOW": "Dieses Modell ist für eine Live-Vorschau zu langsam. Starten Sie den Auftrag, um das Ergebnis zu sehen.",
+    "FAILED": "Die Vorschau ist fehlgeschlagen: {error}",
+    "ZOOM_IN": "Vergrößern",
+    "ZOOM_OUT": "Verkleinern",
+    "ORIGINAL": "Original zeigen",
+    "RESULT_ALT": "Hochskalierte Vorschau"
+  },
+  "WATCH": {
+    "TITLE": "Während der Verarbeitung ansehen",
+    "SOURCE": "Quelle",
+    "UPSCALED": "Hochskaliert",
+    "PART": "Teil {number}",
+    "AGAIN": "Von vorne abspielen",
+    "WAITING": "Warten auf den nächsten Teil...",
+    "UNPLAYABLE": "Dieses Videoformat kann hier nicht abgespielt werden. Sie können es ansehen, wenn der Auftrag fertig ist."
+  },
+  "DIFFERENTIAL": {
+    "TITLE": "Differenzverarbeitung",
+    "OFF": "Aus",
+    "OFF_HELP": "Jedes Einzelbild wird vollständig verarbeitet.",
+    "EXACT": "Nur exakte Änderungen",
+    "EXACT_HELP": "Unveränderte Teile werden wiederverwendet. Das Ergebnis ist dasselbe wie bei „Aus“.",
+    "NOISE": "Rauschen ignorieren",
+    "NOISE_HELP": "Sehr kleine Änderungen gelten auch als unverändert. Schneller, aber feine Körnung kann verloren gehen.",
+    "MODELS_USED": "Verwendete Modelle: {list}",
+    "REUSED": "Wiederverwendet: {percent} %"
   }
 }

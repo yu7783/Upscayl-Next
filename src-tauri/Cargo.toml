@@ -39,4 +39,4 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [build-dependencies]
-tauri-build = "=2.8.1"
+tauri-build = { version = "=2.8.1", features = [] }

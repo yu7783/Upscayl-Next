@@ -25,8 +25,7 @@ fn has_extension(name: &str, list: &[&str]) -> bool {
 }
 
 pub(crate) fn is_folder_image(name: &str) -> bool {
-    // A crash can leave a half written result behind: see `output::Staged`.
-    !name.starts_with(".upscayl-tmp-") && has_extension(name, &FOLDER_IMAGES)
+    has_extension(name, &FOLDER_IMAGES)
 }
 
 pub(crate) fn is_comic(path: &Path) -> bool {
@@ -112,17 +111,14 @@ pub(crate) fn result_name(
     double: bool,
 ) -> String {
     let stem = image.file_stem().unwrap_or_default().to_string_lossy();
-    let size = if settings.use_custom_width {
-        // Version 2 writes "null" for a missing width.
-        let width = settings
-            .custom_width
-            .map_or_else(|| "null".into(), |w| w.to_string());
-        let twice = if double { "x2_" } else { "" };
-        format!("{width}px_{twice}")
-    } else if double {
-        format!("{}x2_", settings.scale)
-    } else {
-        format!("{}x_", settings.scale)
+    // The setting without a width counts as off, as in `render::size`; version 2
+    // wrote "nullpx" into the name.
+    let width = settings.custom_width.filter(|_| settings.use_custom_width);
+    let size = match width {
+        Some(width) if double => format!("{width}px_x2_"),
+        Some(width) => format!("{width}px_"),
+        None if double => format!("{}x2_", settings.scale),
+        None => format!("{}x_", settings.scale),
     };
     let format = ImageFormat::parse(&settings.save_image_as).extension();
     format!("{stem}_upscayl_{size}{model}.{format}")
@@ -283,12 +279,6 @@ pub(crate) fn decode_entry_name(raw: &[u8]) -> String {
 mod tests {
     use super::*;
 
-    #[test]
-    fn what_a_crash_left_behind_is_not_an_input() {
-        assert!(!is_folder_image(".upscayl-tmp-1a2b.png"));
-        assert!(is_folder_image(".hidden.png"));
-    }
-
     fn outputs(names: &[&str]) -> Vec<String> {
         let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
         map_outputs(&names, ImageFormat::Png)
@@ -335,6 +325,9 @@ mod tests {
             batch_folder(&settings, ImageFormat::Png),
             "upscayl_png_m_4x"
         );
+        // Without a width the setting is off, as in the size of the result.
+        (settings.use_custom_width, settings.custom_width) = (true, None);
+        assert_eq!(name(&settings, false), "portrait.v2_upscayl_4x_m.png");
         (settings.use_custom_width, settings.custom_width) = (true, Some(2048));
         assert_eq!(name(&settings, false), "portrait.v2_upscayl_2048px_m.png");
         assert_eq!(name(&settings, true), "portrait.v2_upscayl_2048px_x2_m.png");

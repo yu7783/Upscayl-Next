@@ -27,13 +27,13 @@ fn settings(app: &Arc<App>, _: Value) -> Result<Value, String> {
     Ok(Value::Object(app.store.ui()))
 }
 
-/// `{key, value: string or null}`; key null clears everything.
-fn set_setting(app: &Arc<App>, payload: Value) -> Result<Value, String> {
+/// `{key, value: string or null}`; key null clears everything. Saved before
+/// `send` returns, so that a page that sends and then reloads reads it again.
+fn set_setting(app: &Arc<App>, payload: Value) {
     let key = payload["key"].as_str();
-    app.store
-        .set_ui(key, payload["value"].as_str())
-        .map_err(|error| format!("Could not save the settings: {error}"))?;
-    Ok(Value::Null)
+    if let Err(error) = app.store.set_ui(key, payload["value"].as_str()) {
+        app.log(&format!("Could not save the settings: {error}"));
+    }
 }
 
 fn set_notifications(app: &Arc<App>, payload: Value) {
@@ -64,7 +64,7 @@ pub fn handlers() -> Vec<(&'static str, Handler)> {
     vec![
         (channels::STOP, Handler::Now(stop)),
         (channels::UI_SETTINGS_GET, Handler::Invoke(settings)),
-        (channels::UI_SETTINGS_SET, Handler::Invoke(set_setting)),
+        (channels::UI_SETTINGS_SET, Handler::Now(set_setting)),
         (
             channels::SET_TURN_OFF_NOTIFICATIONS,
             Handler::Now(set_notifications),
@@ -115,6 +115,13 @@ mod tests {
         let set = json!({"key": "theme", "value": "dark"});
         app.invoke(channels::UI_SETTINGS_SET, set).unwrap();
         app.send(channels::SET_TURN_OFF_NOTIFICATIONS, json!(true));
+        // Sent, so there at once.
+        app.send(
+            channels::UI_SETTINGS_SET,
+            json!({"key": "language", "value": "\"ja\""}),
+        );
+        assert_eq!(app.store.language(), "ja");
+        app.send(channels::UI_SETTINGS_SET, json!({"key": "language"}));
         let ui = app.invoke(channels::UI_SETTINGS_GET, Value::Null).unwrap();
         assert_eq!(ui, json!({"theme": "dark", "turnOffNotifications": "true"}));
         host.clear();

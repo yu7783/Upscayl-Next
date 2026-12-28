@@ -1,4 +1,4 @@
-import { useAtom, useAtomValue } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import React, { useEffect, useMemo, useState } from "react";
 import { Tooltip } from "react-tooltip";
 import { themeChange } from "theme-change";
@@ -13,12 +13,26 @@ import {
   customWidthAtom,
   useCustomWidthAtom,
   multiModelModeAtom,
+  autoOptimizeAtom,
+  tileSizeAtom,
+  compressionAtom,
+  threadsAtom,
   selectedCompareModelsAtom,
   faceRestoreAtom,
   faceRestoreStrengthAtom,
   roiModeAtom,
   roiRectAtom,
+  selectedModelIdAtom,
+  ttaModeAtom,
+  gpuIdAtom,
+  autoPickAtom,
 } from "../../../atoms/user-settings-atom";
+import MediaSuggestion from "@/components/orca/media-suggestion";
+import TimeEstimateLine from "@/components/orca/time-estimate";
+import useImageEstimate from "@/components/hooks/use-image-estimate";
+import useModelName from "@/components/hooks/use-model-name";
+import { ORCA_AUTO_ID } from "@common/orca";
+import { resolveModelSettings } from "@common/model-profiles";
 import { FEATURE_FLAGS } from "@common/feature-flags";
 import { ELECTRON_COMMANDS } from "@common/electron-commands";
 import { FaceRestoreStatus } from "@common/types/types";
@@ -45,6 +59,8 @@ interface IProps {
     width: number | null;
     height: number | null;
   };
+  batchFolderPath: string;
+  batchFiles: string[];
   setSaveImageAs: React.Dispatch<React.SetStateAction<ImageFormat>>;
   setGpuId: React.Dispatch<React.SetStateAction<string>>;
 }
@@ -62,6 +78,8 @@ function UpscaylSteps({
   doubleUpscayl,
   setDoubleUpscayl,
   dimensions,
+  batchFolderPath,
+  batchFiles,
 }: IProps) {
   const [scale, setScale] = useAtom(scaleAtom);
   const [outputPath, setOutputPath] = useAtom(savedOutputPathAtom);
@@ -83,6 +101,54 @@ function UpscaylSteps({
   const roiRect = useAtomValue(roiRectAtom);
   const [faceRestoreStatus, setFaceRestoreStatus] =
     useState<FaceRestoreStatus | null>(null);
+
+  const [model, setModel] = useAtom(selectedModelIdAtom);
+  const ttaMode = useAtomValue(ttaModeAtom);
+  const gpuId = useAtomValue(gpuIdAtom);
+  const autoPick = useAtomValue(autoPickAtom);
+  const autoOptimize = useAtomValue(autoOptimizeAtom);
+  const setTileSize = useSetAtom(tileSizeAtom);
+  const setTTAMode = useSetAtom(ttaModeAtom);
+  const setCompression = useSetAtom(compressionAtom);
+  const setThreads = useSetAtom(threadsAtom);
+  const tileSize = useAtomValue(tileSizeAtom);
+  const compression = useAtomValue(compressionAtom);
+  const threads = useAtomValue(threadsAtom);
+  const modelName = useModelName();
+  const suggestionPath = batchMode ? batchFolderPath : imagePath;
+  const estimates = useImageEstimate({
+    batch: batchMode,
+    folder: batchFolderPath,
+    files: batchFiles,
+    includeSubfolders,
+    imagePath,
+    dimensions,
+    models:
+      multiModelMode && !batchMode ? selectedCompareModels : [String(model)],
+    scale,
+    double: doubleUpscayl,
+    tta: ttaMode,
+    gpuId,
+  });
+
+  /** As choosing it in the list does. */
+  const applySuggestion = (id: string) => {
+    setModel(id);
+    const next = resolveModelSettings(id, autoOptimize, {
+      scale,
+      tileSize: tileSize ?? 0,
+      ttaMode,
+      compression,
+      doubleUpscayl,
+      threads,
+    });
+    setScale(next.scale);
+    setTileSize(next.tileSize);
+    setTTAMode(next.ttaMode);
+    setCompression(next.compression);
+    setDoubleUpscayl(next.doubleUpscayl);
+    setThreads(next.threads);
+  };
 
   const logit = useLogger();
   const { toast } = useToast();
@@ -313,7 +379,23 @@ function UpscaylSteps({
           </p>
 
           <SelectModelDialog multiSelect={multiModelMode && !batchMode} />
+          {model === ORCA_AUTO_ID &&
+            autoPick &&
+            !(multiModelMode && !batchMode) && (
+              <p role="status" className="mt-2 text-xs text-base-content/70">
+                {t("ORCA.TOOK", { model: modelName(autoPick) })}
+              </p>
+            )}
         </div>
+
+        {!(multiModelMode && !batchMode) && (
+          <MediaSuggestion
+            path={suggestionPath}
+            selected={String(model)}
+            disabled={isProcessing}
+            onUse={applySuggestion}
+          />
+        )}
 
         <div className="flex items-center gap-1">
           <input
@@ -426,11 +508,13 @@ function UpscaylSteps({
             </div>
           )}
         </div>
-        {!FEATURE_FLAGS.APP_STORE_BUILD && (
-          <p className="mb-2 text-sm">
-            {!batchMode
-              ? t("APP.OUTPUT_PATH_SELECTION.DEFAULT_IMG_PATH")
-              : t("APP.OUTPUT_PATH_SELECTION.DEFAULT_FOLDER_PATH")}
+        {(outputPath || !FEATURE_FLAGS.APP_STORE_BUILD) && (
+          // The folder that will be used, also a remembered one.
+          <p className="mb-2 break-all text-sm">
+            {outputPath ||
+              (!batchMode
+                ? t("APP.OUTPUT_PATH_SELECTION.DEFAULT_IMG_PATH")
+                : t("APP.OUTPUT_PATH_SELECTION.DEFAULT_FOLDER_PATH"))}
           </p>
         )}
         <button
@@ -458,6 +542,7 @@ function UpscaylSteps({
             </span>
           </p>
         )}
+        <TimeEstimateLine requests={estimates} />
         <div className="flex flex-wrap gap-2">
           <button className="btn btn-secondary" onClick={handleStartClick}>
             {progress.length > 0

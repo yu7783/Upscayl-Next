@@ -1,0 +1,28 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Upscayl-Next contributors",
+    "homepage": "https://github.com/yu7783/Upscayl-Next",
+    "copyright": "AGPL-3.0, Upscayl-Next contributors",
+    "resources": {
+      "../target/stage/resources/": "resources/"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "perMachine",
+        "template": "nsis/installer.nsi",
+        "installerHooks": "nsis/hooks.nsh",
+        "languages": ["English", "Japanese", "SimpChinese", "Korean"],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "../build/anim/installerHeader.bmp",
+        "sidebarImage": "../build/anim/installerSidebar.bmp"
+      }
+    }
+  }
+}

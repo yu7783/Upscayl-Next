@@ -12,7 +12,7 @@ use upn_core::fallback::Tools;
 use upn_core::images::{run_gif, trash_files};
 use upn_core::jobs::JobKind;
 use upn_core::testing::{self, Call, RecordingHost, TempFolder};
-use upn_core::types::{MultiModelTrashPayload, VideoUpscaylPayload};
+use upn_core::types::{MultiModelTrashPayload, VideoProgressInfo, VideoUpscaylPayload};
 use upn_core::App;
 
 /// Any id with the extension of a Python model; the name says 4x.
@@ -559,11 +559,10 @@ fn a_gif_stays_an_animated_gif() {
     .unwrap();
     let job = f.app.jobs.start(JobKind::Interactive);
     let mut stages = Vec::new();
-    let done = run_gif(&f.app, &job, &payload, &mut |p| {
-        stages.push(p.stage.clone())
-    })
-    .unwrap()
-    .unwrap();
+    let mut report = |p: &VideoProgressInfo| stages.push(p.stage.clone());
+    let done = run_gif(&f.app, &job, &payload, &mut report, &mut |_| {})
+        .unwrap()
+        .unwrap();
     assert_eq!((done.container.as_str(), done.total_frames), ("gif", 3));
     assert_eq!(stages.last().map(String::as_str), Some("encoding"));
     let output = PathBuf::from(&done.output_path);
@@ -589,7 +588,7 @@ fn a_gif_stays_an_animated_gif() {
     assert!(contains(&output, b"NETSCAPE2.0\x03\x01\0\0"));
 
     f.app.jobs.stop(JobKind::Interactive);
-    assert!(run_gif(&f.app, &job, &payload, &mut |_| {})
+    assert!(run_gif(&f.app, &job, &payload, &mut |_| {}, &mut |_| {})
         .unwrap()
         .is_none());
     assert_eq!(
@@ -634,4 +633,155 @@ fn a_batch_on_the_engine_writes_every_picture() {
     assert_eq!(first.dimensions(), (48, 32));
     assert_eq!(first.get_pixel(0, 0).0[3], 0);
     assert_eq!(first.get_pixel(47, 0).0[3], 255);
+}
+
+/// A stand-in that reports and then hangs, for the model called `slow.pth`
+/// (`%~9`), until it is stopped.
+fn slow_fixture(name: &str) -> Fixture {
+    Fixture::with(
+        name,
+        "if \"%~9\"==\"slow.pth\" goto slow\r\ncopy /y \"%~3\" \"%~5\" >nul\r\nexit /b 0\r\n\
+         :slow\r\necho 10.00%% 1>&2\r\n\"%SystemRoot%\\System32\\ping.exe\" -n 8 127.0.0.1 >nul",
+        "if [ \"$9\" = slow.pth ]; then echo '10.00%' >&2; exec sleep 8; fi; cp \"$3\" \"$5\"",
+    )
+}
+
+/// Send, stop once `progress` arrived, and wait until the command has let go.
+fn stop_midway(f: &Fixture, channel: &str, payload: Value, progress: &str) {
+    f.host.clear();
+    f.app.send(channel, payload);
+    f.host.wait_for(progress);
+    f.app.send(ch::STOP, Value::Null);
+    f.app.quit();
+}
+
+#[test]
+fn stop_during_a_batch_leaves_nothing_behind() {
+    let f = slow_fixture("images-stop-batch");
+    let input = f.dir("in");
+    let out = f.dir("out");
+    picture(&input.join("a.png"), 8, 8);
+    picture(&input.join("b.png"), 8, 8);
+    let payload = settings(json!({
+        "batchFolderPath": text(&input), "outputPath": text(&out), "model": "slow.pth",
+    }));
+    stop_midway(
+        &f,
+        ch::FOLDER_UPSCAYL,
+        payload,
+        ch::FOLDER_UPSCAYL_PROGRESS_INFO,
+    );
+    assert!(f.errors().is_empty(), "{:?}", f.errors());
+    assert!(f.host.events(ch::FOLDER_UPSCAYL_DONE).is_empty());
+    assert!(files(&out).is_empty(), "{:?}", files(&out));
+    assert!(!out.join(".upscayl-tmp").exists());
+}
+
+#[test]
+fn stop_during_a_comparison_keeps_what_was_finished() {
+    let f = slow_fixture("images-stop-compare");
+    let out = f.dir("out");
+    let image = f.folder.path().join("a.png");
+    picture(&image, 8, 8);
+    let payload = settings(json!({
+        "imagePath": text(&image), "outputPath": text(&out),
+        "models": [MODEL, "slow.pth"],
+    }));
+    stop_midway(
+        &f,
+        ch::MULTI_MODEL_UPSCAYL,
+        payload,
+        ch::MULTI_MODEL_UPSCAYL_RESULT,
+    );
+    assert!(f.errors().is_empty(), "{:?}", f.errors());
+    let done = f.host.events(ch::MULTI_MODEL_UPSCAYL_DONE);
+    assert_eq!(done.len(), 1, "{done:?}");
+    assert_eq!(done[0]["stopped"], true);
+    assert_eq!(done[0]["results"].as_array().unwrap().len(), 1);
+    assert_eq!(files(&out), [format!("a_upscayl_4x_{MODEL}.png")]);
+}
+
+#[test]
+fn a_batch_that_cannot_start_leaves_no_temporary_folder() {
+    let f = Fixture::new("images-batch-no-model");
+    let input = f.dir("in");
+    let out = f.dir("out");
+    picture(&input.join("a.png"), 8, 8);
+    let payload = settings(json!({
+        "batchFolderPath": text(&input), "outputPath": text(&out), "model": "bad:name",
+    }));
+    f.run(ch::FOLDER_UPSCAYL, payload);
+    assert_eq!(f.errors().len(), 1);
+    assert!(!out.join(".upscayl-tmp").exists());
+}
+
+/// A crash can leave the temporary file of a comic behind.
+#[test]
+fn a_half_written_comic_is_not_an_input() {
+    let f = Fixture::new("images-comic-leftover");
+    let input = f.dir("in");
+    let out = f.dir("out");
+    std::fs::write(input.join(".upscayl-tmp-1a2b.cbz"), "half").unwrap();
+    picture(&input.join("a.png"), 8, 8);
+    let payload = settings(json!({"batchFolderPath": text(&input), "outputPath": text(&out)}));
+    f.run(ch::FOLDER_UPSCAYL, payload);
+    assert!(f.errors().is_empty(), "{:?}", f.errors());
+    assert!(f.texts(ch::UPSCAYL_WARNING).is_empty());
+}
+
+/// upscayl-bin for real, for what upn-engine cannot run.
+/// `cargo test -- --ignored`; needs a GPU.
+#[test]
+#[ignore]
+fn upscayl_bin_runs_through_the_fallback() {
+    use upn_core::fallback::{self, External};
+    use upn_core::models::{ModelSpec, Runtime};
+    let folder = TempFolder::new("images-binary");
+    let paths = testing::paths(folder.path());
+    let tools = Tools {
+        upscayl_bin: Some(paths.bin_dir().join("upscayl-bin.exe")),
+        ..Tools::default()
+    };
+    let input = folder.path().join("入力 photo.png");
+    picture(&input, 32, 24);
+    let output = folder.path().join("out.png");
+    let request = External {
+        input,
+        output: output.clone(),
+        model: ModelSpec {
+            id: "upscayl-lite-4x".into(),
+            dir: paths.resources.join("models"),
+            runtime: Runtime::Ncnn,
+        },
+        format: upn_core::types::ImageFormat::Png,
+        size: upn_core::upscale::Size::Scale(2),
+        compression: 0,
+        tile: 0,
+        tta: false,
+        gpu: String::new(),
+        threads: None,
+    };
+    let job = upn_core::jobs::Jobs::default().start(JobKind::Interactive);
+    let mut seen = Vec::new();
+    fallback::run(&tools, &job, &request, &mut |event| {
+        seen.push(format!("{event:?}"))
+    })
+    .unwrap();
+    println!("{seen:?}");
+    assert_eq!(size(&output), (64, 48));
+}
+
+/// A real move to the recycle bin. `cargo test -- --ignored`.
+#[test]
+#[ignore]
+fn a_discarded_file_goes_to_the_recycle_bin() {
+    let folder = TempFolder::new("images-recycle");
+    let file = folder.path().join("upn-recycle-test.png");
+    picture(&file, 4, 4);
+    let result = trash_files(&MultiModelTrashPayload {
+        file_paths: vec![text(&file)],
+        protected_paths: Vec::new(),
+    });
+    assert!(result.failed.is_empty(), "{:?}", result.failed[0].error);
+    assert!(!file.exists());
 }

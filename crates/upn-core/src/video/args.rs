@@ -109,12 +109,18 @@ pub fn decode(request: &Decode, hardware: bool) -> Args {
         "0",
     ]);
     if hardware {
-        args.add(["-hwaccel", "auto"]);
+        // Not "auto" on Windows: it may decode with compute shaders (Vulkan),
+        // which the upscaler then has to wait for. This one only uses the video
+        // engine and leaves other codecs to the CPU.
+        let how = if cfg!(windows) { "d3d11va" } else { "auto" };
+        args.add(["-hwaccel", how]);
     }
     args.seek(request.trim.map(|t| t.start));
     args.add(["-i"]).path(request.input);
     args.length(request.trim.map(|t| t.end - t.start));
-    let mut filters = vec![format!("fps={}", request.fps)];
+    // From time 0: a picture that starts after the sound is held until then,
+    // else all of it would run early.
+    let mut filters = vec![format!("fps={}:start_time=0", request.fps)];
     filters.extend(color_filters(request.color, request.tone_map, request.size));
     args.add(["-map", &format!("0:{}", request.stream)]);
     args.add(["-vf", &filters.join(",")]);
@@ -194,11 +200,22 @@ impl Profile {
 /// the profile or a hardware one.
 fn video_codec(profile: &Profile, encoder: &str) -> Vec<String> {
     if profile.quality == LOSSLESS {
-        let how = match encoder {
-            "libvpx-vp9" => ["-lossless", "1"],
-            _ => ["-qp", "0"],
+        // As fast as each encoder allows: only the bytes matter.
+        let how: &[&str] = match encoder {
+            "libvpx-vp9" => &[
+                "-lossless",
+                "1",
+                "-deadline",
+                "realtime",
+                "-cpu-used",
+                "8",
+                "-row-mt",
+                "1",
+            ],
+            _ => &["-qp", "0", "-preset", "ultrafast"],
         };
-        return ["-c:v", encoder, how[0], how[1]].map(String::from).to_vec();
+        let args = ["-c:v", encoder];
+        return args.iter().chain(how).map(|s| s.to_string()).collect();
     }
     let q = profile.quality;
     let hevc = profile.codec == "h265";

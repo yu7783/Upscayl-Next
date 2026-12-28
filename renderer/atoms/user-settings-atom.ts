@@ -5,6 +5,8 @@ import {
   VideoCodec,
   FfmpegInstallProgress,
   VideoContainerFormat,
+  VideoDifferential,
+  VideoSegment,
   VideoIntermediateFormat,
   VideoInterpolationFactor,
   VideoProgressInfo,
@@ -157,6 +159,27 @@ export const videoResumableAtom = atomWithStorage<boolean>(
   "videoResumable",
   true,
 );
+
+/** The video tab has its own model and scale, apart from the pictures. */
+export const selectedVideoModelIdAtom = atomWithStorage<string>(
+  "selectedVideoModelId",
+  "orca-sr-auto-x2",
+);
+export const videoScaleAtom = atomWithStorage<string>("videoScale", "2");
+export const videoDifferentialAtom = atomWithStorage<VideoDifferential>(
+  "videoDifferential",
+  "exact",
+);
+
+/** What "Automatic" took for the last picture job. */
+export const autoPickAtom = atom("");
+
+/** Show a preview of the visible part while settings are changed. */
+export const livePreviewAtom = atom(false);
+
+/** The finished parts of the running video job, and what they were made from. */
+export const videoSegmentsAtom = atom<VideoSegment[]>([]);
+export const videoWatchSourceAtom = atom({ path: "", offset: 0 });
 
 export const videoBatchModeAtom = atom<boolean>(false);
 export const videoBatchPathsAtom = atom<string[]>([]);

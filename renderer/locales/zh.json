@@ -335,5 +335,66 @@
     "MODEL_TITLE": "Model",
     "START_BUTTON": "Upscale Video",
     "SUCCESS_TITLE": "Video upscaled successfully"
+  },
+  "ORCA": {
+    "GROUP_TITLE": "Orca SR",
+    "AUTO_PICTURE": "自动",
+    "AUTO_PICTURE_DESCRIPTION": "查看每个文件并选择合适的模型。",
+    "AUTO_DESCRIPTION": "根据视频的各个部分混合使用 Orca SR 模型。",
+    "CORE_DESCRIPTION": "我们的通用 2 倍模型。",
+    "REAL_DESCRIPTION": "适用于实拍影像（2 倍）。",
+    "ANIME_DESCRIPTION": "适用于动漫和插画（2 倍）。",
+    "TOOK": "自动选择了：{model}",
+    "ANALYZE_FAILED": "无法分析该文件，因此使用此模型：{model}",
+    "AUTO": "Orca SR Auto",
+    "CORE": "Orca SR Core",
+    "REAL": "Orca SR Real",
+    "ANIME": "Orca SR Anime"
+  },
+  "SUGGEST": {
+    "PHOTO": "看起来是照片。",
+    "ANIME": "看起来是插画或动漫。",
+    "TEXT": "看起来是文字或屏幕截图。",
+    "MIXED": "内容混合，或难以判断。",
+    "MODEL": "建议的模型：{model}",
+    "AUTO_WILL_USE": "自动模式将使用：{model}",
+    "USE": "使用此模型",
+    "IN_USE": "已选择此模型。"
+  },
+  "ESTIMATE": {
+    "TIME": "预计时间：约 {time}",
+    "ROUGH": "这是粗略估计，完成几个任务后会更准确。"
+  },
+  "PREVIEW": {
+    "SWITCH": "实时预览",
+    "LABEL": "可见区域的实时预览",
+    "HINT": "拖动或使用方向键移动，使用鼠标滚轮或 + 和 - 缩放。",
+    "WORKING": "正在生成预览...",
+    "TOO_SLOW": "此模型太慢，无法实时预览。请开始任务查看结果。",
+    "FAILED": "预览失败：{error}",
+    "ZOOM_IN": "放大",
+    "ZOOM_OUT": "缩小",
+    "ORIGINAL": "显示原图",
+    "RESULT_ALT": "放大后的预览"
+  },
+  "WATCH": {
+    "TITLE": "处理时观看",
+    "SOURCE": "原视频",
+    "UPSCALED": "放大后",
+    "PART": "第 {number} 段",
+    "AGAIN": "从头播放",
+    "WAITING": "正在等待下一段...",
+    "UNPLAYABLE": "此处无法播放该视频格式。任务完成后即可观看。"
+  },
+  "DIFFERENTIAL": {
+    "TITLE": "差分处理",
+    "OFF": "关闭",
+    "OFF_HELP": "每一帧都完整处理。",
+    "EXACT": "仅完全相同",
+    "EXACT_HELP": "复用没有变化的部分。结果与关闭时相同。",
+    "NOISE": "忽略噪点",
+    "NOISE_HELP": "很小的变化也视为没有变化。速度更快，但细微颗粒可能丢失。",
+    "MODELS_USED": "使用的模型：{list}",
+    "REUSED": "复用：{percent}%"
   }
 }

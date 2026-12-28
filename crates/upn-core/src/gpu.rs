@@ -14,9 +14,11 @@ use serde_json::{json, Map, Value};
 use upn_engine::gpu::{default_gpu, list, Gpu, GpuInfo, GpuKind};
 use upn_engine::graph::Graph;
 use upn_engine::measure;
+use upn_engine::ncnn::Layer;
 use upn_engine::runner::{conv_shaders, Model, Tuning};
 use upn_engine::upscale::Upscaler;
 
+use crate::family::{self, Members, Mix, AUTO_ID};
 use crate::jobs::{lock, JobContext, JobKind};
 use crate::models::ModelSpec;
 use crate::{Error, Result};
@@ -54,14 +56,63 @@ struct Key {
     stamp: Option<(u64, SystemTime)>,
 }
 
+fn stamp(file: &Path) -> Option<(u64, SystemTime)> {
+    let meta = std::fs::metadata(file).ok()?;
+    Some((meta.len(), meta.modified().ok()?))
+}
+
+/// The weights of a model family in memory and the mixtures made from them.
+struct Family {
+    members: Members,
+    stamps: Vec<Option<(u64, SystemTime)>>,
+    core: Vec<Layer>,
+    real: Option<Vec<Layer>>,
+    anime: Option<Vec<Layer>>,
+    /// Never more than the 15 mixtures in quarters.
+    mixed: HashMap<Mix, Rc<Graph>>,
+}
+
+impl Family {
+    fn stamps(members: &Members) -> Vec<Option<(u64, SystemTime)>> {
+        let core = members.dir.join(format!("{}.bin", members.core));
+        std::iter::once(core)
+            .chain(family::files(members))
+            .map(|file| stamp(&file))
+            .collect()
+    }
+
+    fn load(members: &Members) -> upn_engine::Result<Family> {
+        let layers = |name: &String| upn_engine::ncnn::load(&members.dir, name);
+        Ok(Family {
+            stamps: Family::stamps(members),
+            core: layers(&members.core)?,
+            real: members.real.as_ref().map(layers).transpose()?,
+            anime: members.anime.as_ref().map(layers).transpose()?,
+            members: members.clone(),
+            mixed: HashMap::new(),
+        })
+    }
+
+    fn graph(&mut self, mix: Mix) -> Result<Rc<Graph>> {
+        if let Some(graph) = self.mixed.get(&mix) {
+            return Ok(graph.clone());
+        }
+        let layers = family::mix(&self.core, self.real.as_deref(), self.anime.as_deref(), mix)?;
+        let graph = Rc::new(Graph::new(&layers)?);
+        self.mixed.insert(mix, graph.clone());
+        Ok(graph)
+    }
+}
+
 /// What the GPU thread keeps between pieces of work.
 pub(crate) struct State {
     index: usize,
     data: PathBuf,
     tune: bool,
     gpu: Option<(Gpu, Tuning)>,
-    /// The latest last.
-    models: Vec<(Key, Upscaler)>,
+    /// The latest last, with the mixture that its weights hold.
+    models: Vec<(Key, Upscaler, Mix)>,
+    family: Option<Family>,
     /// The job whose work ended in a GPU failure, and that failure. The rest of
     /// the job fails too; the next job opens the GPU again.
     failed: Option<(u64, Error)>,
@@ -77,6 +128,7 @@ impl State {
             tune,
             gpu: None,
             models: Vec::new(),
+            family: None,
             failed: None,
             broken: false,
         }
@@ -106,15 +158,13 @@ impl State {
     /// The upscaler of a model, loaded if needed.
     pub(crate) fn upscaler(&mut self, model: &ModelSpec) -> Result<&mut Upscaler> {
         let name = model.ncnn_name().to_string();
-        let stamp = std::fs::metadata(model.dir.join(format!("{name}.bin")))
-            .ok()
-            .and_then(|m| Some((m.len(), m.modified().ok()?)));
+        let file = model.dir.join(format!("{name}.bin"));
         let key = Key {
             dir: model.dir.clone(),
+            stamp: stamp(&file),
             name,
-            stamp,
         };
-        let found = self.models.iter().position(|(other, _)| *other == key);
+        let found = self.models.iter().position(|(other, ..)| *other == key);
         let entry = match found {
             Some(at) => self.models.remove(at),
             None => {
@@ -125,12 +175,61 @@ impl State {
                 }
                 let (gpu, tuning) = self.open()?;
                 let loaded: Rc<Model> = self.note(Model::new(&gpu, graph, tuning))?;
-                (key, Upscaler::new(&gpu, loaded))
+                (key, Upscaler::new(&gpu, loaded), Mix::default())
             }
         };
         self.models.push(entry);
         let last = self.models.len() - 1;
         Ok(&mut self.models[last].1)
+    }
+
+    /// The upscaler of the automatic mixture: one loaded model whose weights
+    /// are written over when the mixture changes, which costs about a
+    /// millisecond instead of a new model and its plans.
+    pub(crate) fn mixture(&mut self, members: &Members, mix: Mix) -> Result<&mut Upscaler> {
+        let current = self.family.as_ref().is_some_and(|family| {
+            family.members == *members && family.stamps == Family::stamps(members)
+        });
+        if !current {
+            self.models.retain(|(key, ..)| key.name != AUTO_ID);
+            self.family = None;
+            self.family = Some(self.note(Family::load(members))?);
+        }
+        let key = Key {
+            dir: members.dir.clone(),
+            name: AUTO_ID.to_string(),
+            stamp: None,
+        };
+        let found = self.models.iter().position(|(other, ..)| *other == key);
+        let entry = match found {
+            Some(at) => self.models.remove(at),
+            None => {
+                let graph = self.family_graph(Mix::default())?;
+                if self.models.len() >= MODELS {
+                    self.models.remove(0);
+                }
+                let (gpu, tuning) = self.open()?;
+                let graph = Graph::clone(&graph);
+                let loaded: Rc<Model> = self.note(Model::new(&gpu, graph, tuning))?;
+                (key, Upscaler::new(&gpu, loaded), Mix::default())
+            }
+        };
+        self.models.push(entry);
+        let last = self.models.len() - 1;
+        if self.models[last].2 != mix {
+            let graph = self.family_graph(mix)?;
+            let done = self.models[last].1.set_weights(&graph);
+            self.note(done)?;
+            self.models[last].2 = mix;
+        }
+        Ok(&mut self.models[last].1)
+    }
+
+    fn family_graph(&mut self, mix: Mix) -> Result<Rc<Graph>> {
+        match &mut self.family {
+            Some(family) => family.graph(mix),
+            None => Err(Error::failed("The model family is not loaded.")),
+        }
     }
 
     /// Free the other models, after the GPU ran out of memory.

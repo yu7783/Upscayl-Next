@@ -8,7 +8,10 @@ import {
   customWidthAtom,
   progressAtom,
   savedOutputPathAtom,
-  scaleAtom,
+  gpuIdAtom,
+  selectedVideoModelIdAtom,
+  videoDifferentialAtom,
+  videoScaleAtom,
   ttaModeAtom,
   useCustomWidthAtom,
   videoBatchModeAtom,
@@ -48,6 +51,10 @@ import { SelectImageScale } from "../settings-tab/select-image-scale";
 import FfmpegNotice from "@/components/video/ffmpeg-notice";
 import { isGifPath } from "@common/gif-helpers";
 import RecipeBar from "../recipe-bar";
+import DifferentialSelect from "@/components/orca/differential-select";
+import MediaSuggestion from "@/components/orca/media-suggestion";
+import TimeEstimateLine from "@/components/orca/time-estimate";
+import useVideoEstimate from "@/components/hooks/use-video-estimate";
 
 type VideoTabProps = {
   videoPath: string;
@@ -108,7 +115,9 @@ const VideoTab = ({
   const t = useAtomValue(translationAtom);
   const logit = useLogger();
   const { toast } = useToast();
-  const [scale, setScale] = useAtom(scaleAtom);
+  const [scale, setScale] = useAtom(videoScaleAtom);
+  const [model, setModel] = useAtom(selectedVideoModelIdAtom);
+  const gpuId = useAtomValue(gpuIdAtom);
   const [outputPath, setOutputPath] = useAtom(savedOutputPathAtom);
   const progress = useAtomValue(progressAtom);
   const videoProgress = useAtomValue(videoProgressAtom);
@@ -156,6 +165,17 @@ const VideoTab = ({
       customWidth,
     });
   }, [videoInfo, scale, useCustomWidth, customWidth]);
+
+  const estimates = useVideoEstimate({
+    paths: videoBatchMode ? videoBatchPaths : videoPath ? [videoPath] : [],
+    info: videoBatchMode ? null : videoInfo,
+    trimStart: videoBatchMode ? "" : trimStart,
+    trimEnd: videoBatchMode ? "" : trimEnd,
+    model,
+    scale,
+    tta: ttaMode,
+    gpuId,
+  });
 
   const outputHandler = async () => {
     const path = await window.electron.invoke(ELECTRON_COMMANDS.SELECT_FOLDER);
@@ -473,8 +493,17 @@ const VideoTab = ({
       <div className="animate-step-in flex flex-col gap-3">
         <div>
           <p className="step-heading">{t("VIDEO_UPSCAYL.MODEL_TITLE")}</p>
-          <SelectModelDialog />
+          <SelectModelDialog video />
         </div>
+        {!videoBatchMode && (
+          <MediaSuggestion
+            path={videoPath}
+            selected={model}
+            video
+            disabled={isRunning}
+            onUse={setModel}
+          />
+        )}
         <SelectImageScale scale={scale} setScale={setScale} hideInfo />
       </div>
 
@@ -616,6 +645,8 @@ const VideoTab = ({
               />
             </label>
 
+            <DifferentialSelect disabled={isRunning} />
+
             <label className="flex cursor-pointer items-center justify-between text-xs">
               <span className="text-base-content/80">
                 {t("VIDEO_UPSCAYL.RESUMABLE_LABEL")}
@@ -685,6 +716,8 @@ const VideoTab = ({
             </button>
           </div>
         )}
+
+        <TimeEstimateLine requests={estimates} />
 
         <div className="flex flex-wrap gap-2">
           <button

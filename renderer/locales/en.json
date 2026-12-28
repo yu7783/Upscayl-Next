@@ -554,5 +554,66 @@
     "STATUS_CANCELLED": "Cancelled",
     "WARNINGS": "Warnings ({count})",
     "SHOW_OUTPUT": "Show Output"
+  },
+  "ORCA": {
+    "GROUP_TITLE": "Orca SR",
+    "AUTO_PICTURE": "Automatic",
+    "AUTO_PICTURE_DESCRIPTION": "Looks at each file and picks a suitable model.",
+    "AUTO_DESCRIPTION": "Mixes the Orca SR models to match each part of the video.",
+    "CORE_DESCRIPTION": "Our general 2x model.",
+    "REAL_DESCRIPTION": "For filmed, real footage (2x).",
+    "ANIME_DESCRIPTION": "For anime and drawings (2x).",
+    "TOOK": "Automatic used: {model}",
+    "ANALYZE_FAILED": "The file could not be looked at, so this model is used: {model}",
+    "AUTO": "Orca SR Auto",
+    "CORE": "Orca SR Core",
+    "REAL": "Orca SR Real",
+    "ANIME": "Orca SR Anime"
+  },
+  "SUGGEST": {
+    "PHOTO": "This looks like a photo.",
+    "ANIME": "This looks like a drawing or anime.",
+    "TEXT": "This looks like text or a screen capture.",
+    "MIXED": "This is a mix, or hard to tell.",
+    "MODEL": "Suggested model: {model}",
+    "AUTO_WILL_USE": "Automatic will use: {model}",
+    "USE": "Use this model",
+    "IN_USE": "This model is already chosen."
+  },
+  "ESTIMATE": {
+    "TIME": "Estimated time: about {time}",
+    "ROUGH": "A rough first guess. It gets better after a few jobs."
+  },
+  "PREVIEW": {
+    "SWITCH": "Live preview",
+    "LABEL": "Live preview of the visible part",
+    "HINT": "Drag or use the arrow keys to move. Use the mouse wheel or + and - to zoom.",
+    "WORKING": "Making the preview...",
+    "TOO_SLOW": "This model is too slow for a live preview. Start the job to see the result.",
+    "FAILED": "The preview failed: {error}",
+    "ZOOM_IN": "Zoom in",
+    "ZOOM_OUT": "Zoom out",
+    "ORIGINAL": "Show original",
+    "RESULT_ALT": "Upscaled preview"
+  },
+  "WATCH": {
+    "TITLE": "Watch while processing",
+    "SOURCE": "Source",
+    "UPSCALED": "Upscaled",
+    "PART": "Part {number}",
+    "AGAIN": "Play from the start",
+    "WAITING": "Waiting for the next part...",
+    "UNPLAYABLE": "This video format cannot be played here. You can watch it when the job is done."
+  },
+  "DIFFERENTIAL": {
+    "TITLE": "Differential processing",
+    "OFF": "Off",
+    "OFF_HELP": "Every frame is processed in full.",
+    "EXACT": "Exact changes only",
+    "EXACT_HELP": "Parts that did not change are reused. The result is the same as with Off.",
+    "NOISE": "Ignore noise",
+    "NOISE_HELP": "Very small changes also count as unchanged. Faster, but fine grain may be lost.",
+    "MODELS_USED": "Models used: {list}",
+    "REUSED": "Reused: {percent}%"
   }
 }
