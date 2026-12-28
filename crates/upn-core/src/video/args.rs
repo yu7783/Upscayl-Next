@@ -513,7 +513,18 @@ mod tests {
         assert!(trim_range(Some(0.0), Some(9.99), 10.0).is_none());
         let t = trim_range(Some(2.0), Some(99.0), 10.0).unwrap();
         assert_eq!((t.start, t.end), (2.0, 10.0));
-        assert!(is_empty_range(Some(11.0), None, 10.0));
+        // Would otherwise process everything.
+        for (start, end) in [
+            (11.0, None),
+            (10.0, None),
+            (5.0, Some(5.0)),
+            (7.0, Some(3.0)),
+        ] {
+            assert!(is_empty_range(Some(start), end, 10.0), "{start} {end:?}");
+        }
+        assert!(!is_empty_range(None, None, 10.0));
+        assert!(!is_empty_range(Some(5.0), Some(999.0), 10.0));
+        assert!(!is_empty_range(Some(5.0), None, 0.0));
         let name = output_name(Path::new("a b.mov"), "m", "2x", 2, Some(t), "mp4");
         assert_eq!(name, "a b_upscayl_m_2x_2xfps_2s-10s.mp4");
         assert_eq!(

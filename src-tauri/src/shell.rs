@@ -26,10 +26,10 @@ pub fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window(MAIN)
 }
 
-/// Only web and mail links go to the system: other kinds can start programs.
+/// Only web and mail links go to the system (`upn_core::links`).
 pub fn open_in_browser(url: &Url) {
-    if matches!(url.scheme(), "https" | "http" | "mailto") {
-        let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
+    if let Some(url) = upn_core::links::external_url(url.as_str()) {
+        let _ = tauri_plugin_opener::open_url(url, None::<&str>);
     }
 }
 

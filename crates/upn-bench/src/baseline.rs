@@ -101,7 +101,7 @@ impl Baseline {
             let path = input.join(format!("frame_{index:08}.jpg"));
             rgb.save(path)?;
         }
-        // getVideoThreadCount() in common/video-upscayl-helpers.ts
+        // The threads that version 2 gave upscayl-bin for video frames.
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
         let (load, save) = ((cores / 2).clamp(1, 4), cores.div_ceil(2).clamp(2, 6));
         let threads = format!("{load}:{}:{save}", cores.min(2));

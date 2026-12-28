@@ -42,6 +42,7 @@ pub mod gpu;
 pub mod host;
 pub mod images;
 pub mod jobs;
+pub mod links;
 pub mod models;
 pub mod opened;
 pub mod output;

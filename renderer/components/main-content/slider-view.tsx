@@ -42,9 +42,11 @@ const SliderView = ({
       onMouseLeave={() => setIsHovered(false)}
       itemOne={
         <>
-          <p className="pointer-events-none absolute bottom-2 left-2 z-10 rounded-md bg-black/70 px-2 py-1 text-xs font-medium text-white backdrop-blur-sm">
-            {resolvedLeftLabel}
-          </p>
+          <div className="pointer-events-none absolute bottom-2 left-2 z-10 flex w-2/5">
+            <p className="max-w-full break-words rounded-md bg-black/70 px-2 py-1 text-xs font-medium text-white backdrop-blur-sm">
+              {resolvedLeftLabel}
+            </p>
+          </div>
 
           <img
             /* USE REGEX TO GET THE FILENAME AND ENCODE IT INTO PROPER FORM IN ORDER TO AVOID ERRORS DUE TO SPECIAL CHARACTERS */
@@ -63,9 +65,11 @@ const SliderView = ({
       }
       itemTwo={
         <>
-          <p className="pointer-events-none absolute bottom-2 right-2 z-10 rounded-md bg-black/70 px-2 py-1 text-xs font-medium text-white backdrop-blur-sm">
-            {resolvedRightLabel}
-          </p>
+          <div className="pointer-events-none absolute bottom-2 right-2 z-10 flex w-2/5 justify-end">
+            <p className="text-right max-w-full break-words rounded-md bg-black/70 px-2 py-1 text-xs font-medium text-white backdrop-blur-sm">
+              {resolvedRightLabel}
+            </p>
+          </div>
           <img
             /* USE REGEX TO GET THE FILENAME AND ENCODE IT INTO PROPER FORM IN ORDER TO AVOID ERRORS DUE TO SPECIAL CHARACTERS */
             src={upscaledImageUrl}

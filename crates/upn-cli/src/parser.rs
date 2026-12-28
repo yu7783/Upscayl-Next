@@ -1,4 +1,4 @@
-//! The arguments of the command line, ported from `common/cli-parser.ts`.
+//! The arguments of the command line, as version 2 read them.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {

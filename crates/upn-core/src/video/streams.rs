@@ -1,5 +1,5 @@
 //! Which audio, subtitle and attachment streams of the original go into the
-//! result (`common/media-streams.ts` of version 2).
+//! result, by the rules of version 2.
 
 use crate::types::SourceStreams;
 

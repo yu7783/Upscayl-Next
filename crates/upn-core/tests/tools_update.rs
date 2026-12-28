@@ -293,6 +293,30 @@ fn folder_installs_are_staged_listed_and_handed_to_the_script() {
     assert!(!script.contains("@@"));
 }
 
+/// Checked on the text; the test with Windows PowerShell does not start anything.
+#[test]
+fn a_failed_update_starts_the_old_version_and_says_so() {
+    let script = tools::update_script(&tools::UpdateScript {
+        install_dir: Path::new("i"),
+        stage_dir: Path::new("s"),
+        backup_dir: Path::new("b"),
+        work_dir: Path::new("w"),
+        exe_name: "e.exe",
+        version: "1",
+        app_pid: 1,
+        log_path: Path::new("l"),
+        wait_seconds: 2,
+        launch: true,
+        failure_message: Some("did not work"),
+    });
+    let at = |part: &str| script.find(part).unwrap_or_else(|| panic!("{part}"));
+    // The app waits for this file, so it must come before the script waits.
+    assert!(at("started") < at("Wait-Process"));
+    // After the restore, whether it failed or not.
+    assert!(at("Move-Retry $step.Backup $step.Target") < at("Start-Process -FilePath $exe"));
+    assert!(script.contains("if ($failed)") && script.contains("did not work"));
+}
+
 /// Run the update script with Windows PowerShell on folders of the test. It only
 /// reads the registry: no entry points at this folder.
 #[cfg(windows)]

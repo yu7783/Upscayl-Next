@@ -619,6 +619,85 @@ fn pictures_through_files() {
     assert_eq!(sessions.as_array().map(Vec::len), Some(1));
 }
 
+/// A program that reports success and writes nothing, and a result that cannot
+/// be put together at the very end.
+#[test]
+fn a_run_that_fails_late_leaves_no_video() {
+    let Some(t) = setup("video-late") else {
+        return;
+    };
+    let input = t.clip("in.mp4", 20);
+    // Results and half written ones, next to the source.
+    let videos = || {
+        std::fs::read_dir(t.folder.path())
+            .unwrap()
+            .filter(|e| e.as_ref().unwrap().path().extension() == Some("mkv".as_ref()))
+            .count()
+    };
+    let payload = t.payload(&input);
+    for stop in [false, true] {
+        let job = t.app.jobs.start(JobKind::Queue);
+        let sessions = t.app.paths.data.join("video-sessions");
+        let mut reached = false;
+        let outcome = upscale_video(
+            &t.app,
+            &job,
+            &payload,
+            &mut |info| {
+                if info.message != "Finalizing video..." {
+                    return;
+                }
+                reached = true;
+                if stop {
+                    t.app.jobs.stop(JobKind::Queue);
+                    return;
+                }
+                // Like a disk that lost what was written.
+                let id = info.session_id.as_ref().unwrap();
+                let segments = sessions.join(id).join("segments");
+                for entry in std::fs::read_dir(segments).unwrap() {
+                    std::fs::write(entry.unwrap().path(), "lost").unwrap();
+                }
+            },
+            &mut |_| {},
+        );
+        t.app.jobs.finish(&job);
+        assert!(reached);
+        if stop {
+            assert!(outcome.unwrap().is_none());
+        } else {
+            assert!(outcome.is_err());
+        }
+        assert_eq!(videos(), 0, "stop: {stop}");
+    }
+
+    let silent = testing::script(t.folder.path(), "silent", "exit /b 0", "exit 0");
+    let models = t.folder.path().join("models");
+    std::fs::create_dir_all(&models).unwrap();
+    std::fs::write(
+        models.join("strange-x2.param"),
+        "7767517\n2 2\nInput data 0 1 data\nMystery m 1 1 data out\n",
+    )
+    .unwrap();
+    std::fs::write(models.join("strange-x2.bin"), "").unwrap();
+    let path = serde_json::to_string(models.to_str().unwrap()).unwrap();
+    t.app
+        .store
+        .set_ui(Some("customModelsPath"), Some(&path))
+        .unwrap();
+    t.app.upscalers.set_tools(Tools {
+        upscayl_bin: Some(silent),
+        ..Default::default()
+    });
+    let mut payload = payload;
+    payload.model = "strange-x2".into();
+    let job = t.app.jobs.start(JobKind::Queue);
+    let error = upscale_video(&t.app, &job, &payload, &mut |_| {}, &mut |_| {});
+    let error = error.unwrap_err().to_string();
+    assert!(error.contains("was not produced"), "{error}");
+    assert_eq!(videos(), 0);
+}
+
 #[test]
 fn commands_report_to_the_page() {
     let Some(t) = setup("video-commands") else {

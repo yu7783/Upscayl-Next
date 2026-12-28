@@ -71,7 +71,13 @@ pub fn find_python(paths: &Paths) -> Option<PathBuf> {
     } else {
         "bin/python"
     };
-    if let Some(found) = venvs.iter().map(|v| v.join(inside)).find(|p| p.is_file()) {
+    let found = venvs
+        .iter()
+        // An empty variable must not turn into the current folder.
+        .filter(|venv| venv.is_absolute())
+        .map(|venv| venv.join(inside))
+        .find(|python| python.is_file());
+    if let Some(found) = found {
         return Some(found);
     }
     let names: [&str; 2] = if cfg!(windows) {

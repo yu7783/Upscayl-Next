@@ -115,7 +115,7 @@ export function OnboardingDialog() {
         if (!e) localStorage.setItem("showOnboarding", JSON.stringify(false));
       }}
     >
-      <DialogContent className="flex h-[80%] w-full max-w-[80%] flex-col items-center justify-center">
+      <DialogContent className="flex min-h-[80%] w-full max-w-[80%] flex-col items-center justify-center p-4 md:p-6">
         <DialogHeader>
           <DialogTitle className="text-center text-4xl">
             {currentStepData.title}
@@ -128,8 +128,8 @@ export function OnboardingDialog() {
         {currentStepData.configurationOptions && (
           <div
             className={cn(
-              "flex h-full w-full flex-col rounded-sm bg-primary p-8",
-              "h-auto w-auto gap-8",
+              "flex h-full w-full flex-col rounded-sm bg-primary p-4 md:p-8",
+              "h-auto w-auto max-w-full gap-4 md:gap-8",
             )}
           >
             {currentStepData.configurationOptions.map((option) => (
@@ -140,7 +140,7 @@ export function OnboardingDialog() {
                 {option.label && (
                   <label
                     htmlFor={option.key}
-                    className="text-nowrap text-left text-sm uppercase text-primary-content"
+                    className="text-left text-sm uppercase text-primary-content"
                   >
                     {option.label}
                   </label>

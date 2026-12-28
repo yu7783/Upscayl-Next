@@ -31,23 +31,10 @@ body:
   validations:
     required: true
 
-- type: dropdown
-  attributes:
-    label: Platform
-    description: 🧑‍💻 What operating system or distribution platform do you use? Select the last one that applies.
-    options:
-      - Linux
-      - Mac App Store
-      - Mac DMG / Homebrew
-      - Flatpak
-      - Windows
-  validations:
-    required: true
-
 - type: input
   attributes:
-    label: OS Version
-    description: "✍️ For example: Ubuntu 22.04.03, macOS 12.7.3, Windows 11 23H2"
+    label: Windows Version
+    description: "✍️ Upscayl-Next runs on Windows only. For example: Windows 11 23H2"
   validations:
     required: true
 

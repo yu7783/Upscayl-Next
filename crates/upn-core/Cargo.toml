@@ -21,6 +21,7 @@ webp = { version = "0.3", default-features = false }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 encoding_rs = "0.8"
 trash = "5"
+url = "2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
