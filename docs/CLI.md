@@ -4,26 +4,39 @@ Upscayl-Next includes a command-line interface for automation, scripting, and he
 
 ## Running the CLI
 
-From the repository (after `npm run tsc` or `npm run build`):
+The command line is part of the app:
 
 ```bash
-node export/cli/upscayl-cli.js --help
-# or via npm script
-npm run cli -- --help
+Upscayl-Next.exe --cli image -i photo.jpg -o ./out -m high-fidelity-4x -s 4
 ```
 
-You can also invoke headless CLI mode through the Electron app binary by passing `--cli`:
+From the repository, the same commands are a program of their own:
 
 ```bash
-Upscayl-Next --cli image -i photo.jpg -o ./out -m high-fidelity-4x -s 4
+cargo run --release -p upn-cli -- --help
 ```
+
+It is called `upscayl-next-cli`; the examples below write `upscayl-next`.
+
+On Windows the app is not a console program, so a shell does not wait for it on
+its own:
+
+- cmd: at the prompt use `start /wait "" Upscayl-Next.exe --cli ...`. Batch
+  files wait anyway.
+- PowerShell: pipe the output, for example `... | Out-Host` or
+  `... | Out-File log.txt`. That waits and sets `$LASTEXITCODE`. A plain
+  `> log.txt` leaves the file empty.
+
+Ctrl+C stops the run, ends the programs it started and removes half written
+files.
 
 Every option that takes a value needs one, and numbers out of range are errors
 (exit code 2). Write a value that starts with `-` as `--option=value`.
 
 Tools are searched in `PATH` by absolute folder only, never in the current
 folder. `UPSCAYL_BIN`, `UPSCAYL_PYTHON`, `FFMPEG_PATH` and `FFPROBE_PATH`
-override the search.
+override the search. upscayl-bin is only needed for models that the built-in
+engine cannot run.
 
 ## Commands
 

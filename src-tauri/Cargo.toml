@@ -11,6 +11,7 @@ name = "Upscayl-Next"
 path = "src/main.rs"
 
 [dependencies]
+upn-cli = { path = "../crates/upn-cli" }
 upn-core = { path = "../crates/upn-core" }
 serde_json = "1"
 tauri = { version = "=2.13.1", default-features = false, features = [
@@ -29,6 +30,7 @@ tauri-plugin-single-instance = "=2.5.5"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Security",
+    "Win32_Storage_FileSystem",
     "Win32_System_Console",
     "Win32_System_LibraryLoader",
     "Win32_System_SystemInformation",

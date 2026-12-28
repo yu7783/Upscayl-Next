@@ -17,7 +17,6 @@ import {
   keepGifAtom,
   videoContainerAtom,
   videoDeduplicateFramesAtom,
-  videoIntermediateFormatAtom,
   videoInterpolationAtom,
   videoKeepAudioAtom,
   videoProgressAtom,
@@ -33,7 +32,6 @@ import {
   FfmpegStatus,
   VideoCodec,
   VideoContainerFormat,
-  VideoIntermediateFormat,
   VideoInterpolationFactor,
   VideoMediaInfo,
   VideoQualityPreset,
@@ -127,9 +125,6 @@ const VideoTab = ({
     ? videoBatchPaths.some(isGifPath)
     : isGifPath(videoPath);
   const [keepAudio, setKeepAudio] = useAtom(videoKeepAudioAtom);
-  const [intermediateFormat, setIntermediateFormat] = useAtom(
-    videoIntermediateFormatAtom,
-  );
   const [useHwEncode, setUseHwEncode] = useAtom(videoUseHwEncodeAtom);
   const [deduplicateFrames, setDeduplicateFrames] = useAtom(
     videoDeduplicateFramesAtom,
@@ -288,8 +283,10 @@ const VideoTab = ({
                   {getFilenameFromPath(session.inputVideo)}
                 </p>
                 <p className="text-[11px] text-base-content/70">
-                  {session.completedChunks.length}/{session.totalChunks} ·{" "}
-                  {session.model} · {session.scale}x
+                  {session.legacy
+                    ? t("VIDEO_UPSCAYL.LEGACY_SESSION")
+                    : `${session.completedChunks.length}/${session.totalChunks}`}{" "}
+                  · {session.model} · {session.scale}x
                 </p>
                 <div className="flex gap-1.5">
                   <button
@@ -297,7 +294,9 @@ const VideoTab = ({
                     className="btn btn-primary btn-xs flex-1"
                     onClick={() => resumeVideoSessionHandler(session.sessionId)}
                   >
-                    {t("VIDEO_UPSCAYL.RESUME_BUTTON")}
+                    {session.legacy
+                      ? t("VIDEO_UPSCAYL.RESTART_BUTTON")
+                      : t("VIDEO_UPSCAYL.RESUME_BUTTON")}
                   </button>
                   <button
                     type="button"
@@ -589,29 +588,6 @@ const VideoTab = ({
                     : t("VIDEO_UPSCAYL.INTERPOLATION_FFMPEG")}
                 </span>
               )}
-            </label>
-
-            <label className="flex flex-col gap-1 text-xs">
-              <span className="text-base-content/80">
-                {t("VIDEO_UPSCAYL.INTERMEDIATE_LABEL")}
-              </span>
-              <select
-                className="select select-bordered select-sm w-full"
-                value={intermediateFormat}
-                onChange={(e) =>
-                  setIntermediateFormat(
-                    e.target.value as VideoIntermediateFormat,
-                  )
-                }
-                disabled={isRunning}
-              >
-                <option value="jpg">
-                  {t("VIDEO_UPSCAYL.INTERMEDIATE_JPG")}
-                </option>
-                <option value="png">
-                  {t("VIDEO_UPSCAYL.INTERMEDIATE_PNG")}
-                </option>
-              </select>
             </label>
 
             <label className="flex cursor-pointer items-center justify-between pt-1 text-xs">

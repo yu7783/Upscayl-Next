@@ -6,7 +6,9 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 use tauri::window::{ProgressBarState, ProgressBarStatus};
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_dialog::{
+    DialogExt, FileDialogBuilder, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
+};
 use tauri_plugin_notification::NotificationExt;
 use upn_core::{Host, PickKind, PickRequest};
 
@@ -113,6 +115,37 @@ impl Host for ShellHost {
         }
         // Not waited for: this may be the window thread.
         dialog.show(|_| {});
+    }
+
+    fn ask(&self, title: &str, text: &str, buttons: &[&str]) -> usize {
+        let last = buttons.len().saturating_sub(1);
+        let choices = match *buttons {
+            [first, second] => MessageDialogButtons::OkCancelCustom(first.into(), second.into()),
+            [first, second, third] => {
+                MessageDialogButtons::YesNoCancelCustom(first.into(), second.into(), third.into())
+            }
+            _ => return last,
+        };
+        let mut dialog = self
+            .app
+            .dialog()
+            .message(text)
+            .title(title)
+            .kind(MessageDialogKind::Info)
+            .buttons(choices);
+        if let Some(window) = shell::main_window(&self.app) {
+            dialog = dialog.parent(&window);
+        }
+        // Waits: only the threads of the core ask.
+        match dialog.blocking_show_with_result() {
+            MessageDialogResult::Yes | MessageDialogResult::Ok => 0,
+            MessageDialogResult::No => 1,
+            MessageDialogResult::Cancel => last,
+            MessageDialogResult::Custom(label) => buttons
+                .iter()
+                .position(|button| *button == label)
+                .unwrap_or(last),
+        }
     }
 
     fn open_path(&self, path: &Path) {

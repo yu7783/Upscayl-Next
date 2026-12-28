@@ -61,6 +61,10 @@ fn lock(child: &Mutex<Child>) -> MutexGuard<'_, Child> {
 pub struct Killer(Arc<Mutex<Child>>);
 
 impl Killer {
+    fn pid(&self) -> u32 {
+        lock(&self.0).id()
+    }
+
     pub fn kill(&self) {
         // Fails only if the process has already ended.
         let _ = lock(&self.0).kill();
@@ -226,6 +230,11 @@ impl Decoder {
         self.process.killer()
     }
 
+    /// The process id, for the job object of the app.
+    pub fn pid(&self) -> u32 {
+        self.process.killer().pid()
+    }
+
     /// Fill `frame` with the next frame. `false` after the last one, if FFmpeg
     /// ended successfully.
     pub fn read_frame(&mut self, frame: &mut [u8]) -> Result<bool> {
@@ -272,6 +281,11 @@ impl Encoder {
 
     pub fn killer(&self) -> Killer {
         self.process.killer()
+    }
+
+    /// The process id, for the job object of the app.
+    pub fn pid(&self) -> u32 {
+        self.process.killer().pid()
     }
 
     /// A broken pipe is reported with what FFmpeg said about it.

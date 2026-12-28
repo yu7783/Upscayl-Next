@@ -417,6 +417,8 @@
     "INTERPOLATION_FFMPEG": "Engine: FFmpeg Optical Flow",
     "RESUMABLE_LABEL": "Save resumable checkpoints",
     "RESUMABLE_SESSIONS_TITLE": "Interrupted Video Sessions",
+    "LEGACY_SESSION": "Made by an earlier version; cannot be resumed",
+    "RESTART_BUTTON": "Start again",
     "RESUME_BUTTON": "Resume",
     "DISCARD_BUTTON": "Discard",
     "BATCH_VIDEO_TOGGLE": "Batch Video Mode",

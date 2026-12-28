@@ -1,0 +1,22 @@
+[package]
+name = "upn-cli"
+description = "The command line of Upscayl-Next"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "upscayl-next-cli"
+path = "src/main.rs"
+
+[dependencies]
+upn-core = { path = "../upn-core" }
+serde_json = "1"
+ctrlc = "3"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }

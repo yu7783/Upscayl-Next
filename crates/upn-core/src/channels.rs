@@ -13,6 +13,11 @@ pub const DOUBLE_UPSCAYL_DONE: &str = "Double Upscaling Done";
 pub const DOUBLE_UPSCAYL_PROGRESS: &str = "Send Double Upscayl Progress from Main to Renderer";
 pub const FOLDER_UPSCAYL: &str = "Upscale a Folder";
 pub const FOLDER_UPSCAYL_DONE: &str = "Folder upscaling successful";
+pub const FOLDER_UPSCAYL_PROGRESS: &str = "Send Folder Upscaling Progress from Main to Renderer";
+pub const FOLDER_UPSCAYL_PROGRESS_INFO: &str =
+    "Send Structured Folder Upscaling Progress from Main to Renderer";
+pub const MULTI_MODEL_UPSCAYL_PROGRESS: &str =
+    "Send Multi-Model Upscaling Progress from Main to Renderer";
 pub const UPSCAYL_PASS_INFO: &str = "Send Upscayl Pass Info from Main to Renderer";
 pub const MULTI_MODEL_UPSCAYL: &str = "Upscale Image with Multiple Models";
 pub const MULTI_MODEL_UPSCAYL_RESULT: &str = "Send Single Model Result in Multi-Model Run";
@@ -22,6 +27,8 @@ pub const OPEN_FILE_LOCATION: &str = "Open File Location";
 pub const UPSCAYL_VIDEO: &str = "Upscale the Video";
 pub const UPSCAYL_VIDEO_DONE: &str = "Video Upscaling Done";
 pub const UPSCAYL_VIDEO_PROGRESS: &str = "Send Video Upscale Progress from Main to Renderer";
+pub const UPSCAYL_VIDEO_PROGRESS_INFO: &str =
+    "Send Structured Video Upscale Progress from Main to Renderer";
 pub const BATCH_VIDEO_UPSCAYL: &str = "Batch Upscale Videos";
 pub const BATCH_VIDEO_PROGRESS: &str = "Send Batch Video Progress from Main to Renderer";
 pub const BATCH_VIDEO_DONE: &str = "Batch Video Upscaling Done";

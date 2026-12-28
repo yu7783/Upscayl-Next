@@ -90,7 +90,7 @@ pub struct App {
 impl App {
     pub fn new(host: Arc<dyn Host>, paths: Paths) -> Arc<App> {
         let temp = output::TempDirs::default();
-        Arc::new(App {
+        let app = Arc::new(App {
             host,
             jobs: Jobs::default(),
             store: store::Store::open(&paths.data),
@@ -102,7 +102,10 @@ impl App {
             state: Mutex::default(),
             quit_steps: Mutex::default(),
             quitting: AtomicBool::new(false),
-        })
+        });
+        // Before the page can ask for its settings.
+        tools::first_start(&app);
+        app
     }
 
     /// Answer a request of the page. Blocks until the answer is there.

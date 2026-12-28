@@ -189,11 +189,11 @@ impl Upscalers {
         self.threads.set_tuning(on);
     }
 
-    /// upscayl-bin and Python, looked up when first needed.
+    /// upscayl-bin and Python. Looked up every time: the Python backend can be
+    /// set up while the app is open.
     pub fn tools(&self) -> Tools {
-        lock(&self.tools)
-            .get_or_insert_with(|| Tools::find(&self.paths))
-            .clone()
+        let chosen = lock(&self.tools).clone();
+        chosen.unwrap_or_else(|| Tools::find(&self.paths))
     }
 
     /// Use these programs instead of the ones that would be found.
@@ -443,6 +443,27 @@ impl Frames<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// "Set up AI backend" can be run while the app is open.
+    #[test]
+    fn a_backend_that_is_set_up_later_is_found() {
+        let folder = crate::testing::TempFolder::new("late-python");
+        let mut paths = crate::testing::paths(folder.path());
+        paths.resources = folder.path().join("resources");
+        let venv = paths.resources.join("native/.venv");
+        std::fs::create_dir_all(paths.resources.join("native")).unwrap();
+        let host = Arc::new(crate::testing::RecordingHost::default());
+        let app = crate::App::new(host, paths);
+        let python = venv.join(if cfg!(windows) {
+            "Scripts/python.exe"
+        } else {
+            "bin/python"
+        });
+        assert_ne!(app.upscalers.tools().python.as_ref(), Some(&python));
+        std::fs::create_dir_all(python.parent().unwrap()).unwrap();
+        std::fs::write(&python, "").unwrap();
+        assert_eq!(app.upscalers.tools().python, Some(python));
+    }
 
     #[test]
     fn sizes_as_version_2_computes_them() {

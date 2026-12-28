@@ -273,6 +273,25 @@ pub struct VideoSessionManifest {
     /// 1 = explicit BT.709 conversion; none in older sessions.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color_pipeline: Option<u32>,
+    /// 3; none in sessions of version 2, which cannot be resumed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<u32>,
+    /// What upscaled the finished segments, with its version.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_hash: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pipeline_version: Option<u32>,
+    /// "hw" or "sw".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decode_mode: Option<String>,
+    /// Source frames in each finished segment.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub segment_frames: std::collections::BTreeMap<u64, u64>,
+    /// Set in the list for the page: offer to start again instead of resuming.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub legacy: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]

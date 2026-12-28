@@ -4,7 +4,11 @@ use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
 use std::ptr::{null, null_mut};
 
-use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+use windows_sys::Win32::Storage::FileSystem::{GetFileType, FILE_TYPE_DISK, FILE_TYPE_PIPE};
+use windows_sys::Win32::System::Console::{
+    AttachConsole, GetStdHandle, SetStdHandle, ATTACH_PARENT_PROCESS, STD_ERROR_HANDLE,
+    STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+};
 use windows_sys::Win32::System::LibraryLoader::{LoadLibraryExW, LOAD_WITH_ALTERED_SEARCH_PATH};
 use windows_sys::Win32::System::SystemInformation::{GetLocalTime, GetSystemDirectoryW};
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
@@ -34,10 +38,22 @@ pub fn load_vulkan_from_system() {
     unsafe { LoadLibraryExW(path.as_ptr(), null_mut(), LOAD_WITH_ALTERED_SEARCH_PATH) };
 }
 
-/// A program of the window kind has no console of its own.
+/// A program of the window kind has no console of its own. Attaching to the one
+/// of the parent replaces the standard handles when the parent did not pass them
+/// explicitly, as cmd.exe does not: redirections and pipes are put back.
 pub fn attach_to_parent_console() {
-    // SAFETY: no pointers; it fails harmlessly without a parent console.
-    unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    // SAFETY: no pointers; the handles are only passed back.
+    unsafe {
+        let given = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE]
+            .map(|id| (id, GetStdHandle(id)));
+        // Fails harmlessly without a parent console.
+        AttachConsole(ATTACH_PARENT_PROCESS);
+        for (id, handle) in given {
+            if matches!(GetFileType(handle), FILE_TYPE_DISK | FILE_TYPE_PIPE) {
+                SetStdHandle(id, handle);
+            }
+        }
+    }
 }
 
 /// Without the WebView2 runtime there is no window to say so in.

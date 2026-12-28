@@ -1,8 +1,8 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 
 const LensViewer = ({
-  imageUrl,
-  upscaledImageUrl,
+  imageUrl: originalImage,
+  upscaledImageUrl: upscaledImage,
   leftLabel = "Original",
   rightLabel = "Upscayl-Next AI",
 }: {
@@ -94,15 +94,6 @@ const LensViewer = ({
       originalImageMouseY: bgPosY,
     });
   };
-
-  const originalImage = useMemo(
-    () => "file:///" + imageUrl,
-    [imageUrl],
-  );
-  const upscaledImage = useMemo(
-    () => "file:///" + upscaledImageUrl,
-    [upscaledImageUrl],
-  );
 
   return (
     <div className="group relative flex h-full w-full flex-col items-center">

@@ -417,6 +417,8 @@
     "INTERPOLATION_FFMPEG": "エンジン: FFmpeg オプティカルフロー",
     "RESUMABLE_LABEL": "中断・レジューム用チェックポイントを保存",
     "RESUMABLE_SESSIONS_TITLE": "中断された動画セッション",
+    "LEGACY_SESSION": "以前のバージョンで作成されたため再開できません",
+    "RESTART_BUTTON": "最初から実行",
     "RESUME_BUTTON": "再開",
     "DISCARD_BUTTON": "破棄",
     "BATCH_VIDEO_TOGGLE": "動画バッチモード",

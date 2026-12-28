@@ -23,6 +23,8 @@ pub enum Call {
     AllowFile(PathBuf),
     Pick(Option<String>),
     Message(String, String),
+    /// Title, text and buttons of a question.
+    Ask(String, String, Vec<String>),
     OpenPath(PathBuf),
     Reveal(PathBuf),
     OpenUrl(String),
@@ -36,6 +38,8 @@ pub struct RecordingHost {
     added: Condvar,
     /// Answers of the next dialogs, the first one first; then "cancelled".
     picks: Mutex<Vec<Vec<PathBuf>>>,
+    /// Buttons chosen in the next questions; then the last button.
+    answers: Mutex<Vec<usize>>,
 }
 
 impl RecordingHost {
@@ -86,6 +90,10 @@ impl RecordingHost {
         }
     }
 
+    pub fn answer_ask(&self, button: usize) {
+        lock(&self.answers).push(button);
+    }
+
     pub fn answer_pick(&self, paths: Vec<PathBuf>) {
         lock(&self.picks).push(paths);
     }
@@ -118,6 +126,16 @@ impl Host for RecordingHost {
     }
     fn message(&self, title: &str, text: &str) {
         self.record(Call::Message(title.into(), text.into()));
+    }
+    fn ask(&self, title: &str, text: &str, buttons: &[&str]) -> usize {
+        let names = buttons.iter().map(|b| b.to_string()).collect();
+        self.record(Call::Ask(title.into(), text.into(), names));
+        let mut answers = lock(&self.answers);
+        if answers.is_empty() {
+            buttons.len().saturating_sub(1)
+        } else {
+            answers.remove(0)
+        }
     }
     fn open_path(&self, path: &Path) {
         self.record(Call::OpenPath(path.into()));

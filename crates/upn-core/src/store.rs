@@ -5,6 +5,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use serde_json::{Map, Value};
 
@@ -16,24 +17,76 @@ const UI: &str = "ui";
 
 pub struct Store {
     path: PathBuf,
-    data: Mutex<Map<String, Value>>,
+    /// `None` while there is a file that could not be read: nothing may be
+    /// written over it.
+    data: Mutex<Option<Map<String, Value>>>,
+    /// Replaces the custom models folder of the settings, for the command line.
+    models: std::sync::OnceLock<Option<PathBuf>>,
+}
+
+/// The settings of the file. `None` if it exists but cannot be read, or is
+/// damaged and no copy of it could be kept.
+fn load(path: &Path) -> Option<Map<String, Value>> {
+    // Virus scanners and backups hold a file for a moment.
+    for attempt in 0..5 {
+        match std::fs::read(path) {
+            Ok(bytes) => {
+                return match serde_json::from_slice(&bytes) {
+                    Ok(data) => Some(data),
+                    // Kept for the user; the next change writes a new file.
+                    Err(_) => std::fs::copy(path, path.with_extension("json.bad"))
+                        .ok()
+                        .map(|_| Map::new()),
+                };
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(Map::new()),
+            Err(_) if attempt < 4 => std::thread::sleep(Duration::from_millis(50)),
+            Err(_) => {}
+        }
+    }
+    None
 }
 
 impl Store {
     pub fn open(data_dir: &Path) -> Store {
         let path = data_dir.join(FILE);
-        let data = match std::fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|_| {
-                // Kept for the user; the next change writes a new file.
-                let _ = std::fs::copy(&path, path.with_extension("json.bak"));
-                Map::new()
-            }),
-            Err(_) => Map::new(),
-        };
+        let data = Mutex::new(load(&path));
         Store {
             path,
-            data: Mutex::new(data),
+            data,
+            models: Default::default(),
         }
+    }
+
+    /// False while the settings on disk cannot be read.
+    pub fn usable(&self) -> bool {
+        lock(&self.data).is_some()
+    }
+
+    /// Read the settings, again if that failed before.
+    fn read<T>(&self, get: impl FnOnce(&Map<String, Value>) -> T) -> T {
+        let mut data = lock(&self.data);
+        if data.is_none() {
+            *data = load(&self.path);
+        }
+        match &*data {
+            Some(data) => get(data),
+            None => get(&Map::new()),
+        }
+    }
+
+    fn change(&self, change: impl FnOnce(&mut Map<String, Value>)) -> Result<()> {
+        let mut data = lock(&self.data);
+        if data.is_none() {
+            *data = load(&self.path);
+        }
+        let Some(data) = &mut *data else {
+            return Err(crate::Error::failed(
+                "The settings file cannot be read, so it is not replaced.",
+            ));
+        };
+        change(data);
+        self.write(data)
     }
 
     fn write(&self, data: &Map<String, Value>) -> Result<()> {
@@ -60,51 +113,49 @@ impl Store {
 
     /// A value of the app itself (not of the page).
     pub fn get(&self, key: &str) -> Option<Value> {
-        lock(&self.data).get(key).cloned()
+        self.read(|data| data.get(key).cloned())
     }
 
     /// `None` removes the key.
     pub fn set(&self, key: &str, value: Option<Value>) -> Result<()> {
-        let mut data = lock(&self.data);
-        match value {
+        self.change(|data| match value {
             Some(value) => {
                 data.insert(key.to_string(), value);
             }
             None => {
                 data.shift_remove(key);
             }
-        }
-        self.write(&data)
+        })
     }
 
     /// All settings of the page.
     pub fn ui(&self) -> Map<String, Value> {
-        match lock(&self.data).get(UI) {
-            Some(Value::Object(map)) => map.clone(),
+        match self.get(UI) {
+            Some(Value::Object(map)) => map,
             _ => Map::new(),
         }
     }
 
     /// Change one setting of the page. No value removes it; no key removes all.
     pub fn set_ui(&self, key: Option<&str>, value: Option<&str>) -> Result<()> {
-        let mut data = lock(&self.data);
-        let ui = data.entry(UI).or_insert_with(|| Value::Object(Map::new()));
-        if !ui.is_object() {
-            *ui = Value::Object(Map::new());
-        }
-        let Value::Object(map) = ui else {
-            return Ok(());
-        };
-        match (key, value) {
-            (Some(key), Some(value)) => {
-                map.insert(key.to_string(), value.into());
+        self.change(|data| {
+            let ui = data.entry(UI).or_insert_with(|| Value::Object(Map::new()));
+            if !ui.is_object() {
+                *ui = Value::Object(Map::new());
             }
-            (Some(key), None) => {
-                map.shift_remove(key);
+            let Value::Object(map) = ui else {
+                return;
+            };
+            match (key, value) {
+                (Some(key), Some(value)) => {
+                    map.insert(key.to_string(), value.into());
+                }
+                (Some(key), None) => {
+                    map.shift_remove(key);
+                }
+                (None, _) => map.clear(),
             }
-            (None, _) => map.clear(),
-        }
-        self.write(&data)
+        })
     }
 
     /// A setting of the page, parsed from its JSON text.
@@ -113,7 +164,16 @@ impl Store {
         serde_json::from_str(&text).ok()
     }
 
+    /// Use this folder of custom models, or none, instead of the one of the
+    /// settings. Only the first call counts.
+    pub fn set_custom_models(&self, folder: Option<PathBuf>) {
+        let _ = self.models.set(folder);
+    }
+
     pub fn custom_models_path(&self) -> Option<PathBuf> {
+        if let Some(folder) = self.models.get() {
+            return folder.clone();
+        }
         match self.ui_value("customModelsPath")? {
             Value::String(path) if !path.is_empty() => Some(path.into()),
             _ => None,
@@ -184,12 +244,27 @@ mod tests {
     }
 
     #[test]
+    fn a_file_that_cannot_be_read_is_not_replaced() {
+        let folder = TempFolder::new("store-unreadable");
+        // Reading a folder fails with something other than "not found".
+        let path = folder.path().join(FILE);
+        std::fs::create_dir(&path).unwrap();
+        let store = Store::open(folder.path());
+        assert!(!store.usable() && store.set("a", Some(json!(1))).is_err());
+        // Read again once it can be.
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::write(&path, r#"{"b":2}"#).unwrap();
+        store.set("a", Some(json!(1))).unwrap();
+        assert_eq!(Store::open(folder.path()).get("b"), Some(json!(2)));
+    }
+
+    #[test]
     fn a_damaged_file_is_kept_aside() {
         let folder = TempFolder::new("store-damaged");
         std::fs::write(folder.path().join(FILE), "{ broken").unwrap();
         let store = Store::open(folder.path());
         store.set("a", Some(json!(1))).unwrap();
-        let backup = folder.path().join("settings.json.bak");
+        let backup = folder.path().join("settings.json.bad");
         assert_eq!(std::fs::read_to_string(backup).unwrap(), "{ broken");
     }
 }

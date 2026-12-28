@@ -21,6 +21,11 @@ pub trait Host: Send + Sync + 'static {
     fn pick(&self, request: PickRequest) -> Vec<PathBuf>;
     /// A modal error box.
     fn message(&self, title: &str, text: &str);
+    /// A modal question with these buttons. Blocks; the index of the chosen one,
+    /// the last one if the box was closed or nothing can be asked.
+    fn ask(&self, _title: &str, _text: &str, buttons: &[&str]) -> usize {
+        buttons.len().saturating_sub(1)
+    }
     /// Show a folder in the file manager. The core has checked that it is one.
     fn open_path(&self, path: &Path);
     /// Show a file selected in its folder.

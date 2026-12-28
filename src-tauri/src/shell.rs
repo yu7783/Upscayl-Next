@@ -179,6 +179,10 @@ fn create_window(app: &AppHandle, data: &Path, log: Arc<LogFile>) -> tauri::Resu
                 log.write("page loaded");
                 if !CLOSING.load(Ordering::SeqCst) {
                     let _ = window.show();
+                    // Clean up after an update and look for a newer version.
+                    if let Some(core) = window.try_state::<Arc<App>>() {
+                        upn_core::tools::page_loaded(&core);
+                    }
                 }
             }
         })

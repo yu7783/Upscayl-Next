@@ -80,6 +80,28 @@ mod tests {
     use super::*;
     use crate::testing::{self, Call, TempFolder};
 
+    /// The process ends right after `quit`: what a stopped job still has to
+    /// clean up must be done by then.
+    #[test]
+    fn quit_waits_until_stopped_jobs_have_cleaned_up() {
+        let folder = TempFolder::new("quit");
+        let (app, _host) = testing::app(folder.path());
+        let half = folder.path().join("half.mp4");
+        let job = app.jobs.start(JobKind::Interactive);
+        let file = half.clone();
+        std::fs::write(&file, "x").unwrap();
+        let worker = std::thread::spawn(move || {
+            while !job.stopped() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            std::fs::remove_file(file).unwrap();
+        });
+        app.quit();
+        assert!(!half.exists());
+        worker.join().unwrap();
+    }
+
     #[test]
     fn stop_settings_and_folders() {
         let folder = TempFolder::new("foundation");

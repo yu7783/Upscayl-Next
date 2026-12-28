@@ -1,0 +1,660 @@
+//! Video jobs with a real FFmpeg (skipped without one) and the small bundled
+//! model, on tiny pictures.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use serde_json::{json, Value};
+use upn_core::channels;
+use upn_core::fallback::Tools;
+use upn_core::jobs::JobKind;
+use upn_core::process::{self, find_executable};
+use upn_core::testing::{self, Call, RecordingHost, TempFolder};
+use upn_core::types::{VideoDoneInfo, VideoUpscaylPayload};
+use upn_core::video::upscale_video;
+use upn_core::App;
+
+/// The tests share one GPU.
+static GPU: Mutex<()> = Mutex::new(());
+
+struct Setup {
+    app: Arc<App>,
+    host: Arc<RecordingHost>,
+    folder: TempFolder,
+    ffmpeg: PathBuf,
+    ffprobe: PathBuf,
+    _gpu: MutexGuard<'static, ()>,
+}
+
+fn setup(name: &str) -> Option<Setup> {
+    let (Some(ffmpeg), Some(ffprobe)) = (find_executable("ffmpeg"), find_executable("ffprobe"))
+    else {
+        eprintln!("skipped: no FFmpeg");
+        return None;
+    };
+    let gpu = GPU.lock().unwrap_or_else(PoisonError::into_inner);
+    let folder = TempFolder::new(name);
+    let (app, host) = testing::app(folder.path());
+    Some(Setup {
+        app,
+        host,
+        folder,
+        ffmpeg,
+        ffprobe,
+        _gpu: gpu,
+    })
+}
+
+fn output_of(program: &Path, args: &[&str]) -> Vec<u8> {
+    let mut command = process::command(program);
+    command.args(args);
+    let result = process::run(command, std::time::Duration::from_secs(60), None).unwrap();
+    assert!(result.status.success(), "{}", result.stderr_text());
+    result.stdout
+}
+
+impl Setup {
+    fn path(&self, name: &str) -> String {
+        self.folder.path().join(name).to_str().unwrap().to_string()
+    }
+
+    /// A moving picture with a tone, `frames` at 25 per second.
+    fn clip(&self, name: &str, frames: u32) -> String {
+        let path = self.path(name);
+        let video = format!("testsrc2=s=96x64:r=25:d={}", f64::from(frames) / 25.0);
+        let audio = format!("sine=d={}", f64::from(frames) / 25.0);
+        output_of(
+            &self.ffmpeg,
+            &[
+                "-v", "error", "-y", "-f", "lavfi", "-i", &video, "-f", "lavfi", "-i", &audio,
+                "-c:v", "mpeg4", "-q:v", "3", "-c:a", "aac", &path,
+            ],
+        );
+        path
+    }
+
+    fn payload(&self, input: &str) -> VideoUpscaylPayload {
+        VideoUpscaylPayload {
+            video_path: input.into(),
+            output_path: self.folder.path().to_str().unwrap().into(),
+            model: "upn-video-x2".into(),
+            scale: 2,
+            video_codec: "vp9".into(),
+            video_container: "mkv".into(),
+            video_quality: "lossless".into(),
+            use_hardware_encoding: false,
+            ..Default::default()
+        }
+    }
+
+    /// Run a job and stop it once `stop_at` frames are through.
+    fn run(
+        &self,
+        payload: &VideoUpscaylPayload,
+        stop_at: Option<u64>,
+    ) -> (Option<VideoDoneInfo>, String, Vec<String>) {
+        let job = self.app.jobs.start(JobKind::Queue);
+        let mut session = String::new();
+        let mut warnings = Vec::new();
+        let app = self.app.clone();
+        let done = upscale_video(
+            &self.app,
+            &job,
+            payload,
+            &mut |info| {
+                if let Some(id) = &info.session_id {
+                    session.clone_from(id);
+                }
+                if info.stage == "upscaling"
+                    && stop_at.is_some_and(|at| info.completed_frames >= at)
+                {
+                    app.jobs.stop(JobKind::Queue);
+                }
+            },
+            &mut |text| warnings.push(text.to_string()),
+        );
+        self.app.jobs.finish(&job);
+        (done.unwrap(), session, warnings)
+    }
+
+    /// A checksum of every decoded frame.
+    fn frames(&self, file: &str) -> Vec<String> {
+        let text = output_of(
+            &self.ffmpeg,
+            &[
+                "-v",
+                "error",
+                "-i",
+                file,
+                "-map",
+                "0:v:0",
+                "-fps_mode",
+                "passthrough",
+                "-f",
+                "framemd5",
+                "-",
+            ],
+        );
+        String::from_utf8_lossy(&text)
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(|line| line.rsplit(' ').next().map(str::to_string))
+            .collect()
+    }
+
+    fn probe(&self, file: &str, entries: &str) -> String {
+        let text = output_of(
+            &self.ffprobe,
+            &[
+                "-v",
+                "error",
+                "-show_entries",
+                entries,
+                "-of",
+                "csv=p=0",
+                file,
+            ],
+        );
+        String::from_utf8_lossy(&text).trim().replace('\r', "")
+    }
+
+    fn session_folder(&self, id: &str) -> PathBuf {
+        self.app.paths.data.join("video-sessions").join(id)
+    }
+
+    fn manifest(&self, id: &str) -> Value {
+        let text = std::fs::read(self.session_folder(id).join("manifest.json")).unwrap();
+        serde_json::from_slice(&text).unwrap()
+    }
+
+    fn resume(&self, payload: &VideoUpscaylPayload, id: &str) -> VideoUpscaylPayload {
+        VideoUpscaylPayload {
+            resume_session_id: Some(id.into()),
+            ..payload.clone()
+        }
+    }
+}
+
+#[test]
+fn a_stopped_job_is_resumed_exactly() {
+    let Some(t) = setup("video-resume") else {
+        return;
+    };
+    let input = t.clip("in.mp4", 400);
+    let payload = t.payload(&input);
+    let (whole, _, warnings) = t.run(&payload, None);
+    let whole = whole.unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let expected = t.frames(&whole.output_path);
+    assert_eq!((expected.len(), whole.total_frames), (400, 400));
+    assert_eq!(
+        t.probe(&whole.output_path, "stream=codec_type"),
+        "video\naudio"
+    );
+
+    let (stopped, id, _) = t.run(&payload, Some(320));
+    assert!(stopped.is_none());
+    let manifest = t.manifest(&id);
+    assert_eq!(manifest["version"], 3);
+    let done = manifest["completedChunks"].as_array().unwrap().clone();
+    assert!(done.contains(&json!(1)) && done.len() < 3, "{done:?}");
+    // Only complete segments count, and nothing unfinished stays.
+    for entry in std::fs::read_dir(t.session_folder(&id).join("segments")).unwrap() {
+        let path = entry.unwrap().path();
+        assert!(!path.to_string_lossy().contains(".part."), "{path:?}");
+        assert_eq!(t.frames(path.to_str().unwrap()).len(), 150, "{path:?}");
+    }
+    assert_eq!(std::fs::read_dir(t.folder.path()).unwrap().count(), 3);
+
+    // A segment whose file is lost or empty is made again; a wrong estimate of
+    // the length does no harm.
+    let first = t.session_folder(&id).join("segments/seg_00001.mkv");
+    std::fs::write(&first, "").unwrap();
+    let mut manifest = t.manifest(&id);
+    manifest["totalFrames"] = json!(10);
+    let file = t.session_folder(&id).join("manifest.json");
+    std::fs::write(file, manifest.to_string()).unwrap();
+
+    let (resumed, _, warnings) = t.run(&t.resume(&payload, &id), None);
+    let resumed = resumed.unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(resumed.total_frames, 400);
+    assert_eq!(t.frames(&resumed.output_path), expected);
+    assert!(!t.session_folder(&id).exists());
+}
+
+#[test]
+fn a_replaced_source_is_refused_and_another_encoder_is_not_mixed_in() {
+    let Some(t) = setup("video-changed") else {
+        return;
+    };
+    let input = t.clip("in.mp4", 320);
+    let payload = t.payload(&input);
+    let (_, id, _) = t.run(&payload, Some(300));
+    let mut manifest = t.manifest(&id);
+    manifest["usedEncoder"] = json!("h264_gone");
+    let file = t.session_folder(&id).join("manifest.json");
+    std::fs::write(&file, manifest.to_string()).unwrap();
+    let (done, _, warnings) = t.run(&t.resume(&payload, &id), None);
+    assert_eq!(done.unwrap().total_frames, 320);
+    assert!(warnings[0].contains("h264_gone"), "{warnings:?}");
+
+    let (_, id, _) = t.run(&payload, Some(300));
+    t.clip("in.mp4", 100);
+    let job = t.app.jobs.start(JobKind::Queue);
+    let error = upscale_video(
+        &t.app,
+        &job,
+        &t.resume(&payload, &id),
+        &mut |_| {},
+        &mut |_| {},
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("changed or replaced"), "{error}");
+    assert!(t.session_folder(&id).exists());
+}
+
+#[test]
+fn the_length_may_be_estimated_wrongly() {
+    let Some(t) = setup("video-estimate") else {
+        return;
+    };
+    // The sound is much longer than the picture, so the container says 8 s.
+    let input = t.path("long-sound.mkv");
+    output_of(
+        &t.ffmpeg,
+        &[
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=s=96x64:r=25:d=1",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=d=8",
+            "-c:v",
+            "mpeg4",
+            "-c:a",
+            "aac",
+            &input,
+        ],
+    );
+    let mut payload = t.payload(&input);
+    payload.resumable = false;
+    let (done, _, warnings) = t.run(&payload, None);
+    assert_eq!(done.unwrap().total_frames, 25);
+    assert!(warnings[0].contains("Only 25 of about 20"), "{warnings:?}");
+    assert!(!t.app.paths.data.join("video-sessions").exists());
+}
+
+#[test]
+fn a_green_hd_clip_stays_green_and_is_tagged() {
+    let Some(t) = setup("video-green") else {
+        return;
+    };
+    let input = t.path("green.mp4");
+    output_of(
+        &t.ffmpeg,
+        &[
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=0x00FF00:s=1280x720:r=10:d=0.3",
+            "-vf",
+            "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,\
+             setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv,\
+             setsar=4/3",
+            "-c:v",
+            "libx264",
+            &input,
+        ],
+    );
+    let mut payload = t.payload(&input);
+    payload.video_codec = "h264".into();
+    payload.video_container = "mp4".into();
+    payload.video_quality = "high".into();
+    payload.use_custom_width = true;
+    payload.custom_width = Some(1918);
+    let (done, _, _) = t.run(&payload, None);
+    let done = done.unwrap();
+    assert_eq!(done.scale_label, "1918px");
+    let found = t.probe(
+        &done.output_path,
+        "stream=width,height,sample_aspect_ratio,color_range,color_space",
+    );
+    // 1918 x 1078.875, rounded down and then padded to even sides.
+    assert_eq!(found, "1918,1078,4:3,tv,bt709");
+    let rgb = output_of(
+        &t.ffmpeg,
+        &[
+            "-v",
+            "error",
+            "-i",
+            &done.output_path,
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale=in_color_matrix=bt709:in_range=tv:flags=accurate_rnd+full_chroma_int,\
+             format=rgb24,crop=2:2:900:500",
+            "-f",
+            "rawvideo",
+            "pipe:1",
+        ],
+    );
+    assert!(rgb[0] < 6 && rgb[1] > 250 && rgb[2] < 6, "{:?}", &rgb[..3]);
+}
+
+#[test]
+fn interpolation_keeps_the_length_across_segments_and_trim_cuts() {
+    let Some(t) = setup("video-interpolation") else {
+        return;
+    };
+    let input = t.clip("in.mp4", 180);
+    let mut payload = t.payload(&input);
+    payload.frame_interpolation = 2;
+    payload.interpolation_engine = "ffmpeg".into();
+    let (done, _, _) = t.run(&payload, None);
+    let done = done.unwrap();
+    assert_eq!(done.total_frames, 360);
+    assert_eq!(
+        done.interpolation_engine_used.as_deref(),
+        Some("ffmpeg-mci")
+    );
+    assert_eq!(t.frames(&done.output_path).len(), 360);
+    assert!(done
+        .output_path
+        .ends_with("in_upscayl_upn-video-x2_2x_2xfps.mkv"));
+
+    // One encoder for everything.
+    payload.resumable = false;
+    payload.trim_start_seconds = Some(1.0);
+    payload.trim_end_seconds = Some(3.0);
+    let (done, _, _) = t.run(&payload, None);
+    let done = done.unwrap();
+    assert_eq!(t.frames(&done.output_path).len(), 100);
+    assert!(
+        done.output_path.ends_with("_2xfps_1s-3s.mkv"),
+        "{}",
+        done.output_path
+    );
+    assert_eq!(
+        t.probe(&done.output_path, "stream=codec_type"),
+        "video\naudio"
+    );
+}
+
+#[test]
+fn repeated_frames_are_upscaled_once() {
+    let Some(t) = setup("video-repeats") else {
+        return;
+    };
+    let input = t.path("still.mp4");
+    output_of(
+        &t.ffmpeg,
+        &[
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=gray:s=96x64:r=25:d=7",
+            "-c:v",
+            "mpeg4",
+            &input,
+        ],
+    );
+    let (done, _, _) = t.run(&t.payload(&input), None);
+    let done = done.unwrap();
+    assert_eq!(done.total_frames, 175);
+    // All but the first frame of each of the two segments.
+    assert_eq!(done.skipped_duplicate_frames, 173);
+    assert_eq!(t.frames(&done.output_path).len(), 175);
+}
+
+/// The path for models that upn-engine cannot run, with scripts in place of the
+/// program.
+#[test]
+fn pictures_through_files() {
+    let Some(t) = setup("video-files") else {
+        return;
+    };
+    let input = t.clip("in.mp4", 160);
+    let models = t.folder.path().join("models");
+    std::fs::create_dir_all(&models).unwrap();
+    std::fs::write(
+        models.join("strange-x2.param"),
+        "7767517\n2 2\nInput data 0 1 data\nMystery m 1 1 data out\n",
+    )
+    .unwrap();
+    std::fs::write(models.join("strange-x2.bin"), "").unwrap();
+    let path = serde_json::to_string(models.to_str().unwrap()).unwrap();
+    t.app
+        .store
+        .set_ui(Some("customModelsPath"), Some(&path))
+        .unwrap();
+    let upscayl = testing::script(
+        t.folder.path(),
+        "upscayl",
+        "copy \"%~2\\*.png\" \"%~4\\\" >nul",
+        "cp \"$2\"/*.png \"$4\"/",
+    );
+    t.app.upscalers.set_tools(Tools {
+        upscayl_bin: Some(upscayl),
+        ..Default::default()
+    });
+    let mut payload = t.payload(&input);
+    payload.model = "strange-x2".into();
+    let (done, _, _) = t.run(&payload, None);
+    let done = done.unwrap();
+    assert_eq!(t.frames(&done.output_path).len(), 160);
+    // The program kept the size; the encoder brought it to the asked one.
+    assert_eq!(
+        t.probe(&done.output_path, "stream=width,height")
+            .lines()
+            .next(),
+        Some("192,128")
+    );
+    // Its own error reaches the caller, and the session stays for later.
+    let failing = testing::script(
+        t.folder.path(),
+        "failing",
+        "echo Error: no luck 1>&2\r\nexit /b 1",
+        "echo 'Error: no luck' >&2; exit 1",
+    );
+    t.app.upscalers.set_tools(Tools {
+        upscayl_bin: Some(failing),
+        ..Default::default()
+    });
+    let job = t.app.jobs.start(JobKind::Queue);
+    let error = upscale_video(&t.app, &job, &payload, &mut |_| {}, &mut |_| {});
+    let error = error.unwrap_err().to_string();
+    assert!(error.contains("no luck"), "{error}");
+    let sessions = t
+        .app
+        .invoke(channels::LIST_VIDEO_SESSIONS, Value::Null)
+        .unwrap();
+    assert_eq!(sessions.as_array().map(Vec::len), Some(1));
+}
+
+#[test]
+fn commands_report_to_the_page() {
+    let Some(t) = setup("video-commands") else {
+        return;
+    };
+    let input = t.clip("in.mp4", 20);
+    let info = t
+        .app
+        .invoke(channels::GET_VIDEO_INFO, json!(input))
+        .unwrap();
+    assert_eq!(
+        (&info["width"], &info["estimatedFrames"]),
+        (&json!(96), &json!(20))
+    );
+    let payload = serde_json::to_value(t.payload(&input)).unwrap();
+    t.app.send(channels::UPSCAYL_VIDEO, payload);
+    let done = t.host.wait_for(channels::UPSCAYL_VIDEO_DONE);
+    let segment = t.host.wait_for(channels::VIDEO_SEGMENT);
+    assert_eq!(
+        (&segment["index"], &segment["playable"]),
+        (&json!(1), &json!(false))
+    );
+    let allowed = PathBuf::from(segment["path"].as_str().unwrap());
+    assert!(t.host.calls().contains(&Call::AllowFile(allowed)));
+    assert!(Path::new(done["outputPath"].as_str().unwrap()).is_file());
+    let progress = t.host.events(channels::UPSCAYL_VIDEO_PROGRESS_INFO);
+    assert_eq!(progress.last().unwrap()["percent"], json!(100.0));
+    assert!(t.host.events(channels::UPSCAYL_ERROR).is_empty());
+
+    t.host.clear();
+    let mut batch = serde_json::to_value(t.payload(&input)).unwrap();
+    batch["videoPaths"] = json!([input, t.path("missing.mp4"), input]);
+    t.app.send(channels::BATCH_VIDEO_UPSCAYL, batch);
+    let results = t.host.wait_for(channels::BATCH_VIDEO_DONE)["results"].clone();
+    let status: Vec<&str> = results
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|r| r["status"].as_str())
+        .collect();
+    assert_eq!(status, ["done", "error"]);
+
+    t.host.clear();
+    t.app.send(channels::RESUME_VIDEO_SESSION, json!(".."));
+    let error = t.host.wait_for(channels::UPSCAYL_ERROR);
+    assert_eq!(error, json!("Video session not found: .."));
+
+    // A session of version 2 is offered to be started again.
+    let id = "vid_1700000000000_abc123";
+    let folder = t.session_folder(id);
+    std::fs::create_dir_all(&folder).unwrap();
+    let old = json!({
+        "sessionId": id, "inputVideo": input, "outputBasePath": t.folder.path(),
+        "outputFile": t.path("old.mkv"), "model": "upn-video-x2", "scale": "2",
+        "useCustomWidth": false, "customWidth": "", "gpuId": "", "videoCodec": "vp9",
+        "videoContainer": "mkv", "useHardwareEncoding": false, "fps": 25, "fpsRational": "25/1",
+        "duration": 0.8, "totalFrames": 20, "chunkSize": 150, "totalChunks": 1,
+        "completedChunks": [1]
+    });
+    std::fs::write(folder.join("manifest.json"), old.to_string()).unwrap();
+    let list = t
+        .app
+        .invoke(channels::LIST_VIDEO_SESSIONS, Value::Null)
+        .unwrap();
+    assert_eq!(
+        (&list[0]["sessionId"], &list[0]["legacy"]),
+        (&json!(id), &json!(true))
+    );
+    t.host.clear();
+    t.app.send(channels::RESUME_VIDEO_SESSION, json!(id));
+    let done = t.host.wait_for(channels::UPSCAYL_VIDEO_DONE);
+    assert_eq!(done["totalFrames"], json!(20));
+    let list = t
+        .app
+        .invoke(channels::LIST_VIDEO_SESSIONS, Value::Null)
+        .unwrap();
+    assert_eq!(list, json!([]));
+}
+
+#[test]
+fn audio_is_copied_and_subtitles_and_tags_stay() {
+    let Some(t) = setup("video-streams") else {
+        return;
+    };
+    let srt = t.path("lines.srt");
+    std::fs::write(&srt, "1\n00:00:00,200 --> 00:00:00,900\nhello\n").unwrap();
+    let input = t.path("in.mkv");
+    output_of(
+        &t.ffmpeg,
+        &[
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=s=96x64:r=25:d=1",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=d=1",
+            "-i",
+            &srt,
+            "-map",
+            "0",
+            "-map",
+            "1",
+            "-map",
+            "2",
+            "-c:v",
+            "mpeg4",
+            "-c:a",
+            "aac",
+            "-c:s",
+            "srt",
+            "-metadata:s:a:0",
+            "language=jpn",
+            &input,
+        ],
+    );
+    let sound = |file: &str| {
+        output_of(
+            &t.ffmpeg,
+            &[
+                "-v", "error", "-i", file, "-map", "0:a:0", "-c", "copy", "-f", "md5", "-",
+            ],
+        )
+    };
+    for resumable in [true, false] {
+        let mut payload = t.payload(&input);
+        payload.video_codec = "h264".into();
+        payload.video_container = "mp4".into();
+        payload.video_quality = "compact".into();
+        payload.resumable = resumable;
+        let (done, _, warnings) = t.run(&payload, None);
+        let output = done.unwrap().output_path;
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(sound(&output), sound(&input));
+        let found = t.probe(&output, "stream=codec_name:stream_tags=language");
+        assert!(
+            found.contains("aac,jpn") && found.contains("mov_text"),
+            "{found}"
+        );
+    }
+}
+
+/// A script in place of RIFE that gives every picture twice. No other test lets
+/// the variable reach its job: they choose FFmpeg's interpolation or none.
+#[test]
+fn rife_gets_the_frames_of_each_segment() {
+    let Some(t) = setup("video-rife") else {
+        return;
+    };
+    let rife = testing::script(
+        t.folder.path(),
+        "rife",
+        "for %%f in (\"%~2\\*.png\") do (copy \"%%f\" \"%~4\\%%~nf_a.png\" >nul & \
+         copy \"%%f\" \"%~4\\%%~nf_b.png\" >nul)",
+        "for f in \"$2\"/*.png; do n=$(basename \"$f\" .png); cp \"$f\" \"$4/${n}_a.png\"; \
+         cp \"$f\" \"$4/${n}_b.png\"; done",
+    );
+    let input = t.clip("in.mp4", 160);
+    let mut payload = t.payload(&input);
+    payload.frame_interpolation = 2;
+    payload.resumable = false;
+    std::env::set_var("UPSCAYL_RIFE_PATH", &rife);
+    let (done, _, _) = t.run(&payload, None);
+    std::env::remove_var("UPSCAYL_RIFE_PATH");
+    let done = done.unwrap();
+    assert_eq!(done.interpolation_engine_used.as_deref(), Some("rife"));
+    assert_eq!(t.frames(&done.output_path).len(), 320);
+    assert_eq!(
+        t.probe(&done.output_path, "stream=r_frame_rate")
+            .lines()
+            .next(),
+        Some("50/1")
+    );
+}

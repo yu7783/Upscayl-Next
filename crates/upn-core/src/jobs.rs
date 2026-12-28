@@ -3,7 +3,8 @@
 
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::{Duration, Instant};
 
 use crate::{Error, Result};
 
@@ -139,10 +140,15 @@ impl Ticket {
     }
 }
 
+/// The longest `close` waits for stopped work.
+const CLEAN_UP: Duration = Duration::from_secs(10);
+
 #[derive(Default)]
 struct State {
     stops: [u64; KINDS],
     active: Vec<Arc<JobContext>>,
+    /// Every job that somebody may still be working on, stopped ones too.
+    started: Vec<Weak<JobContext>>,
     next: u64,
     closed: bool,
 }
@@ -171,6 +177,8 @@ impl Jobs {
             callbacks: Mutex::new(Some(Vec::new())),
         });
         self.latest[kind as usize].store(job.id, Ordering::SeqCst);
+        state.started.retain(|job| job.strong_count() > 0);
+        state.started.push(Arc::downgrade(&job));
         if !stopped {
             state.active.push(job.clone());
         }
@@ -203,11 +211,21 @@ impl Jobs {
         lock(&self.state).active.iter().any(|job| job.kind == kind)
     }
 
-    /// Stop everything and refuse new work, when the app quits.
+    /// Stop everything and refuse new work, when the app quits. Returns when
+    /// the stopped work has let go of its jobs: the program ends next, and a
+    /// half written file that is not removed by then stays.
     pub fn close(&self) {
-        lock(&self.state).closed = true;
+        let working = {
+            let mut state = lock(&self.state);
+            state.closed = true;
+            std::mem::take(&mut state.started)
+        };
         for kind in [JobKind::Preview, JobKind::Interactive, JobKind::Queue] {
             self.stop(kind);
+        }
+        let limit = Instant::now() + CLEAN_UP;
+        while working.iter().any(|job| job.strong_count() > 0) && Instant::now() < limit {
+            std::thread::sleep(Duration::from_millis(20));
         }
     }
 

@@ -55,6 +55,25 @@ A model runs in the first of these that can do it: PyTorch/ONNX files in Python
 name. The order of steps is: transparent edges, model (8 times and averaged with
 TTA), alpha on its own, resize to the requested size with Lanczos3.
 
+### Automatic model
+
+"Automatic" is an entry of the model list, for pictures and for video. Whoever
+picks a model by name always gets exactly that model.
+
+- `content` looks at a small copy of the picture and gives shares that add up to
+  1: anime, photo, text. It uses no network and takes a few milliseconds.
+- **Video** has a family of models of one shape, fine-tuned from one general
+  model: `models/upn-video-x2.family.json` names the general model and the
+  members `anime` and `photo`. Their weights are mixed by the shares, in steps
+  of a quarter, before they are loaded, so a mixture is as fast as one model.
+  The mixture changes only at a scene cut, never within a scene, which would
+  flicker. It depends only on the decoded frames, so that a resumed video gets
+  the same mixtures. Without the member files the general model is used alone.
+- **Pictures** choose one of the bundled models, because their weights have
+  different origins and cannot be mixed.
+- The page shows which models were used. A member is only bundled if it beats the
+  general model in its own field without more flicker (`training/README.md`).
+
 ### Files
 
 Results are written under a temporary name in the target folder and renamed when

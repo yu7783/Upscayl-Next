@@ -496,7 +496,7 @@ mod tests {
         assert_eq!(captured.stderr_text().trim(), "err");
 
         let mut lines = Vec::new();
-        let script = "echo one 1>&2& echo two 1>&2";
+        let script = "echo one 1>&2&& echo two 1>&2";
         let result = stream(shell(script), None, &mut |line| {
             lines.push(line.trim().to_string());
             true

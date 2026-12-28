@@ -1,9 +1,8 @@
-//! `--cli`: the command line, without a window. The one place that will call
-//! `upn-cli`.
+//! `--cli`: the command line, without a window.
 
-pub fn run(_args: &[String]) -> i32 {
+pub fn run(args: &[String]) -> i32 {
     #[cfg(windows)]
     crate::system::attach_to_parent_console();
-    eprintln!("The command line is not available yet.");
-    1
+    let cwd = std::env::current_dir().unwrap_or_default();
+    upn_cli::run(args, &cwd)
 }

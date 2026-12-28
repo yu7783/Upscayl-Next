@@ -229,6 +229,8 @@ export type VideoSessionManifest = {
   usedEncoder?: string;
   /** 1 = explicit BT.709 conversion. Missing in sessions of older versions. */
   colorPipeline?: number;
+  /** Made by version 2: it can only be started again from the beginning. */
+  legacy?: boolean;
 };
 
 export type BatchVideoUpscaylPayload = Omit<
