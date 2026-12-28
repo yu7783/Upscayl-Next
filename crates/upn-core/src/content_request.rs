@@ -104,7 +104,7 @@ fn first_frames(app: &App, path: &Path) -> Result<Shares> {
     command
         .args(["-hide_banner", "-loglevel", "error", "-i"])
         .arg(path)
-        .args(["-map", "0:v:0", "-vf", &select, "-vsync", "vfr"])
+        .args(["-map", "0:v:0", "-vf", &select, "-fps_mode", "vfr"])
         .args(["-frames:v", &VIDEO_FRAMES.to_string()])
         .arg(folder.path().join("frame%d.png"));
     process::run(command, Duration::from_secs(20), None)?;

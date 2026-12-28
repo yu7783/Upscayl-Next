@@ -1,5 +1,6 @@
-//! Video jobs with a real FFmpeg (skipped without one) and the small bundled
-//! model, on tiny pictures.
+//! Video jobs with a real FFmpeg (skipped without one) on tiny pictures. The
+//! model is a thin stand-in for the bundled one, so that they run quickly also
+//! without a GPU; what the real model computes is tested in upn-engine.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
@@ -28,6 +29,8 @@ struct Setup {
     app: Arc<App>,
     host: Arc<RecordingHost>,
     folder: TempFolder,
+    /// Holds `resources/models`, apart from `folder`, whose files tests count.
+    resources: TempFolder,
     ffmpeg: PathBuf,
     ffprobe: PathBuf,
     _turn: Turn,
@@ -45,15 +48,123 @@ fn setup_with(name: &str, turn: Turn) -> Option<Setup> {
         return None;
     };
     let folder = TempFolder::new(name);
-    let (app, host) = testing::app(folder.path());
+    let resources = TempFolder::new(&format!("{name}-resources"));
+    let models = resources.path().join("resources/models");
+    std::fs::create_dir_all(&models).unwrap();
+    std::fs::copy(
+        repository_models().join("orca-sr-x2.family.json"),
+        models.join("orca-sr-x2.family.json"),
+    )
+    .unwrap();
+    model::thin(&repository_models(), &models);
+    let mut paths = testing::paths(folder.path());
+    paths.resources = resources.path().join("resources");
+    let host = Arc::new(RecordingHost::default());
+    let app = App::new(host.clone(), paths);
+    app.upscalers.set_tuning(false);
+    app.upscalers.set_tools(Tools::default());
     Some(Setup {
         app,
         host,
         folder,
+        resources,
         ffmpeg,
         ffprobe,
         _turn: turn,
     })
+}
+
+/// The bundled models.
+fn repository_models() -> PathBuf {
+    testing::paths(Path::new("")).resources.join("../models")
+}
+
+/// Models made from the core model.
+mod model {
+    use std::path::Path;
+
+    use upn_core::family::CORE_ID;
+    use upn_engine::ncnn::{self, Layer, LayerKind};
+
+    /// Channels of the stand-in; the core model has 40.
+    const THIN: usize = 8;
+
+    /// The core model with fewer channels: the same layers, so the same reach of
+    /// a pixel, at a small part of the work. Its correction of the enlarged
+    /// picture is turned down, so that the picture stays what it was.
+    pub fn thin(from: &Path, to: &Path) {
+        let mut layers = ncnn::load(from, CORE_ID).unwrap();
+        for layer in &mut layers {
+            match &mut layer.kind {
+                LayerKind::Convolution(conv) => {
+                    // The last one gives the colours of 2x2 pixels.
+                    let last = conv.outputs == 12;
+                    let inputs = conv.inputs.min(THIN);
+                    let outputs = if last { 12 } else { THIN };
+                    let factor = if last { 0.1 } else { 1.0 };
+                    conv.weights = conv
+                        .weights
+                        .chunks_exact(conv.inputs * 9)
+                        .take(outputs)
+                        .flat_map(|of_output| &of_output[..inputs * 9])
+                        .map(|w| w * factor)
+                        .collect();
+                    conv.bias.truncate(outputs);
+                    conv.bias.iter_mut().for_each(|b| *b *= factor);
+                    (conv.inputs, conv.outputs) = (inputs, outputs);
+                }
+                LayerKind::PReLU(slopes) => slopes.truncate(THIN),
+                _ => {}
+            }
+        }
+        let param = std::fs::read_to_string(from.join(format!("{CORE_ID}.param"))).unwrap();
+        let param = param
+            .replace("0=40", "0=8")
+            .replace("6=1080", "6=216")
+            .replace("6=14400", "6=576")
+            .replace("6=4320", "6=864");
+        std::fs::write(to.join(format!("{CORE_ID}.param")), param).unwrap();
+        save(&layers, to, CORE_ID);
+    }
+
+    /// The core model of `folder` with `shift` added to the colour `channel` of
+    /// its result.
+    pub fn tinted(folder: &Path, name: &str, channel: usize, shift: f32) {
+        let mut layers = ncnn::load(folder, CORE_ID).unwrap();
+        let last = layers
+            .iter_mut()
+            .rev()
+            .find_map(|layer| match &mut layer.kind {
+                LayerKind::Convolution(conv) => Some(conv),
+                _ => None,
+            })
+            .unwrap();
+        last.bias[channel * 4..][..4]
+            .iter_mut()
+            .for_each(|b| *b += shift);
+        save(&layers, folder, name);
+        std::fs::copy(
+            folder.join(format!("{CORE_ID}.param")),
+            folder.join(format!("{name}.param")),
+        )
+        .unwrap();
+    }
+
+    fn save(layers: &[Layer], folder: &Path, name: &str) {
+        let mut bin = Vec::new();
+        for layer in layers {
+            let values: Vec<f32> = match &layer.kind {
+                LayerKind::Convolution(conv) => {
+                    bin.extend([0; 4]);
+                    conv.weights.iter().chain(&conv.bias).copied().collect()
+                }
+                LayerKind::PReLU(slopes) => slopes.clone(),
+                _ => continue,
+            };
+            bin.extend(values.iter().flat_map(|v| v.to_le_bytes()));
+        }
+        std::fs::write(folder.join(format!("{name}.bin")), bin).unwrap();
+    }
 }
 
 fn output_of(program: &Path, args: &[&str]) -> Vec<u8> {
@@ -276,6 +387,7 @@ fn the_length_may_be_estimated_wrongly() {
         return;
     };
     // The sound is much longer than the picture, so the container says 8 s.
+    // Uncompressed: see a_late_picture_stays_in_step_with_the_sound.
     let input = t.path("long-sound.mkv");
     output_of(
         &t.ffmpeg,
@@ -293,7 +405,7 @@ fn the_length_may_be_estimated_wrongly() {
             "-c:v",
             "mpeg4",
             "-c:a",
-            "aac",
+            "pcm_s16le",
             &input,
         ],
     );
@@ -380,7 +492,14 @@ fn interpolation_keeps_the_length_across_segments_and_trim_cuts() {
         done.interpolation_engine_used.as_deref(),
         Some("ffmpeg-mci")
     );
-    assert_eq!(t.frames(&done.output_path).len(), 360);
+    let frames = t.frames(&done.output_path);
+    assert_eq!(frames.len(), 360);
+    // New pictures in between, not the old ones twice.
+    assert!(
+        frames[0] != frames[1] && frames[1] != frames[2],
+        "{:?}",
+        &frames[..3]
+    );
     assert!(done
         .output_path
         .ends_with("in_upscayl_orca-sr-core-x2_2x_2xfps.mkv"));
@@ -401,6 +520,10 @@ fn interpolation_keeps_the_length_across_segments_and_trim_cuts() {
         t.probe(&done.output_path, "stream=codec_type"),
         "video\naudio"
     );
+
+    payload.frame_interpolation = 4;
+    let (done, _, _) = t.run(&payload, None);
+    assert_eq!(t.frames(&done.unwrap().output_path).len(), 200);
 }
 
 #[test]
@@ -677,14 +800,17 @@ fn rife_gets_the_frames_of_each_segment() {
 /// Scenes and the frames that change them, for the automatic mixture and the
 /// differential processing.
 mod scenes {
-    use upn_engine::ncnn::{self, LayerKind};
+    pub type Size = (usize, usize);
 
-    pub const WIDTH: usize = 320;
-    pub const HEIGHT: usize = 192;
+    /// For most tests.
+    pub const SMALL: Size = (160, 96);
+    /// For the differential processing: in a smaller frame, computing parts
+    /// costs as much as computing all of it.
+    pub const LARGE: Size = (320, 192);
 
     /// Flat areas with hard outlines.
-    pub fn drawn(n: usize) -> Vec<u8> {
-        picture(|x, y| {
+    pub fn drawn((width, height): Size, n: usize) -> Vec<u8> {
+        picture((width, height), |x, y| {
             let (cx, cy) = ((x + n * 2) / 48, y / 48);
             let edge = (x + n * 2) % 48 < 2 || y % 48 < 2;
             match (edge, (cx + cy) % 2) {
@@ -696,78 +822,43 @@ mod scenes {
     }
 
     /// Soft light with grain.
-    pub fn filmed(n: usize) -> Vec<u8> {
-        picture(|x, y| {
+    pub fn filmed((width, height): Size, n: usize) -> Vec<u8> {
+        picture((width, height), |x, y| {
             let grain = (x.wrapping_mul(7919) ^ (y + n).wrapping_mul(104_729)) % 23;
-            let base = 70 + (x + 2 * n) * 60 / WIDTH + y * 30 / HEIGHT + grain;
+            let base = 70 + (x + 2 * n) * 60 / width + y * 30 / height + grain;
             [base as u8, (base + 10) as u8, (base - 10) as u8]
         })
     }
 
     /// A still background and a small square that runs along the border.
-    pub fn little_motion(n: usize) -> Vec<u8> {
-        let around = 2 * (WIDTH - 24 + HEIGHT - 24);
+    pub fn little_motion((width, height): Size, n: usize) -> Vec<u8> {
+        let around = 2 * (width - 24 + height - 24);
         let at = n * 11 % around;
-        let (right, down) = (WIDTH - 24, HEIGHT - 24);
+        let (right, down) = (width - 24, height - 24);
         let (left, top) = match at {
             a if a < right => (a, 0),
             a if a < right + down => (right, a - right),
             a if a < 2 * right + down => (2 * right + down - a, down),
             a => (0, around - a),
         };
-        let mut frame = filmed(0);
+        let mut frame = filmed((width, height), 0);
         for y in top..top + 24 {
             for x in left..left + 24 {
-                frame[(y * WIDTH + x) * 4..][..3].copy_from_slice(&[200, 30, (n % 200) as u8]);
+                frame[(y * width + x) * 4..][..3].copy_from_slice(&[200, 30, (n % 200) as u8]);
             }
         }
         frame
     }
 
-    fn picture(colour: impl Fn(usize, usize) -> [u8; 3]) -> Vec<u8> {
-        let mut frame = Vec::with_capacity(WIDTH * HEIGHT * 4);
-        for y in 0..HEIGHT {
-            for x in 0..WIDTH {
+    fn picture((width, height): Size, colour: impl Fn(usize, usize) -> [u8; 3]) -> Vec<u8> {
+        let mut frame = Vec::with_capacity(width * height * 4);
+        for y in 0..height {
+            for x in 0..width {
                 frame.extend(colour(x, y));
                 frame.push(255);
             }
         }
         frame
-    }
-
-    /// The core model with `shift` added to the colour `channel` of its result.
-    pub fn tinted(folder: &std::path::Path, name: &str, core: &str, channel: usize, shift: f32) {
-        let dir = folder.join("resources/models");
-        let mut layers = ncnn::load(&dir, core).unwrap();
-        let last = layers
-            .iter_mut()
-            .rev()
-            .find_map(|layer| match &mut layer.kind {
-                LayerKind::Convolution(conv) => Some(conv),
-                _ => None,
-            })
-            .unwrap();
-        last.bias[channel * 4..][..4]
-            .iter_mut()
-            .for_each(|b| *b += shift);
-        let mut bin = Vec::new();
-        for layer in &layers {
-            let values: Vec<f32> = match &layer.kind {
-                LayerKind::Convolution(conv) => {
-                    bin.extend([0; 4]);
-                    conv.weights.iter().chain(&conv.bias).copied().collect()
-                }
-                LayerKind::PReLU(slopes) => slopes.clone(),
-                _ => continue,
-            };
-            bin.extend(values.iter().flat_map(|v| v.to_le_bytes()));
-        }
-        std::fs::write(dir.join(format!("{name}.bin")), bin).unwrap();
-        std::fs::copy(
-            dir.join(format!("{core}.param")),
-            dir.join(format!("{name}.param")),
-        )
-        .unwrap();
     }
 }
 
@@ -775,40 +866,30 @@ mod scenes {
 const TINT: f32 = 0.2;
 
 impl Setup {
-    /// Use a models folder of its own with the core model and, if asked, the
-    /// tinted members: real footage turns red, anime green.
-    fn family(&mut self, members: bool) {
-        let folder = self.folder.path().to_path_buf();
-        let models = folder.join("resources/models");
-        std::fs::create_dir_all(&models).unwrap();
-        let ours = testing::paths(&folder).resources.join("../models");
+    fn models(&self) -> PathBuf {
+        self.resources.path().join("resources/models")
+    }
+
+    /// Put the bundled core model in place of the stand-in.
+    fn real_model(&self) {
         for name in ["orca-sr-core-x2.param", "orca-sr-core-x2.bin"] {
-            std::fs::copy(ours.join(name), models.join(name)).unwrap();
+            std::fs::copy(repository_models().join(name), self.models().join(name)).unwrap();
         }
-        std::fs::copy(
-            ours.join("orca-sr-x2.family.json"),
-            models.join("orca-sr-x2.family.json"),
-        )
-        .unwrap();
-        if members {
-            scenes::tinted(&folder, "orca-sr-real-x2", "orca-sr-core-x2", 0, TINT);
-            scenes::tinted(&folder, "orca-sr-anime-x2", "orca-sr-core-x2", 1, TINT);
-        }
-        let mut paths = testing::paths(&folder);
-        paths.resources = folder.join("resources");
-        let host = Arc::new(RecordingHost::default());
-        self.app = App::new(host.clone(), paths);
-        self.app.upscalers.set_tuning(false);
-        self.app.upscalers.set_tools(Tools::default());
-        self.host = host;
+    }
+
+    /// Add the other members of the family, tinted: real footage turns red,
+    /// anime green.
+    fn members(&self) {
+        model::tinted(&self.models(), "orca-sr-real-x2", 0, TINT);
+        model::tinted(&self.models(), "orca-sr-anime-x2", 1, TINT);
     }
 
     /// A lossless video of these frames.
-    fn raw_clip(&self, name: &str, frames: &[Vec<u8>]) -> String {
+    fn raw_clip(&self, name: &str, (width, height): scenes::Size, frames: &[Vec<u8>]) -> String {
         let raw = self.path("frames.rgba");
         std::fs::write(&raw, frames.concat()).unwrap();
         let path = self.path(name);
-        let size = format!("{}x{}", scenes::WIDTH, scenes::HEIGHT);
+        let size = format!("{width}x{height}");
         output_of(
             &self.ffmpeg,
             &[
@@ -853,8 +934,9 @@ impl Setup {
 
 /// Two scenes of 170 and 60 frames, with a flash in the first.
 fn two_scenes() -> Vec<Vec<u8>> {
-    let mut frames: Vec<_> = (0..170).map(scenes::drawn).collect();
-    frames.extend((0..60).map(scenes::filmed));
+    let size = scenes::SMALL;
+    let mut frames: Vec<_> = (0..170).map(|n| scenes::drawn(size, n)).collect();
+    frames.extend((0..60).map(|n| scenes::filmed(size, n)));
     for frame in &mut frames[60..62] {
         frame.chunks_exact_mut(4).for_each(|p| p[..3].fill(250));
     }
@@ -863,16 +945,16 @@ fn two_scenes() -> Vec<Vec<u8>> {
 
 #[test]
 fn every_scene_gets_its_mixture_also_after_a_resume() {
-    let Some(mut t) = setup("video-auto") else {
+    let Some(t) = setup("video-auto") else {
         return;
     };
-    t.family(true);
+    t.members();
     let frames = two_scenes();
-    let input = t.raw_clip("scenes.mkv", &frames);
+    let input = t.raw_clip("scenes.mkv", scenes::SMALL, &frames);
     let members = upn_core::family::available(&t.app.paths);
     assert!(members.real.is_some() && members.anime.is_some());
     let mix_of = |frame: &[u8]| {
-        let (w, h) = (scenes::WIDTH as u32, scenes::HEIGHT as u32);
+        let (w, h) = (scenes::SMALL.0 as u32, scenes::SMALL.1 as u32);
         let shares = upn_core::content::look(frame, w, h);
         upn_core::family::Mix::from_shares(&shares, &members)
     };
@@ -924,11 +1006,11 @@ fn every_scene_gets_its_mixture_also_after_a_resume() {
 
 #[test]
 fn auto_without_members_is_the_core_model() {
-    let Some(mut t) = setup("video-auto-core") else {
+    let Some(t) = setup("video-auto-core") else {
         return;
     };
-    t.family(false);
-    let input = t.raw_clip("in.mkv", &(0..20).map(scenes::drawn).collect::<Vec<_>>());
+    let frames: Vec<_> = (0..20).map(|n| scenes::drawn(scenes::SMALL, n)).collect();
+    let input = t.raw_clip("in.mkv", scenes::SMALL, &frames);
     let mut payload = t.payload(&input);
     let (core, _, _) = t.run(&payload, None);
     let expected = t.frames(&core.unwrap().output_path);
@@ -946,12 +1028,13 @@ fn auto_without_members_is_the_core_model() {
 
 #[test]
 fn a_gif_with_auto_says_that_the_core_model_was_used() {
-    let Some(mut t) = setup("video-auto-gif") else {
+    let Some(t) = setup("video-auto-gif") else {
         return;
     };
     // Also with members: a GIF is not mixed.
-    t.family(true);
-    let clip = t.raw_clip("in.mkv", &(0..3).map(scenes::drawn).collect::<Vec<_>>());
+    t.members();
+    let frames: Vec<_> = (0..3).map(|n| scenes::drawn(scenes::SMALL, n)).collect();
+    let clip = t.raw_clip("in.mkv", scenes::SMALL, &frames);
     let input = t.path("in.gif");
     output_of(&t.ffmpeg, &["-v", "error", "-i", &clip, &input]);
     let mut payload = t.payload(&input);
@@ -975,18 +1058,21 @@ fn exact_differential_processing_changes_no_byte() {
     let Some(t) = setup("video-differential") else {
         return;
     };
+    // The exactness is claimed for the model that users run.
+    t.real_model();
     // Motion along all borders and corners, then a cut to full motion, over a
     // segment border.
-    let mut frames: Vec<_> = (0..165).map(scenes::little_motion).collect();
-    frames.extend((0..15).map(scenes::filmed));
-    let input = t.raw_clip("in.mkv", &frames);
+    let size = scenes::LARGE;
+    let mut frames: Vec<_> = (0..152).map(|n| scenes::little_motion(size, n)).collect();
+    frames.extend((0..10).map(|n| scenes::filmed(size, n)));
+    let input = t.raw_clip("in.mkv", size, &frames);
     let mut payload = t.payload(&input);
     payload.differential = "off".into();
     let (full, _, _) = t.run(&payload, None);
     let full = full.unwrap();
     assert_eq!(full.reused_share, None);
     let expected = t.frames(&full.output_path);
-    assert_eq!(expected.len(), 180);
+    assert_eq!(expected.len(), 162);
 
     payload.differential = "exact".into();
     let (done, _, _) = t.run(&payload, None);
@@ -998,21 +1084,22 @@ fn exact_differential_processing_changes_no_byte() {
     let (done, _, _) = t.run(&payload, None);
     let done = done.unwrap();
     assert!(done.reused_share.unwrap() > 0.5, "{:?}", done.reused_share);
-    assert_eq!(t.frames(&done.output_path).len(), 180);
+    assert_eq!(t.frames(&done.output_path).len(), 162);
 }
 
 /// Not a test: times one job. Set UPN_MEASURE_INPUT, and if wanted _MODEL,
-/// _DIFFERENTIAL, _HARDWARE and _RESOURCES. Run one at a time with
-/// `--ignored --nocapture`.
+/// _DIFFERENTIAL, _HARDWARE and _RESOURCES (adds tinted family members). Run
+/// one at a time with `--ignored --nocapture`.
 #[test]
 #[ignore = "a measurement, needs a video"]
 fn measure() {
     let var = |name: &str| std::env::var(format!("UPN_MEASURE_{name}")).ok();
-    let (Some(mut t), Some(input)) = (setup("video-measure"), var("INPUT")) else {
+    let (Some(t), Some(input)) = (setup("video-measure"), var("INPUT")) else {
         return;
     };
+    t.real_model();
     if var("RESOURCES").is_some() {
-        t.family(true);
+        t.members();
     }
     let mut payload = t.payload(&input);
     payload.model = var("MODEL").unwrap_or_else(|| "orca-sr-core-x2".into());
@@ -1048,6 +1135,9 @@ fn a_late_picture_stays_in_step_with_the_sound() {
         return;
     };
     let input = t.path("late.mkv");
+    // Sound without encoder delay: compressed sound can start a little before
+    // zero, and FFmpeg versions differ in whether that moves the picture, which
+    // would change the number of frames by one.
     output_of(
         &t.ffmpeg,
         &[
@@ -1066,15 +1156,20 @@ fn a_late_picture_stays_in_step_with_the_sound() {
             "-c:v",
             "mpeg4",
             "-c:a",
-            "aac",
+            "pcm_s16le",
             &input,
         ],
+    );
+    assert_eq!(
+        t.probe(&input, "stream=start_time"),
+        "1.000000\n0.000000",
+        "the clip itself"
     );
     let (done, _, warnings) = t.run(&t.payload(&input), None);
     assert!(warnings.is_empty(), "{warnings:?}");
     let frames = t.frames(&done.unwrap().output_path);
     // One second of the first picture, then the video.
-    assert_eq!(frames.len(), 50);
-    assert_eq!(frames[0], frames[24]);
-    assert_ne!(frames[25], frames[49]);
+    assert_eq!(frames.len(), 50, "{frames:?}");
+    assert_eq!(frames[0], frames[24], "{frames:?}");
+    assert_ne!(frames[25], frames[49], "{frames:?}");
 }

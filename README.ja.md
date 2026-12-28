@@ -82,7 +82,7 @@ LinuxとmacOSの方は、本家の[Upscayl](https://github.com/upscayl/upscayl/r
 - Windows 10 / 11（64ビット）
 - **Vulkanに対応したGPU**（内蔵GPUでも動きますが、大きいモデルは時間がかかります）
 - **Microsoft Edge WebView2 ランタイム**（Windows 11には入っています。Setupは足りなければ導入します。ZIP版は起動時に案内します）
-- 動画とGIFを扱う場合: **FFmpeg**（アプリ内のボタンで導入できます）
+- 動画とGIFを扱う場合: **FFmpeg 5.1以降**（アプリ内のボタンで導入できます）
 - HAT / DAT / SUPIRを使う場合のみ: **Python 3.10 または 3.11**
 
 ### Setup（おすすめ）

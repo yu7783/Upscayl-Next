@@ -14,8 +14,6 @@ on:
       - "src-tauri/**"
       - "renderer/**"
       - "common/**"
-      - "electron/**"
-      - "cli/**"
       - "native/**"
       - "build/**"
       - "tests/**"
@@ -50,7 +48,14 @@ jobs:
 
       - run: cargo clippy --release --locked --all-targets -- -D warnings
 
-      - run: cargo test --release --locked
+      # Everything but the video jobs, which run beside this, in "video".
+      - name: Tests
+        run: |
+          cargo test --release --locked --workspace \
+            --exclude upn-core --exclude upscayl-next-shell
+          others=$(cd crates/upn-core/tests && ls *.rs | sed 's/\.rs$//' |
+            grep -vx video | sed 's/^/--test /')
+          cargo test --release --locked -p upn-core --lib $others
 
       - name: Package the benchmark
         run: scripts/package-bench.sh
@@ -60,6 +65,29 @@ jobs:
           name: upn-bench
           path: dist/*.zip
           if-no-files-found: error
+
+  # Video jobs with the FFmpeg of Ubuntu and lavapipe, the slowest tests.
+  video:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install the Vulkan driver and FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            mesa-vulkan-drivers libvulkan1 ffmpeg
+
+      - name: Build the video tests
+        run: cargo test --release --locked -p upn-core --test video --no-run
+
+      # A test that hangs ends here, with its name in the log.
+      - name: Video tests
+        timeout-minutes: 15
+        run: cargo test --release --locked -p upn-core --test video
 
   # The runner has no Vulkan driver: the program has to start and to say so.
   windows:
@@ -108,7 +136,8 @@ jobs:
       - run: cargo clippy --release --locked --workspace --all-targets -- -D warnings
 
       # The runner has no Vulkan driver: the tests that need one (the engine,
-      # its use in upn-core, video jobs) run on Linux with lavapipe, above.
+      # its use in upn-core, video jobs) run on Linux with lavapipe, above
+      # (jobs "test" and "video").
       - run: cargo test --release --locked -p upn-cli -p upn-media -p upn-bench -p upscayl-next-shell
 
       - run: cargo test --release --locked -p upn-core --lib --test images --test tools --test tools_queue --test tools_update

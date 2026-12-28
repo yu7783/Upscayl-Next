@@ -336,15 +336,26 @@ pub fn filters(request: &Encode) -> String {
     }
     if request.interpolate > 1 {
         let target = scale_fps(request.fps, request.interpolate);
-        // minterpolate needs frames to look ahead to. With two repeated ones it
-        // makes exactly one frame too many; the first one between two frames
-        // is dropped, so the length is right for any number of frames.
-        filters.push("tpad=stop_mode=clone:stop=2".into());
+        // How many frames minterpolate gives at the end differs between FFmpeg
+        // versions, so it only paints over a track of exactly the right length.
+        // yadif gives two frames for each one it gets; the second one needs
+        // times that differ, also when there is only one picture.
+        let double = "yadif=mode=send_field:deint=all";
+        let length = if request.interpolate == 4 {
+            let half = scale_fps(request.fps, 2);
+            format!("{double},setpts=N/(({half})*TB),{double}")
+        } else {
+            double.to_string()
+        };
+        // minterpolate needs frames to look ahead to, more than enough of them
+        // are repeated. The first one between two frames is one too many.
         filters.push(format!(
-            "minterpolate=fps={target}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1"
+            "split[in][count];[count]{length}[length];\
+             [in]tpad=stop_mode=clone:stop=8,\
+             minterpolate=fps={target}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,\
+             select=not(eq(n\\,1)),setpts=N/(({target})*TB)[moved];\
+             [length][moved]overlay=eof_action=endall"
         ));
-        filters.push("select=not(eq(n\\,1))".into());
-        filters.push(format!("setpts=N/(({target})*TB)"));
     }
     filters.join(",")
 }

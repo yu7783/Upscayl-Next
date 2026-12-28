@@ -85,7 +85,7 @@ upstream [Upscayl releases](https://github.com/upscayl/upscayl/releases).
 - A **GPU with Vulkan**. Integrated graphics can work; large models are slow on them
 - **Microsoft Edge WebView2 Runtime**. Windows 11 has it. Setup installs it if it is
   missing; with the ZIP, the app asks you to install it
-- **FFmpeg** for videos and GIFs (you can install it from within the app)
+- **FFmpeg 5.1 or newer** for videos and GIFs (you can install it from within the app)
 - **Python 3.10 or 3.11** (optional), only for HAT/DAT/SUPIR models
 
 ### Setup (recommended)
