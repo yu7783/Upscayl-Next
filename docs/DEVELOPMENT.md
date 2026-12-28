@@ -1,147 +1,96 @@
-# 🛠 Development
+# Development
 
 ## Requirements
 
-- Node.js 22.12.0 or newer (the repository pins this version through Volta)
-- npm
-- Windows for building the NSIS installer
-- FFmpeg for generating the installer animation
+- Windows 10 or 11 to build and run the app
+- Node.js 22.12.0 or newer, npm
+- Rust, the version in `rust-toolchain.toml` (installed by rustup), with the
+  MSVC build tools
+- A Vulkan driver for the engine tests
+- FFmpeg for the video tests
 
-## Running from source
+## Layout
 
-```sh
-git clone https://github.com/yu7783/Upscayl-Next.git
-cd Upscayl-Next
+| Folder | Content |
+| --- | --- |
+| `renderer/` | The React page (static export of Next.js); `renderer/lib/bridge.ts` connects it to Tauri |
+| `src-tauri/` | Window, dialogs, events, `--cli`, Setup template |
+| `crates/upn-core` | Everything the app does; knows no window |
+| `crates/upn-cli` | The command line on top of `upn-core` |
+| `crates/upn-media` | Frames between FFmpeg processes and the engine |
+| `crates/upn-engine` | Vulkan inference |
+| `crates/upn-bench` | Speed measurement |
+| `common/` | Code and types of the page; `electron-commands.ts` holds the channel names |
+| `models/`, `resources/` | Models and files that are packaged |
+| `native/` | Optional Python backend |
+| `training/` | Training of Orca SR ([training/README.md](../training/README.md)) |
 
-npm install
-npm run start
+How the parts fit together: [V3_ARCHITECTURE.md](V3_ARCHITECTURE.md).
+
+## Build and run
+
+```powershell
+npm ci
+npm run build                                   # TypeScript, schema check, page (renderer/out)
+cargo run --release -p upscayl-next-shell       # the app
+cargo run --release -p upn-cli -- --help        # the command line alone
 ```
 
-`npm run start` compiles the TypeScript sources and launches Electron.
+`UPN_DATA_DIR` moves the data folder (default `%APPDATA%\Upscayl-Next`), so
+that a development copy does not touch your real settings. `UPN_RESOURCES`
+moves the resource folder.
 
 ## Tests
 
-```sh
-npm test
+```powershell
+npm test                                        # tsc and tests/*.test.cjs
+cargo fmt --check
+cargo clippy --release --workspace --all-targets -- -D warnings
+cargo test --release --workspace                # build the page first
+cargo test --release -p upn-engine -- --ignored # a whole 720p frame
 ```
 
-This runs `tsc` and the Node.js test suite in `tests/`.
+- A plain `cargo test` covers `crates/*` only; the window needs Windows and the
+  built page.
+- The comparison with `upscayl-bin` in the engine tests only runs on Linux.
+- After changing a shader, run `crates/upn-engine/shaders/compile.sh` (needs
+  `glslang-tools` and `spirv-tools`) and commit `spv/` with it.
 
-## Engine of version 3 (in development)
+CI (`.github/workflows/engine.yml`) runs the crates on Linux with a software
+Vulkan driver, and the page and the app tests on Windows. Runners have no GPU,
+so CI says nothing about speed.
 
-`crates/upn-engine` is the Vulkan engine that will replace upscayl-bin, and
-`crates/upn-bench` measures a PC with both engines. The plan is in
-[V3_PLAN.md](V3_PLAN.md) (Japanese). The app does not use them yet.
-`upn-bench` ends at the first failure of the GPU (driver reset, timeout, Vulkan
-error, crash of upscayl-bin) and notes the place under `stopped` in its result
-file. After a freeze, `running` in that file names what was being measured.
-
-```sh
-cargo test --release               # needs a Vulkan driver, e.g. mesa-vulkan-drivers
-cargo run --release -p upn-bench   # add --quick to only test the program
-scripts/package-bench.sh           # Windows ZIP, built on Linux
-```
-
-After changing a shader, run `crates/upn-engine/shaders/compile.sh` (needs
-`glslang-tools` and `spirv-tools`) and commit the result.
-
-## Building the Windows installer
-
-The `predist:win` hook regenerates the animated installer artwork before the
-build, so a normal build is enough:
-
-```sh
-npm run dist:win
-```
-
-You can also refresh the artwork on its own (requires ffmpeg on PATH):
+## Speed
 
 ```powershell
-npm run installer-assets
+cargo run --release -p upn-bench                # add --quick to only test the program
 ```
 
-Outputs:
+`upn-bench` ends at the first failure of the GPU and notes the place under
+`stopped` in its result file. `scripts/package-bench.sh` builds the Windows ZIP
+on Linux.
 
-- `dist/Upscayl-Next-Setup-2.1.2.exe` (legacy NSIS installer / auto-update)
-- `dist/Upscayl-Next-Setup-2.1.2.exe.blockmap`
-- `dist/Upscayl-Next-Setup-2.1.2.zip` (portable app package used by the downloader)
-- `dist/latest.yml`
-
-Build the custom modern downloader (Electron app in `installer/`):
+## Packages
 
 ```powershell
-npm run installer-app
+pwsh -File scripts/package-windows.ps1          # add -SkipPage to reuse renderer/out
 ```
 
-Output:
+It builds the Tauri CLI into `target/tools` when missing and writes Setup, ZIP,
+`latest.yml` and `SHA256SUMS.txt` to `target/package`. Nothing is installed.
+Setup is NSIS: `src-tauri/nsis/installer.nsi` is a changed copy of Tauri's
+template, `hooks.nsh` holds the rules (safe folder, files in use, rollback,
+removal of version 2 files). Re-apply the `; UPN` changes when the Tauri CLI is
+upgraded.
 
-- `installer/dist/Upscayl-Next-Installer-2.1.2.exe`
-
-The custom installer downloads the portable ZIP from the latest GitHub release,
-verifies `SHA256SUMS.txt`, extracts the app, creates shortcuts, registers an
-uninstaller and optionally runs `resources/native/setup.ps1`.
-
-Generate or verify checksums with:
-
-```powershell
-Get-FileHash dist\Upscayl-Next-Setup-2.1.2.exe -Algorithm SHA256
-Get-FileHash installer\dist\Upscayl-Next-Installer-2.1.2.exe -Algorithm SHA256
-```
-
-The Windows workflow runs `scripts/test-setup.ps1` on the built Setup.exe: an update from
-2.1.1 with foreign files in the folder, a start, a locked file, uninstalling and fresh
-installations. It installs for all users and therefore only runs on a GitHub-hosted runner.
-
-## Installer artwork and pages
-
-The modern downloader in `installer/` is the primary installer. It uses a
-frameless dark window, animated background orbs, a step rail, a download
-progress ring with speed/ETA, install log and an animated completion screen.
-
-The legacy `build/installer.nsh` remains for the NSIS fallback and is loaded
-through the `nsis.include` option in `package.json`. It uses four dark animated
-pages:
-
-`build/installer.nsh` is loaded through the `nsis.include` option in
-`package.json`. It replaces the default wizard with four dark animated pages:
-
-| Page | Animation | Purpose |
+| Script | What it tests | Where |
 | --- | --- | --- |
-| Welcome | `build/anim/welcome.avi` | Product intro and Vulkan/GPU notice |
-| License & credits | `build/anim/credits.avi` | AGPL-3.0 notice, upstream and model credits, acceptance checkbox |
-| Options | `build/anim/options.avi` | Optional HAT/DAT/SUPIR Python backend |
-| Finish | `build/anim/finish.avi` | Completion message and launch checkbox |
+| `scripts/test-nsis.ps1` | File logic of `hooks.nsh`, without rights or registry | Any Windows PC with `makensis` |
+| `scripts/test-update.cjs <folder of 2.1.2>` | Updating copies of 2.1.2 with the built ZIP | Windows, needs the tag `v2.1.2` |
+| `scripts/test-setup.ps1` | The real Setup over 2.1.1 and 2.1.2, update, uninstall, fresh installs | GitHub-hosted runner only; it installs for all users |
 
-The pages also create a Start Menu shortcut named
-**Upscayl-Next – Set up AI backend**, which runs
-`native/setup-launcher.ps1`. The optional backend is installed as the normal
-user, in its own window after setup (never in silent installs), or later from
-that shortcut. Under Program Files its environment is created in
-`%LOCALAPPDATA%\Upscayl-Next\native\.venv`.
+Licenses of the packaged crates and npm packages:
+`node scripts/list-licenses.cjs`. It rewrites the lower part of
+`build/THIRD_PARTY_NOTICES.txt` and stops on a license it does not know.
 
-Setup only installs into a new or empty folder or over an earlier installation
-(exe and uninstaller present); otherwise it appends `\Upscayl-Next`. The
-uninstaller removes only the files listed at build time by
-`build/after-pack.js` (`build/upn-files.nsh` has the logic), so a build with
-`--prepackaged` needs the `build/uninstall-files.nsh` of the same package.
-
-All artwork is generated from `build/icon.png`; no third-party photos, icons,
-music or video clips are embedded. The script also writes the static
-`installerHeader.bmp` and `installerSidebar.bmp` and converts the BMP frame
-sequences to raw AVI with ffmpeg:
-
-```powershell
-pwsh -NoProfile -File scripts/generate-installer-assets.ps1
-```
-
-If ffmpeg is unavailable the script keeps existing AVI files and falls back to
-the legacy `banner.avi` for all animated pages.
-
-## Publishing
-
-Maintainers can publish the Windows build with a GitHub token:
-
-```powershell
-$env:GH_TOKEN = "your_token"
-npm run publish-win-app
-```
+Releasing: [RELEASE_FILES.md](../RELEASE_FILES.md).

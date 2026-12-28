@@ -4,7 +4,8 @@ Upscayl-Next includes a command-line interface for automation, scripting, and he
 
 ## Running the CLI
 
-The command line is part of the app:
+The command line is part of the app. `--version` prints the version and
+`(Orion)`.
 
 ```bash
 Upscayl-Next.exe --cli image -i photo.jpg -o ./out -m high-fidelity-4x -s 4
@@ -33,10 +34,19 @@ files.
 Every option that takes a value needs one, and numbers out of range are errors
 (exit code 2). Write a value that starts with `-` as `--option=value`.
 
+Exit codes: 0 done, 1 the run failed or was stopped, 2 wrong usage.
+
 Tools are searched in `PATH` by absolute folder only, never in the current
 folder. `UPSCAYL_BIN`, `UPSCAYL_PYTHON`, `FFMPEG_PATH` and `FFPROBE_PATH`
 override the search. upscayl-bin is only needed for models that the built-in
 engine cannot run.
+
+## Models
+
+`-m` takes the id of a bundled or downloaded model (default
+`upscayl-standard-4x`). Our own 2x video model is `orca-sr-core-x2`; give
+`-s 2` with it, because the default scale is 4. `models` lists the bundled
+picture models and the catalog.
 
 ## Commands
 
@@ -62,9 +72,10 @@ upscayl-next compare -i art.png -o ./compare --models upscayl-standard-4x,digita
 ```
 
 ### 4. Video Upscaling (`video`)
+The command line encodes in software and cannot resume.
 Supports trim ranges (`--start`, `--end`) and FPS interpolation (`--fps-mult 2|4`):
 ```bash
-upscayl-next video -i clip.mp4 -o ./out -m digital-art-4x -s 2 --codec h265 --fps-mult 2 --start 0:05 --end 0:15
+upscayl-next video -i clip.mp4 -o ./out -m orca-sr-core-x2 -s 2 --codec h265 --fps-mult 2 --start 0:05 --end 0:15
 ```
 
 Audio, subtitles and chapters are preserved. Animated GIFs are saved as GIFs unless

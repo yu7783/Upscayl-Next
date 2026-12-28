@@ -17,7 +17,7 @@
 
 ### [⬇️ Download for Windows](https://github.com/yu7783/Upscayl-Next/releases/latest)
 
-[▶ Watch the full film with sound (75 s)](https://yu7783.github.io/Upscayl-Next/#video) · [Website](https://yu7783.github.io/Upscayl-Next/) · [Release notes](RELEASE_NOTES_v2.1.2.md) · [Report an issue](https://github.com/yu7783/Upscayl-Next/issues)
+[▶ Watch the full film with sound (75 s)](https://yu7783.github.io/Upscayl-Next/#video) · [Website](https://yu7783.github.io/Upscayl-Next/) · [Release notes](RELEASE_NOTES_v3.0.0.md) · [Report an issue](https://github.com/yu7783/Upscayl-Next/issues)
 
 </div>
 
@@ -40,6 +40,19 @@
 <img src="docs/media/anime-video.gif" width="640" alt="Anime-style video, 240×160 on the left and 960×640 on the right">
 
 These are real, unedited results from the models in this app: Upscayl-Next Standard for the photos, Digital Art for the illustration and `realesr-animevideov3-x4` (free in the 📦 model catalog) for the video. The left side is the small original, enlarged without AI.
+
+## New in 3.0 (Orion)
+
+- **A new app and a new engine.** Tauri and Rust instead of Electron. Upscaling runs
+  in our own Vulkan engine inside the app.
+- **Videos without image files.** Frames go from FFmpeg to the GPU and back in memory.
+- **Our own 2x video model, Orca SR Core.**
+- **Live preview** of the visible part of a picture while you change settings.
+- **"Automatic" for pictures**: the app looks at each file and picks a bundled model.
+  A model you pick by name is never changed.
+- **Time estimate** before a job starts. It improves after a few jobs.
+- **Watch while processing**: play finished parts of a video next to the source.
+- **Reuse of unchanged parts** in videos.
 
 ## What it does
 
@@ -69,92 +82,114 @@ upstream [Upscayl releases](https://github.com/upscayl/upscayl/releases).
 ### Requirements
 
 - Windows 10 or 11 (x64)
-- A **Vulkan-compatible GPU** (most integrated GPUs are not supported)
+- A **GPU with Vulkan**. Integrated graphics can work; large models are slow on them
+- **Microsoft Edge WebView2 Runtime**. Windows 11 has it. Setup installs it if it is
+  missing; with the ZIP, the app asks you to install it
 - **FFmpeg** for videos and GIFs (you can install it from within the app)
-- At least 2 GB of free disk space for the app and bundled models
-- **Python 3.10 or 3.11** (optional), only if you want to use native HAT/DAT/SUPIR
-  models; the bundled NCNN models do not need Python
+- **Python 3.10 or 3.11** (optional), only for HAT/DAT/SUPIR models
 
-### Windows installer
-
-The recommended download is the custom **modern downloader**:
+### Setup (recommended)
 
 1. Open the [latest release](https://github.com/yu7783/Upscayl-Next/releases/latest).
-2. Download **`Upscayl-Next-Installer-2.1.2.exe`**.
-3. Run it. The installer checks GitHub for the latest portable
-   package, verifies its SHA-256 checksum and installs it per-user.
-4. Choose the installation folder and shortcuts. You can optionally install the
-   HAT/DAT/SUPIR AI backend during setup.
-5. Finish and launch **Upscayl-Next** from the Start Menu or desktop shortcut.
+2. Download **`Upscayl-Next-Setup-3.0.0.exe`** and run it. It installs for all users
+   and asks for administrator rights.
 
-The older NSIS installer (`Upscayl-Next-Setup-2.1.2.exe`) is still published for
-auto-update and as a fallback, but new users should use the custom downloader.
+Version 3.0 has no separate downloader program.
+
+### ZIP
+
+1. Download **`Upscayl-Next-Setup-3.0.0.zip`** from the same release.
+2. Extract it to a folder of your choice and run `Upscayl-Next.exe`.
+
+A copy unpacked by hand does not update itself. It tells you about a new version
+and opens the download page.
 
 > [!NOTE]
-> The installer is **not code-signed**, so Windows SmartScreen may show a warning.
-> Click **More Info → Run Anyway** to continue. The custom downloader needs an
-> internet connection to fetch the latest package.
+> The files are **not code-signed**, so Windows SmartScreen may show a warning.
+> Check the file against `SHA256SUMS.txt` of the release, then click
+> **More Info → Run Anyway**:
+> `Get-FileHash .\Upscayl-Next-Setup-3.0.0.exe -Algorithm SHA256`
 
-### Portable ZIP
+### Updating
 
-1. Download **`Upscayl-Next-Setup-2.1.2.zip`** from the same release.
-2. Extract the archive to a folder of your choice.
-3. Run `Upscayl-Next.exe`.
+The app checks for a new version at startup. Settings, recipes and custom models
+are kept.
 
-### Upgrading or reinstalling
+| You have | What to do |
+| --- | --- |
+| Installed with `Upscayl-Next-Setup-….exe` (2.0.3 or newer), or with the downloader (2.0.3 to 2.1.1) | Update from inside the app |
+| Installed with the downloader, **2.1.2** | The update inside the app **does not work** (a fault in 2.1.2). Close the app and extract the 3.0.0 ZIP over its folder, replacing files. Or uninstall it and run the 3.0.0 Setup |
+| 2.0.2 or older | Run the 3.0.0 Setup |
 
-Starting with v2.0.3, the app checks for new versions at startup and can update itself.
-If you have v2.0.2 or older, run the new installer over the existing installation.
-Your settings and custom models are kept. If an image has already been upscaled, enable
-**Overwrite previous upscale** to process it again.
+The folder of a downloader install is normally
+`%LOCALAPPDATA%\Programs\Upscayl-Next`. Videos that were interrupted in version 2
+cannot be resumed; the app offers to start them again.
 
 > [!WARNING]
 > **Uninstalling some older versions deletes the whole installation folder:** v2.1.1 and
 > older if installed with `Upscayl-Next-Setup-….exe`, and v2.0.0 and older in any case.
-> If you keep files of your own in that folder, move them away first. Updating to v2.1.2
-> or newer also removes the problem.
-
-### Check the download
-
-The files are not code-signed. You can compare their SHA-256 with this list:
-
-| File | SHA-256 |
-| --- | --- |
-| `Upscayl-Next-Installer-2.1.2.exe` | `eb8b9a2b80287adc899076a8733bab7480f39aaa2e51d9d73de3e50923b2e799` |
-| `Upscayl-Next-Setup-2.1.2.exe` | `418c8e1ecc8f2a2d100bcaf8ed5797788284765509499528dff6856035571b62` |
-| `Upscayl-Next-Setup-2.1.2.zip` | `c08acce493aae75d380f1d5f47fdf79fb28234733984820200e26c548e8f2de0` |
+> If you keep files of your own in that folder, move them away first.
 
 ## Quick start
 
-1. Select a model. The bundled models cover photos, digital art, text and
-   low-end GPUs.
-2. Choose an image, a folder (batch mode) or a CBZ comic.
+1. Choose an image, a folder (batch mode) or a CBZ comic.
+2. Select a model, or **Automatic**.
 3. Select the output folder and scale.
 4. Click **Upscale 🚀**.
 
 ### Multi-model comparison
 
 1. Enable **Compare Multiple Models** at the top of the Image tab.
-2. Select an input image and choose 2 or more models (bundled or custom) in Step 2.
-3. Click **Compare N Models 🚀** to generate each model's result sequentially.
-4. Inspect results using **Slider (A/B)**, **Grid (All)** with synchronized zoom, or **Lens (A/B)**.
+2. Select an input image and choose 2 or more models (bundled or custom).
+3. Click **Compare N Models 🚀**.
+4. Inspect results with **Slider (A/B)**, **Grid (All)** with synchronized zoom, or **Lens (A/B)**.
 
 ### Video upscaling
 
 1. Switch to the **Video** tab, or drop a video or GIF into the window.
-2. If FFmpeg is missing, click **Install FFmpeg**. You can also use your own copy: put `ffmpeg` and `ffprobe` in `PATH`, or set `UPSCAYL_FFMPEG_PATH` and `UPSCAYL_FFPROBE_PATH`.
-3. Choose the model, scale, output folder, format/codec (`MP4 H.264`, `MP4 H.265`, `MKV`, or `WebM VP9`), quality preset, and audio option.
-4. Start the upscale. Frames are extracted at constant frame rate, upscaled in bounded chunks, and streamed directly to FFmpeg, then opened in the synchronized before/after comparison player.
+2. If FFmpeg is missing, click **Install FFmpeg**. You can also use your own copy: put
+   `ffmpeg` and `ffprobe` in `PATH`, or set `UPSCAYL_FFMPEG_PATH` and `UPSCAYL_FFPROBE_PATH`.
+3. Choose the model, scale, output folder, format (`MP4 H.264`, `MP4 H.265`, `MKV` or
+   `WebM VP9`), quality and audio option.
+4. Start the upscale. Afterwards a before/after player opens.
+
+**Differential processing** decides what happens to parts that did not change:
+**Off**, **Exact changes only** (the default; same result as Off) or **Ignore noise**
+(faster, fine grain may be lost).
+
+**Watch while processing** needs *Save resumable checkpoints* (on by default) and an
+output of H.264 in MP4 or VP9 in WebM.
+
+## Command line
+
+```powershell
+.\Upscayl-Next.exe --cli image -i photo.jpg -o .\out -s 4 | Out-Host
+.\Upscayl-Next.exe --cli video -i clip.mp4 -o .\out -m orca-sr-core-x2 -s 2 | Out-Host
+```
+
+All commands and options are in [docs/CLI.md](docs/CLI.md).
+
+## Building from source
+
+Needs Node.js 22, the Rust toolchain (pinned in `rust-toolchain.toml`) and Windows.
+
+```powershell
+npm ci
+npm test
+pwsh -File scripts/package-windows.ps1   # Setup, ZIP, latest.yml, SHA256SUMS.txt in target/package
+```
+
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
-| `vkAllocateMemory failed -2` | The automatic tile fallback already ran. Close other GPU apps, update the driver, lower the scale, or use a lighter model. |
-| `FFmpeg was not found` | Click **Install FFmpeg** in the Video tab, or add the `bin` folder of your own copy to `PATH`. `ffprobe` is needed too. |
-| `No frames were extracted` | Check that the video is readable and that FFmpeg supports its codec. |
-| `Invalid GPU` | Set the correct **GPU ID**, disable switchable graphics, or select your discrete GPU. |
-| SmartScreen warning | Expected for an unsigned build. Click **More Info → Run Anyway**. |
+| Out of GPU memory | The app already retries with smaller tiles. Close other GPU apps, lower the scale, or use a lighter model |
+| The GPU stopped responding | Update the graphics driver and start the job again |
+| `FFmpeg was not found` | Click **Install FFmpeg** in the Video tab, or add your own `bin` folder to `PATH`. `ffprobe` is needed too |
+| `Invalid GPU` | Set the correct **GPU ID** in Settings |
+| SmartScreen warning | Expected for an unsigned build. Click **More Info → Run Anyway** |
 
 ## Documentation
 
@@ -168,14 +203,9 @@ The files are not code-signed. You can compare their SHA-256 with this list:
 ## FAQ
 
 - **Does this fork work on Linux or macOS?**
-  - Releases are currently Windows-only. The source may build on other platforms,
-    but only Windows installers are published here. Use upstream Upscayl for
-    Linux and macOS.
+  - No. Releases are Windows-only. Use upstream Upscayl there.
 - **Do I need a GPU?**
-  - Yes. The NCNN Vulkan backend needs a Vulkan-compatible GPU. Most integrated
-    GPUs will be too slow or unsupported.
-- **Why does the installer show a SmartScreen warning?**
-  - The build is not code-signed. This is expected.
+  - Yes, one with a Vulkan driver.
 - **Can I use my own models?**
   - Yes. Put an NCNN `.param` and `.bin` pair in a folder, then select that folder
     through **Settings → Custom models**.
@@ -189,8 +219,9 @@ The files are not code-signed. You can compare their SHA-256 with this list:
 Upscayl-Next is distributed under the **AGPL-3.0** license. See [LICENSE](LICENSE).
 
 This project is a fork of [Upscayl](https://github.com/upscayl/upscayl) by
-Nayam Amarshe and TGS963. The NCNN backend is
-[upscayl/upscayl-ncnn](https://github.com/upscayl/upscayl-ncnn).
+Nayam Amarshe and TGS963. Custom models that the built-in engine cannot run use
+[upscayl/upscayl-ncnn](https://github.com/upscayl/upscayl-ncnn). Licenses of all
+included parts are in [build/THIRD_PARTY_NOTICES.txt](build/THIRD_PARTY_NOTICES.txt).
 
 Additional credits:
 

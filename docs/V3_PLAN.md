@@ -126,9 +126,13 @@ x2を選ぶとx2専用モデルを自動で使う。x3/x4と既存モデルも�
 - [x] 段階0: 計測ツール`upn-bench`（`scripts/package-bench.sh`でWindows用ZIPを作成）
 - [x] 段階0: 5625Uでの計測（結果は引継書）
 - [x] 段階1: 全同梱モデルを自作エンジンで実行し、精度を確認
-- [ ] 段階1: Winogradなどの最適化
+- [ ] 段階1: Winogradなどの最適化（リリース後）
 - [x] 段階2: 動画用x2モデル（40ch・8層、`models/orca-sr-core-x2`）
-- [ ] 段階2: 画像用x2モデル（x2plusの速度は目標内。同梱の可否を決める）
+- [ ] 段階2: 画像用x2モデル（同梱していない）
+- [ ] 段階3: 動画の処理は実装済み。5625Uで900コマ300秒以内は未測定
+- [x] 段階4: Tauriへの移行（対応表は[V3_PARITY.md](V3_PARITY.md)）
+- [x] 段階5: 新機能（専用モデルは1回目が不採用のため、自動混合はCoreだけ）
+- [ ] 段階6: 配布（[V3_RELEASE_CHECKLIST.md](V3_RELEASE_CHECKLIST.md)）。`electron/`、`cli/`、`installer/`の削除もリリース前に行う
 
 ## 主な変更ファイル
 - 移植元: `electron/commands/*`（特に`video-upscayl.ts`、`job-queue.ts`、`auto-update.ts`）、`electron/utils/*`、`common/*`、`cli/upscayl-cli.ts`

@@ -17,7 +17,7 @@
 
 ### [⬇️ Windows版をダウンロード](https://github.com/yu7783/Upscayl-Next/releases/latest)
 
-[▶ 本編を音付きで見る（75秒）](https://yu7783.github.io/Upscayl-Next/ja/#video) · [紹介サイト](https://yu7783.github.io/Upscayl-Next/ja/) · [リリースノート](RELEASE_NOTES_v2.1.2.md) · [不具合を報告](https://github.com/yu7783/Upscayl-Next/issues)
+[▶ 本編を音付きで見る（75秒）](https://yu7783.github.io/Upscayl-Next/ja/#video) · [紹介サイト](https://yu7783.github.io/Upscayl-Next/ja/) · [リリースノート](RELEASE_NOTES_v3.0.0.md) · [不具合を報告](https://github.com/yu7783/Upscayl-Next/issues)
 
 </div>
 
@@ -40,6 +40,17 @@
 <img src="docs/media/anime-video.gif" width="640" alt="アニメ調の動画。左が240×160、右が960×640">
 
 どれも、このアプリのモデルで実際に処理した結果で、修正は加えていません。写真は「Upscayl-Nextスタンダード」、イラストは「デジタルアート」、動画は `realesr-animevideov3-x4`（📦 モデルカタログから無料で入手）を使いました。左側は、小さな元画像をAIなしで拡大したものです。
+
+## 3.0（Orion）の新しいところ
+
+- **アプリとエンジンを作り直しました。** ElectronをやめてTauriとRustにし、拡大はアプリ内蔵の自作Vulkanエンジンで行います。
+- **動画を画像ファイルに書き出しません。** コマはメモリ上でFFmpegとGPUの間を流れます。
+- **独自の動画用2倍モデル「Orca SR Core」**
+- **ライブプレビュー**: 設定を変えながら、画像の見えている部分をすぐ確認できます。
+- **画像の「自動」**: ファイルを見て同梱モデルを選びます。名前で選んだモデルは変えません。
+- **所要時間の目安**: 開始前に表示します。何度か処理すると正確になります。
+- **処理中に視聴**: できた部分から、元の映像と並べて確認できます。
+- **変わらない部分の再利用**（動画）
 
 ## できること
 
@@ -69,57 +80,52 @@ LinuxとmacOSの方は、本家の[Upscayl](https://github.com/upscayl/upscayl/r
 ### 必要なもの
 
 - Windows 10 / 11（64ビット）
-- **Vulkan対応のGPU**（CPU内蔵GPUの多くは対象外です）
-- 空き容量2 GB以上
+- **Vulkanに対応したGPU**（内蔵GPUでも動きますが、大きいモデルは時間がかかります）
+- **Microsoft Edge WebView2 ランタイム**（Windows 11には入っています。Setupは足りなければ導入します。ZIP版は起動時に案内します）
 - 動画とGIFを扱う場合: **FFmpeg**（アプリ内のボタンで導入できます）
 - HAT / DAT / SUPIRを使う場合のみ: **Python 3.10 または 3.11**
 
-### インストーラー（おすすめ）
+### Setup（おすすめ）
 
 1. [最新版のページ](https://github.com/yu7783/Upscayl-Next/releases/latest)を開きます。
-2. **`Upscayl-Next-Installer-2.1.2.exe`** をダウンロードして実行します。
-3. インストール先とショートカットを選びます。最新版が自動でダウンロードされ、SHA-256で検証されます。
-4. スタートメニューかデスクトップから **Upscayl-Next** を起動します。
+2. **`Upscayl-Next-Setup-3.0.0.exe`** をダウンロードして実行します。全ユーザー向けに入るため、管理者の確認が出ます。
 
-> [!NOTE]
-> コード署名をしていないため、WindowsのSmartScreenが警告を出すことがあります。
-> 下の方法でファイルを確認してから、「詳細情報」→「実行」を選んでください。
+3.0には、別配布のダウンローダーはありません。
 
 ### ZIP版
 
-1. 同じページから **`Upscayl-Next-Setup-2.1.2.zip`** をダウンロードします。
+1. 同じページから **`Upscayl-Next-Setup-3.0.0.zip`** をダウンロードします。
 2. 好きなフォルダーに展開し、`Upscayl-Next.exe` を実行します。
+
+手で展開した版は自分では更新しません。新しい版を知らせて、ダウンロードページを開きます。
+
+> [!NOTE]
+> コード署名をしていないため、WindowsのSmartScreenが警告を出すことがあります。
+> リリースの `SHA256SUMS.txt` と照合してから、「詳細情報」→「実行」を選んでください。
+> `Get-FileHash .\Upscayl-Next-Setup-3.0.0.exe -Algorithm SHA256`
 
 ### 更新
 
-v2.0.3からは、起動時に新しい版が案内され、アプリの中で更新できます。
-v2.0.2以前からは、新しいインストーラーを今のインストール先に上書きで実行してください。どちらも設定と追加したモデルは残ります。
+起動時に新しい版を確認します。設定、レシピ、追加したモデルは残ります。
+
+| 今の状態 | 方法 |
+| --- | --- |
+| `Upscayl-Next-Setup-….exe` で入れた2.0.3以降、またはダウンローダーで入れた2.0.3～2.1.1 | アプリ内で更新できます |
+| ダウンローダーで入れた **2.1.2** | 2.1.2の不具合で、**アプリ内の更新はできません**。アプリを終了し、3.0.0のZIPをインストール先に上書き展開してください。またはアンインストールしてから3.0.0のSetupを実行してください |
+| 2.0.2以前 | 3.0.0のSetupを実行してください |
+
+ダウンローダーで入れた場合のインストール先は、通常 `%LOCALAPPDATA%\Programs\Upscayl-Next` です。
+バージョン2で中断した動画は、続きからは再開できません。最初からやり直すボタンが出ます。
 
 > [!WARNING]
 > **古い版の一部は、アンインストールするとインストール先フォルダーを丸ごと削除します。**
 > 対象は、`Upscayl-Next-Setup-….exe` で入れたv2.1.1以前と、v2.0.0以前のすべてです。
-> 自分のファイルを入れている場合は、先に別の場所へ移してください。v2.1.2以降に更新しても解消します。
-
-### ダウンロードしたファイルの確認
-
-下のSHA-256と照合できます。
-
-| ファイル | SHA-256 |
-| --- | --- |
-| `Upscayl-Next-Installer-2.1.2.exe` | `eb8b9a2b80287adc899076a8733bab7480f39aaa2e51d9d73de3e50923b2e799` |
-| `Upscayl-Next-Setup-2.1.2.exe` | `418c8e1ecc8f2a2d100bcaf8ed5797788284765509499528dff6856035571b62` |
-| `Upscayl-Next-Setup-2.1.2.zip` | `c08acce493aae75d380f1d5f47fdf79fb28234733984820200e26c548e8f2de0` |
-
-PowerShellでの確認方法:
-
-```powershell
-Get-FileHash .\Upscayl-Next-Installer-2.1.2.exe -Algorithm SHA256
-```
+> 自分のファイルを入れている場合は、先に別の場所へ移してください。
 
 ## 使い方
 
-1. モデルを選びます。写真、イラスト、文字、軽量などがあります。
-2. 画像を選びます。フォルダーごと処理するときは一括処理をオンにします。
+1. 画像を選びます。フォルダーごと処理するときは一括処理をオンにします。
+2. モデル、または **「自動」** を選びます。
 3. 出力先と倍率を選びます。
 4. **アップスケール開始 🚀** を押します。
 
@@ -132,20 +138,33 @@ Get-FileHash .\Upscayl-Next-Installer-2.1.2.exe -Algorithm SHA256
 
 ### 動画を高画質にする
 
-1. FFmpegがない場合は、動画タブの **「FFmpegを導入する」** を押します。自分で入れたものを `PATH` に通しても使えます。
-2. **動画** タブを開くか、動画をウィンドウにドロップします。
+1. **動画** タブを開くか、動画をウィンドウにドロップします。
+2. FFmpegがない場合は **「FFmpegを導入する」** を押します。自分で入れたものを `PATH` に通しても使えます。
 3. モデル、倍率、形式、画質、音声を選びます。
 4. **「動画をアップスケール」** を押します。終わると、前後を並べて再生できます。
+
+**差分処理**は、変わらない部分の扱いです。「オフ」、「完全一致のみ」（初期値。結果はオフと同じ）、「ノイズを無視」（速い代わりに、細かい粒子が失われることがあります）から選びます。
+
+**処理中に視聴**には、「中断・レジューム用チェックポイントを保存」（初期値はオン）と、H.264のMP4かVP9のWebMでの出力が必要です。
+
+## コマンドライン
+
+```powershell
+.\Upscayl-Next.exe --cli image -i photo.jpg -o .\out -s 4 | Out-Host
+.\Upscayl-Next.exe --cli video -i clip.mp4 -o .\out -m orca-sr-core-x2 -s 2 | Out-Host
+```
+
+詳しくは [docs/CLI.md](docs/CLI.md)（英語）を見てください。
 
 ## 困ったとき
 
 | 症状 | 対処 |
 | --- | --- |
-| `vkAllocateMemory failed -2` | GPUのメモリ不足です。ほかのアプリを閉じる、倍率を下げる、軽いモデルを使う、ドライバーを更新する |
-| `FFmpeg was not found` | 動画タブの「FFmpegを導入する」を押すか、自分で入れたFFmpegの `bin` フォルダーを `PATH` に追加する。`ffprobe` も必要です |
-| `No frames were extracted` | 動画が再生できるか、FFmpegが対応する形式か確認する |
-| `Invalid GPU` | 設定の **GPU ID** を直すか、外付け・専用GPUを選ぶ |
-| SmartScreenの警告 | 署名がないためです。上の「ダウンロードしたファイルの確認」を見てください |
+| GPUのメモリ不足 | アプリが小さい単位で自動的にやり直します。ほかのアプリを閉じる、倍率を下げる、軽いモデルを使う |
+| GPUが応答しない | グラフィックドライバーを更新して、もう一度開始する |
+| `FFmpeg was not found` | 動画タブの「FFmpegを導入する」を押すか、FFmpegの `bin` フォルダーを `PATH` に追加する。`ffprobe` も必要です |
+| `Invalid GPU` | 設定の **GPU ID** を直す |
+| SmartScreenの警告 | 署名がないためです。上の確認方法を使ってください |
 
 ## よくある質問
 
@@ -159,7 +178,7 @@ Vulkan対応のGPUが必要です。
 はい。NCNN形式の `.param` と `.bin` を同じフォルダーに入れ、設定のカスタムモデルフォルダーで選びます。
 
 **HAT / DAT / SUPIRを使うには？**
-インストール時に追加のAI機能を選ぶか、あとからスタートメニューの **Upscayl-Next – Set up AI backend** を実行します。詳しくは [native/README.md](native/README.md)（英語）を見てください。
+スタートメニューの **Upscayl-Next - Set up AI backend**（Setupで入れた場合）を実行します。詳しくは [native/README.md](native/README.md)（英語）を見てください。
 
 ## 開発
 
