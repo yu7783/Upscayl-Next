@@ -77,7 +77,7 @@ impl Setup {
         VideoUpscaylPayload {
             video_path: input.into(),
             output_path: self.folder.path().to_str().unwrap().into(),
-            model: "upn-video-x2".into(),
+            model: "orca-sr-core-x2".into(),
             scale: 2,
             video_codec: "vp9".into(),
             video_container: "mkv".into(),
@@ -368,7 +368,7 @@ fn interpolation_keeps_the_length_across_segments_and_trim_cuts() {
     assert_eq!(t.frames(&done.output_path).len(), 360);
     assert!(done
         .output_path
-        .ends_with("in_upscayl_upn-video-x2_2x_2xfps.mkv"));
+        .ends_with("in_upscayl_orca-sr-core-x2_2x_2xfps.mkv"));
 
     // One encoder for everything.
     payload.resumable = false;
@@ -534,7 +534,7 @@ fn commands_report_to_the_page() {
     std::fs::create_dir_all(&folder).unwrap();
     let old = json!({
         "sessionId": id, "inputVideo": input, "outputBasePath": t.folder.path(),
-        "outputFile": t.path("old.mkv"), "model": "upn-video-x2", "scale": "2",
+        "outputFile": t.path("old.mkv"), "model": "orca-sr-core-x2", "scale": "2",
         "useCustomWidth": false, "customWidth": "", "gpuId": "", "videoCodec": "vp9",
         "videoContainer": "mkv", "useHardwareEncoding": false, "fps": 25, "fpsRational": "25/1",
         "duration": 0.8, "totalFrames": 20, "chunkSize": 150, "totalChunks": 1,

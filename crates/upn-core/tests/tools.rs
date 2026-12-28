@@ -430,5 +430,5 @@ fn the_version_is_told() {
     let folder = TempFolder::new("tools-version");
     let (app, _) = testing::app(folder.path());
     let version = answer(&app, "get-app-version", Value::Null);
-    assert!(version.as_str().unwrap().ends_with(" (Sirius) FOSS"));
+    assert!(version.as_str().unwrap().ends_with(" (Orion) FOSS"));
 }

@@ -619,7 +619,7 @@ fn a_batch_on_the_engine_writes_every_picture() {
     }
     let payload = settings(json!({
         "batchFolderPath": text(&input), "outputPath": text(folder.path()),
-        "model": "upn-video-x2", "scale": "2", "saveImageAs": "webp",
+        "model": "orca-sr-core-x2", "scale": "2", "saveImageAs": "webp",
     }));
     app.invoke(ch::FOLDER_UPSCAYL, payload).unwrap();
     let errors = host.events(ch::UPSCAYL_ERROR);
@@ -628,7 +628,7 @@ fn a_batch_on_the_engine_writes_every_picture() {
         return;
     }
     assert!(errors.is_empty(), "{errors:?}");
-    let result = folder.path().join("upscayl_webp_upn-video-x2_2x");
+    let result = folder.path().join("upscayl_webp_orca-sr-core-x2_2x");
     assert_eq!(files(&result).len(), 6);
     let first = image::open(result.join("0.webp")).unwrap().into_rgba8();
     assert_eq!(first.dimensions(), (48, 32));

@@ -19,7 +19,7 @@
 | 計測ツール`crates/upn-bench` | 完成。最初のGPUエラーで止まる。Windows用ZIPはCIの成果物から取得できる |
 | CI（`.github/workflows/engine.yml`） | 合格。Windowsでは起動とエラー表示だけを確認（ランナーにGPUがない） |
 | 5625Uでの計測 | 完了。画像も動画も、拡大処理だけなら目標内（下の表） |
-| 動画用x2モデル | 完成。`models/upn-video-x2`（40ch・8層、約12.2万パラメータ） |
+| 動画用x2モデル | 完成。`models/orca-sr-core-x2`（40ch・8層、約12.2万パラメータ） |
 | 画像用x2モデル | RealESRGAN_x2plusの変換と速度は確認済み。**同梱してよいかは未決定** |
 | 学習コード`training/` | 完成。CI（`training.yml`）あり |
 | 動画処理、Tauri | 未着手 |
@@ -39,7 +39,7 @@
 - 操作がないとノートPCが自動でスリープし、計測が止まる。計測中は`SetThreadExecutionState(0x80000003)`で防ぐ
 
 ## 動画用x2モデルの画質
-`upn-video-x2`は、仕上げ学習の結果を元のモデルに50%混ぜたもの。未使用の映像16本で今の`animevideov3-x2`と比べた（圧縮はH.264 crf 23、強い圧縮はcrf 32）。`sharp`は元の映像の輪郭の強さを1.0とした値。
+`orca-sr-core-x2`は、仕上げ学習の結果を元のモデルに50%混ぜたもの。未使用の映像16本で今の`animevideov3-x2`と比べた（圧縮はH.264 crf 23、強い圧縮はcrf 32）。`sharp`は元の映像の輪郭の強さを1.0とした値。
 
 | 映像 | PSNR 今→新 | ちらつき 今→新 | sharp 今→新 |
 | --- | --- | --- | --- |

@@ -69,7 +69,7 @@ pub fn page_loaded(app: &Arc<App>) {
 }
 
 fn app_version(_: &Arc<App>, _: Value) -> Result<Value, String> {
-    Ok(format!("{} (Sirius) FOSS", env!("CARGO_PKG_VERSION")).into())
+    Ok(format!("{} (Orion) FOSS", env!("CARGO_PKG_VERSION")).into())
 }
 
 pub fn handlers() -> Vec<(&'static str, Handler)> {

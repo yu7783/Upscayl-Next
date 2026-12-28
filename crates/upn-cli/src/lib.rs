@@ -128,7 +128,7 @@ pub fn run(args: &[String], cwd: &Path) -> i32 {
     let version = env!("CARGO_PKG_VERSION");
     match args.command {
         Command::Help => say(parser::help(version)),
-        Command::Version => say(format_args!("upscayl-next v{version} (Sirius)")),
+        Command::Version => say(format_args!("upscayl-next v{version} (Orion)")),
         Command::Models => commands::models(args.search.as_deref()),
         _ => return work(&args, cwd),
     }

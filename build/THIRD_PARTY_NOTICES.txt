@@ -43,7 +43,7 @@ Bundled model weights keep their upstream licenses. Credits include:
 - The Real-ESRGAN / animevideo model authors
 See https://upscale.wiki/ and the model distribution pages for details.
 
-models/upn-video-x2 was trained from scratch for Upscayl-Next, without another
+models/orca-sr-core-x2 was trained from scratch for Upscayl-Next, without another
 model as a teacher. The training data is not distributed. Frames were cropped,
 resized and degraded for the training. Sources:
 - Sintel, (c) copyright Blender Foundation | durian.blender.org, CC BY 3.0

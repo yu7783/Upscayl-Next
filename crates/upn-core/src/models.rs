@@ -16,7 +16,7 @@ pub const BUNDLED: [&str; 11] = [
     "ultramix-balanced-4x",
     "ultrasharp-4x",
     "digital-art-4x",
-    "upn-video-x2",
+    "orca-sr-core-x2",
     "realesr-animevideov3-x2",
     "realesr-animevideov3-x3",
     "realesr-animevideov3-x4",
@@ -327,7 +327,7 @@ mod tests {
         assert_eq!(native_file_candidates("a.pth"), ["a.pth"]);
         assert_eq!(native_file_candidates("a")[0], "a.safetensors");
         assert_eq!(native_file_candidates("a").len(), 7);
-        for (id, scale) in [("upn-video-x2", 2), ("2x-net", 2), ("x3", 3), ("net", 4)] {
+        for (id, scale) in [("orca-sr-core-x2", 2), ("2x-net", 2), ("x3", 3), ("net", 4)] {
             assert_eq!(name_scale(id), scale, "{id}");
         }
     }
@@ -336,11 +336,11 @@ mod tests {
     fn files_are_located_and_the_scale_comes_from_the_graph() {
         let folder = TempFolder::new("models");
         let paths = crate::testing::paths(folder.path());
-        for id in ["upscayl-lite-4x", "upn-video-x2"] {
+        for id in ["upscayl-lite-4x", "orca-sr-core-x2"] {
             let spec = locate(id, Some(folder.path()), &paths).unwrap();
             assert!(spec.dir.join(format!("{id}.param")).is_file(), "{id}");
         }
-        let spec = locate("upn-video-x2", None, &paths).unwrap();
+        let spec = locate("orca-sr-core-x2", None, &paths).unwrap();
         assert_eq!(spec.graph_scale().unwrap(), 2);
         let custom = locate("mine.pth", Some(folder.path()), &paths).unwrap();
         assert_eq!(custom.dir, folder.path());

@@ -28,7 +28,7 @@ fn setup(name: &str) -> Setup {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let folder = TempFolder::new(name);
     let (app, host) = testing::app(folder.path());
-    let model = locate("upn-video-x2", None, &app.paths).unwrap();
+    let model = locate("orca-sr-core-x2", None, &app.paths).unwrap();
     let job = app.jobs.start(JobKind::Interactive);
     Setup {
         app,

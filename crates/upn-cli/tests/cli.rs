@@ -86,8 +86,8 @@ fn help_version_models_and_wrong_usage() {
     let version = env!("CARGO_PKG_VERSION");
     assert!(f
         .ok(&[])
-        .starts_with(&format!("Upscayl-Next CLI v{version} (Sirius)\n")));
-    assert_eq!(f.ok(&["-v"]), format!("upscayl-next v{version} (Sirius)\n"));
+        .starts_with(&format!("Upscayl-Next CLI v{version} (Orion)\n")));
+    assert_eq!(f.ok(&["-v"]), format!("upscayl-next v{version} (Orion)\n"));
     let models = f.ok(&["models", "--search", "ultrasharp"]);
     assert!(
         models.starts_with("Bundled Models:\n  - ultrasharp-4x\n\n"),

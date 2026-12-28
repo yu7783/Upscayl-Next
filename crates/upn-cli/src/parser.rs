@@ -396,7 +396,7 @@ pub fn parse(argv: &[String]) -> Args {
 }
 
 pub fn help(version: &str) -> String {
-    format!("Upscayl-Next CLI v{version} (Sirius)\n{HELP}")
+    format!("Upscayl-Next CLI v{version} (Orion)\n{HELP}")
 }
 
 const HELP: &str = "
@@ -501,7 +501,7 @@ mod tests {
             of(&["upscale"]).errors,
             ["Unknown command \"upscale\". Run --help for usage."]
         );
-        assert!(help("1.2.3").starts_with("Upscayl-Next CLI v1.2.3 (Sirius)\n\nUsage:"));
+        assert!(help("1.2.3").starts_with("Upscayl-Next CLI v1.2.3 (Orion)\n\nUsage:"));
     }
 
     #[test]

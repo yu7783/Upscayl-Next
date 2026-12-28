@@ -63,8 +63,9 @@ picks a model by name always gets exactly that model.
 - `content` looks at a small copy of the picture and gives shares that add up to
   1: anime, photo, text. It uses no network and takes a few milliseconds.
 - **Video** has a family of models of one shape, fine-tuned from one general
-  model: `models/upn-video-x2.family.json` names the general model and the
-  members `anime` and `photo`. Their weights are mixed by the shares, in steps
+  model: `models/orca-sr-x2.family.json` names the general model and the
+  members `real` and `anime`. The family is called "Orca SR": Orca SR Core, Real,
+  Anime, and Auto for the automatic mixture. Their weights are mixed by the shares, in steps
   of a quarter, before they are loaded, so a mixture is as fast as one model.
   The mixture changes only at a scene cut, never within a scene, which would
   flicker. It depends only on the decoded frames, so that a resumed video gets

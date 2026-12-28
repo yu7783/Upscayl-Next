@@ -114,7 +114,7 @@ const install = () => {
         ? "mac"
         : "linux",
     getSystemInfo: () => call("system_info"),
-    getAppVersion: async () => `${await getVersion()} (Sirius) FOSS`,
+    getAppVersion: async () => `${await getVersion()} (Orion) FOSS`,
     onFileDrop: (func) => {
       dropListeners.add(func);
       return () => {
