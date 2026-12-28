@@ -289,11 +289,14 @@ foreach ($case in $cases) {
     Uninstall $mixed
     Remove-Item -LiteralPath $mixed -Recurse -Force
   }
-  $foreign = New-Files $mixed $ownFiles
   $oldCopy = Join-Path $work "old-setup.exe"
   Copy-Item -LiteralPath $case.Old -Destination $oldCopy -Force
   Invoke-Setup $oldCopy "/S /D=$mixed"
   Assert (Test-Path -LiteralPath "$mixed\Uninstall Upscayl-Next.exe") "version 2 is installed"
+  # Afterwards: 2.1.2 does not install into a folder that holds other files.
+  $snapshot = New-Files $mixed $ownFiles
+  $foreign = @{}
+  foreach ($name in $ownFiles) { $foreign[$name] = $snapshot[$name] }
   # Stands for the environment of the AI backend, which the app owns.
   [void][IO.Directory]::CreateDirectory("$mixed\resources\native\.venv")
   Set-Content -LiteralPath "$mixed\resources\native\.venv\pyvenv.cfg" -Value "home = none"
