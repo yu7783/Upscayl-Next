@@ -5,7 +5,7 @@ members = ["crates/upn-engine", "crates/upn-bench", "crates/upn-media", "crates/
 default-members = ["crates/*"]
 
 [workspace.package]
-version = "3.0.0-alpha.0"
+version = "3.0.0"
 edition = "2021"
 license = "AGPL-3.0-only"
 repository = "https://github.com/yu7783/Upscayl-Next"

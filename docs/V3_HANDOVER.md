@@ -22,7 +22,7 @@
 | 専用モデル（Real、Anime） | 1回学習し、不採用（[training/README.md](../training/README.md)）。同梱しない。「Orca SR Auto」はCoreだけを使う |
 | 画像用x2モデル | 同梱していない |
 | 配布 | `scripts/package-windows.ps1`とワークフロー「Build for Windows」。3.0のダウンローダーは作らない |
-| 版の番号 | `3.0.0-alpha.0`のまま |
+| 版の番号 | `3.0.0`（未公開。タグなし） |
 
 ## 計測結果（5625U、720p → 1440p、拡大処理のみ）
 

@@ -4392,7 +4392,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "upn-bench"
-version = "3.0.0-alpha.0"
+version = "3.0.0"
 dependencies = [
  "image",
  "serde_json",
@@ -4401,7 +4401,7 @@ dependencies = [
 
 [[package]]
 name = "upn-cli"
-version = "3.0.0-alpha.0"
+version = "3.0.0"
 dependencies = [
  "ctrlc",
  "image",
@@ -4412,7 +4412,7 @@ dependencies = [
 
 [[package]]
 name = "upn-core"
-version = "3.0.0-alpha.0"
+version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
  "encoding_rs",
@@ -4434,7 +4434,7 @@ dependencies = [
 
 [[package]]
 name = "upn-engine"
-version = "3.0.0-alpha.0"
+version = "3.0.0"
 dependencies = [
  "ash",
  "bytemuck",
@@ -4444,14 +4444,14 @@ dependencies = [
 
 [[package]]
 name = "upn-media"
-version = "3.0.0-alpha.0"
+version = "3.0.0"
 dependencies = [
  "upn-engine",
 ]
 
 [[package]]
 name = "upscayl-next-shell"
-version = "3.0.0-alpha.0"
+version = "3.0.0"
 dependencies = [
  "serde_json",
  "tauri",
