@@ -132,8 +132,6 @@ function npmPackages() {
   const found = new Map();
   // Build tools that bring their own large trees; only their output ships.
   const alone = new Set(["next", "tailwindcss", "daisyui", "tailwind-scrollbar", "@tailwindcss/typography", "tailwindcss-animate"]);
-  // The page talks to Tauri; "electron" is only named for its types.
-  used.delete("electron");
   const queue = [...used].filter((name) => own.dependencies[name] || own.devDependencies[name]);
   while (queue.length) {
     const name = queue.pop();

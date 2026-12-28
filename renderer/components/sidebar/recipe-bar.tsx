@@ -204,7 +204,7 @@ const RecipeBar = () => {
     const json = serializeRecipes(
       customRecipes.length > 0 ? customRecipes : BUILTIN_RECIPES,
     );
-    // The Tauri app asks where to save; Electron does that for downloads.
+    // The app asks where to save; a plain browser downloads the file.
     if (window.electron.saveTextFile) {
       window.electron
         .saveTextFile("upscayl-next-recipes.json", json)

@@ -1,5 +1,3 @@
-const { devDependencies } = require('../package.json')
-
 module.exports = {
   presets: [
     [
@@ -7,7 +5,8 @@ module.exports = {
       {
         'preset-env': {
           targets: {
-            electron: devDependencies.electron.replace(/^\^|~/, ''),
+            // The page runs in WebView2; 109 is its last one for Windows 7/8.
+            chrome: '109',
           },
         },
       },

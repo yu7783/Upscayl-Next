@@ -28,7 +28,7 @@ type BlendPanelProps = {
 /**
  * Interactive live model-blending viewer.
  * Shows an instant real-time CSS opacity blend between Image A and Image B and
- * saves a pixel-accurate RGBA blended file via Sharp on click.
+ * saves a pixel-accurate RGBA blended file on click.
  */
 const BlendPanel = ({
   imageAPath,

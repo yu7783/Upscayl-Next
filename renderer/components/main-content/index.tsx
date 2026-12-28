@@ -215,7 +215,7 @@ const MainContent = ({
     openPaths(dropped);
   };
 
-  // Tauri reports drops with their paths; in Electron the page receives them.
+  // Tauri reports dropped files with their paths.
   const openDroppedRef = useRef(openDropped);
   openDroppedRef.current = openDropped;
   useEffect(
@@ -224,21 +224,9 @@ const MainContent = ({
     [],
   );
 
+  // The browser must not open a dropped file itself.
   const handleDrop = (e) => {
     e.preventDefault();
-    if (!window.electron.getPathForFile) return;
-
-    // Read now: the browser empties the list once this handler returns.
-    const entries = Array.from(e.dataTransfer.items as DataTransferItemList)
-      .filter((item) => item.kind === "file")
-      .map((item) => item.webkitGetAsEntry?.());
-    const dropped: OpenedPath[] = Array.from(
-      e.dataTransfer.files as FileList,
-    ).map((file, index) => ({
-      path: window.electron.getPathForFile(file),
-      isFolder: entries[index]?.isDirectory ?? false,
-    }));
-    openDropped(dropped);
   };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {

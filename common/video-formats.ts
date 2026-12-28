@@ -12,10 +12,6 @@ export const videoFormats = [
   "gif",
 ] as const;
 
-export type VideoFormat = (typeof videoFormats)[number];
-
-export const VALID_VIDEO_FORMATS = videoFormats;
-
 export const isVideoPath = (filePath: string): boolean => {
   const extension = filePath.split(".").pop()?.toLowerCase();
   if (!extension) return false;

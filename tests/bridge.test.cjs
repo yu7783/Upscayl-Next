@@ -60,7 +60,7 @@ const load = (invoke) => {
     { addEventListener() {} },
     { userAgent: "Windows" },
   );
-  return { bridge: exports, localStorage };
+  return { bridge: exports, localStorage, window };
 };
 
 /** Until `done`, or long enough to fail on a busy computer. */
@@ -99,4 +99,14 @@ test("settings are loaded first and saved in the order of the changes", async ()
     ["scale", "2"],
     ["theme", null],
   ]);
+});
+
+test("the page can only use the channels of the app", () => {
+  const { window } = load(async () => {});
+  for (const call of ["send", "invoke", "on"]) {
+    assert.throws(
+      () => window.electron[call]("shell:anything", () => {}),
+      /Unknown channel/,
+    );
+  }
 });

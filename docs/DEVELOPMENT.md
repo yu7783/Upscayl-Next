@@ -20,7 +20,7 @@
 | `crates/upn-media` | Frames between FFmpeg processes and the engine |
 | `crates/upn-engine` | Vulkan inference |
 | `crates/upn-bench` | Speed measurement |
-| `common/` | Code and types of the page; `electron-commands.ts` holds the channel names |
+| `common/` | Code and types of the page; `electron-commands.ts` holds the channel names (the name is from version 2) |
 | `models/`, `resources/` | Models and files that are packaged |
 | `native/` | Optional Python backend |
 | `training/` | Training of Orca SR ([training/README.md](../training/README.md)) |

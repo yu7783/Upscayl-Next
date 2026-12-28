@@ -19,9 +19,8 @@
 ## 手順
 
 1. [ ] README（日英）と[RELEASE_NOTES_v3.0.0.md](../RELEASE_NOTES_v3.0.0.md)を読む。
-2. [ ] `electron/`、`cli/`、`installer/`と、それ用の設定（`package.json`の`main`、`scripts`、`build`、Electronの依存）を削除する。
-   `common/types/types.d.ts`が`electron/types`を読み込んでいるので、先に移す。削除のあと `npm test`、`npm run build`、`cargo test --release --workspace`、
-   `node scripts/list-licenses.cjs` を実行する。
+2. [x] Electron版の削除（`electron/`、`cli/`、`installer/`、`flatpak/`、macOS用の設定、`package.json`の`build`・`main`・Electronの依存）。
+   コミットの前に `cargo test --release --workspace` を実行する。2.1.2の更新テスト（`scripts/test-update.cjs`）はタグ`v2.1.2`のコードを読むので、そのまま動く。
 3. [ ] 版を`3.0.0`にする: `Cargo.toml`（`[workspace.package]`）、`package.json`、`package-lock.json`。
    `cargo update --workspace`で`Cargo.lock`も合わせる。`node scripts/list-licenses.cjs --check`が通ることを確認する。
 4. [ ] ブランチ`claude/loving-newton-y1apug`で、GitHubのActionsの「Engine」と「Build for Windows」（Run workflow）が成功することを確認する。

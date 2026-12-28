@@ -1,6 +1,6 @@
 /**
- * The `window.electron` interface of the page inside the Tauri app. Electron has
- * its own preload, and a plain browser gets nothing.
+ * The `window.electron` interface of the page inside the Tauri app (the name is
+ * from version 2). A plain browser gets nothing.
  */
 import { getVersion } from "@tauri-apps/api/app";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";

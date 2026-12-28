@@ -1,10 +1,10 @@
-import { IpcRenderer } from "electron";
 import type { OpenedPath } from "../common/open-paths";
 
 export interface IElectronAPI {
-  on: (command, func?) => (() => void) | IpcRenderer;
-  off: (command, func?) => IpcRenderer | void;
-  send: <T>(command, func?: T) => IpcRenderer | void;
+  /** Returns a function that ends the subscription. */
+  on: (command, func?) => () => void;
+  off: (command, func?) => void;
+  send: <T>(command, func?: T) => void;
   invoke: (command, func?) => any;
   platform: "mac" | "win" | "linux";
   getSystemInfo: () => Promise<{
@@ -16,9 +16,7 @@ export interface IElectronAPI {
     gpu: Record<string, any>;
   }>;
   getAppVersion: () => Promise<string>;
-  /** Electron only. */
-  getPathForFile?: (file: File) => string;
-  // Tauri only, see lib/bridge.ts.
+  // Missing in a plain browser, see lib/bridge.ts.
   onFileDrop?: (func: (items: OpenedPath[]) => void) => () => void;
   localFileUrl?: (path: string) => string;
   openExternal?: (url: string) => void;

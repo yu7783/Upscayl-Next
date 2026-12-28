@@ -1,12 +1,10 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("node:path");
 
 const {
   getQueueJobType,
   resolveUpscaylMode,
 } = require("../export/common/resolve-upscayl-mode.js");
-const decodePath = require("../export/common/decode-path.js").default;
 const getDirectoryFromPath =
   require("../export/common/get-directory-from-path.js").default;
 const getFilenameFromPath =
@@ -72,38 +70,15 @@ test("double upscale with an empty image path is invalid", () => {
 // Path helpers: document the behaviour that produced the "\.", "..", "._..."
 // payloads in #1405 so a future change cannot silently regress it.
 // ---------------------------------------------------------------------------
-test("decodePath turns an empty string into the current directory", () => {
-  assert.equal(decodePath(""), ".");
-});
-
-test("an empty decoded path yields an empty directory and a '.' filename", () => {
-  const empty = decodePath("");
-  assert.equal(getDirectoryFromPath(empty), "");
-  assert.equal(getFilenameFromPath(empty), ".");
-});
-
-test("windows paths keep their separators after decodePath", () => {
-  const decoded = decodePath("D:\\Pictures\\a.png");
+test("windows paths keep their separators", () => {
+  const decoded = "D:\\Pictures\\a.png";
   assert.equal(getDirectoryFromPath(decoded), "D:\\Pictures");
   assert.equal(getFilenameFromPath(decoded), "a.png");
 });
 
 test("a trailing separator still resolves to the parent directory", () => {
-  const decoded = decodePath("D:\\Pictures\\");
+  const decoded = "D:\\Pictures\\";
   assert.equal(getDirectoryFromPath(decoded), "D:\\Pictures");
-});
-
-// ---------------------------------------------------------------------------
-// The renderer sends raw paths. A literal "%" in a name must stay as it is.
-// ---------------------------------------------------------------------------
-test("a literal percent in a raw Windows path does not throw", () => {
-  const raw = "D:\\50% off\\a.png";
-  assert.equal(decodePath(raw), path.normalize(raw));
-});
-
-test("percent sequences in a file name are not decoded", () => {
-  const raw = path.join("photos", "a%20b%25.png");
-  assert.equal(decodePath(raw), raw);
 });
 
 test("a single image is queued under the type the queue understands", () => {

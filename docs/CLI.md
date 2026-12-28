@@ -48,6 +48,9 @@ engine cannot run.
 `-s 2` with it, because the default scale is 4. `models` lists the bundled
 picture models and the catalog.
 
+With `-m orca-sr-auto-x2`, `image`, `batch` and `compare` look at each picture
+and print the bundled model they take as `Automatic model: X`.
+
 ## Commands
 
 ### 1. Single Image (`image`)

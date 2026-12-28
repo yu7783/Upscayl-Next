@@ -15,8 +15,8 @@ export type RoiPercentRect = {
 export const MIN_ROI_PIXELS = 16;
 
 /**
- * Clamp a pixel crop rectangle into valid image bounds so `sharp().extract()`
- * never throws on negative coordinates or out-of-range widths/heights.
+ * Clamp a pixel crop rectangle into valid image bounds so a crop never gets
+ * negative coordinates or an out-of-range size.
  */
 export function clampRoiRect(
   rect: RoiRect,
@@ -90,16 +90,4 @@ export function pixelRectToPercent(
     width: Math.max(0, Math.min(1, rect.width / imageWidth)),
     height: Math.max(0, Math.min(1, rect.height / imageHeight)),
   };
-}
-
-export function isValidRoiRect(rect: RoiRect | null | undefined): rect is RoiRect {
-  return (
-    Boolean(rect) &&
-    Number.isFinite(rect!.x) &&
-    Number.isFinite(rect!.y) &&
-    Number.isFinite(rect!.width) &&
-    Number.isFinite(rect!.height) &&
-    rect!.width >= MIN_ROI_PIXELS &&
-    rect!.height >= MIN_ROI_PIXELS
-  );
 }

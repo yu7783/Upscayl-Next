@@ -40,7 +40,7 @@ export function buildExplorerMenuFile(
 
 /**
  * Lines of uninstall.ps1 that remove what the app itself added to the system.
- * installer/install-files.js writes the same lines for new installations.
+ * The downloader of version 2 wrote the same lines for new installations.
  */
 export const UNINSTALL_CLEANUP = [
   "# Entries in the Explorer menu.",

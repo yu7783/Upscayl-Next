@@ -40,7 +40,7 @@ function Test-UserWritable($dir) {
   }
 }
 
-# The app looks in the same places (electron/utils/get-native-backend.ts).
+# The app looks in the same places (crates/upn-core/src/fallback.rs).
 $venv = Join-Path $root ".venv"
 if (-not (Test-UserWritable $root)) {
   if (Test-Path -LiteralPath $venv) {

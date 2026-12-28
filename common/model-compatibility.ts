@@ -52,7 +52,7 @@ const getExtension = (fileName: string): string => {
 /**
  * Detect which engine a model belongs to.
  *
- * The app now accepts NCNN, ONNX and PyTorch checkpoints directly. This helper
+ * The app accepts NCNN, ONNX and PyTorch checkpoints directly. This helper
  * still classifies well-known architectures (SUPIR diffusion, DAT / DAT2
  * transformer) so the UI can show an informative label, but they are no longer
  * blocked: users can select them without running a conversion step first.
@@ -148,74 +148,5 @@ export function getModelCompatibility(modelId: string): ModelCompatibility {
     supportedByBuiltInEngine: true,
     requiresOptionalBackend: false,
     label: "NCNN",
-  };
-}
-
-export type ModelFileSupport = ModelCompatibility & {
-  /** Lower-cased extension including the leading dot, or "" when absent. */
-  extension: string;
-};
-
-/**
- * Classify a file found in the custom models folder.
- *
- * Unlike getModelCompatibility this looks at the extension first. ONNX and
- * PyTorch checkpoints are treated as first-class citizens now, so they no longer
- * carry a "needs conversion" label.
- */
-export function getModelFileSupport(fileName: string): ModelFileSupport {
-  const extension = getExtension(fileName);
-
-  if ((NCNN_MODEL_EXTENSIONS as readonly string[]).includes(extension)) {
-    return {
-      engine: "ncnn",
-      supportedByBuiltInEngine: true,
-      requiresOptionalBackend: false,
-      label: "NCNN",
-      extension,
-    };
-  }
-
-  if ((EXTERNAL_MODEL_EXTENSIONS as readonly string[]).includes(extension)) {
-    const baseName = fileName.slice(0, fileName.length - extension.length);
-    const byName = getModelCompatibility(baseName);
-
-    let engine: ModelEngine = "unknown";
-    let label = "Unknown";
-
-    if (extension === ".onnx") {
-      engine = "onnx";
-      label = "ONNX";
-    } else if (
-      extension === ".pth" ||
-      extension === ".pt" ||
-      extension === ".ckpt" ||
-      extension === ".safetensors"
-    ) {
-      engine = "pytorch";
-      label = "PyTorch";
-    }
-
-    // Keep the architecture hint in the label when the name matches a known
-    // family (SUPIR / DAT), but never block selection.
-    if (byName.engine !== "ncnn" && byName.engine !== "unknown") {
-      label = `${label} / ${byName.label}`;
-    }
-
-    return {
-      engine,
-      supportedByBuiltInEngine: true,
-      requiresOptionalBackend: true,
-      label,
-      extension,
-    };
-  }
-
-  return {
-    engine: "unknown",
-    supportedByBuiltInEngine: false,
-    requiresOptionalBackend: true,
-    label: "Unknown",
-    extension,
   };
 }

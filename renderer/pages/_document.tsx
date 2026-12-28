@@ -1,9 +1,8 @@
 import { Head, Html, Main, NextScript } from "next/document";
 
 /**
- * Content Security Policy of the packaged page: a file:// page in Electron,
- * http://tauri.localhost in Tauri. The dev server needs eval and a websocket
- * for reloading, so it gets none.
+ * Content Security Policy of the packaged page (http://tauri.localhost). The dev
+ * server needs eval and a websocket for reloading, so it gets none.
  */
 const CONTENT_SECURITY_POLICY = [
   "default-src 'none'",

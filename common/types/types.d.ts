@@ -1,6 +1,8 @@
-import { ImageFormat } from "@electron/types/types";
-export type { ImageFormat };
+import { imageFormats } from "../image-formats";
 import { SourceStreams } from "../media-streams";
+
+/** "jfif": the page keeps the format of the source in the same type. */
+export type ImageFormat = (typeof imageFormats)[number] | "jfif";
 
 export type ImageUpscaylPayload = {
   imagePath: string;

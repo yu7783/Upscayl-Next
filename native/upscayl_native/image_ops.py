@@ -287,7 +287,7 @@ def map_batch_outputs(
 
     Files that share a stem would overwrite each other. The later ones keep
     their full name, exactly like upscayl-bin ("a.jpg", "a.png" -> "a.png",
-    "a.png.png"). See common/batch-output-helpers.ts.
+    "a.png.png"). See crates/upn-core.
     """
     outputs: list[str] = []
     previous_stem = None

@@ -2,8 +2,8 @@
 
 This folder contains the native Python worker used by Upscayl-Next when the
 selected model architecture cannot be executed by `upscayl-bin` (ncnn/Vulkan).
-It keeps the same command-line contract as `upscayl-bin`, so the Electron main
-process does not need separate code paths for HAT, DAT or SUPIR.
+It keeps the same command-line contract as `upscayl-bin`, so the app
+does not need separate code paths for HAT, DAT or SUPIR.
 
 ## Supported architectures
 

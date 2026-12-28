@@ -71,47 +71,17 @@ function Save-Png([System.Drawing.Bitmap]$bmp, [string]$path) {
 # --- Application icon PNGs -------------------------------------------------
 $icon512 = New-IconBitmap 512 "default"
 Save-Png $icon512 "$root\build\icon.png"
-Save-Png $icon512 "$root\electron\build\icon.png"
 Save-Png $icon512 "$root\resources\icons\512x512.png"
-Save-Png $icon512 "$root\resources\512x512.png"
 Save-Png $icon512 "$root\renderer\public\icon.png"
-Save-Png $icon512 "$root\export\build\icon.png"
 
-# Generate every size electron-builder may request so no upstream icon file is
-# left in resources/icons. 512x512 is written above; cover the rest here.
-foreach ($size in 16, 24, 32, 48, 64, 128, 256) {
-  $bmp = New-IconBitmap $size "default"
-  Save-Png $bmp "$root\resources\icons\${size}x${size}.png"
-  Save-Png $bmp "$root\resources\${size}x${size}.png"
-  $bmp.Dispose()
-}
+# The sizes that the package and the README use.
+$bmp = New-IconBitmap 128 "default"
+Save-Png $bmp "$root\resources\icons\128x128.png"
+Save-Png $bmp "$root\resources\128x128.png"
+$bmp.Dispose()
 
 $iconPurple = New-IconBitmap 512 "purple"
 Save-Png $iconPurple "$root\renderer\public\icon-purple.png"
-
-# --- Background image ------------------------------------------------------
-$bg = New-Object System.Drawing.Bitmap(1920, 1080)
-$g = [System.Drawing.Graphics]::FromImage($bg)
-$rect = New-Object System.Drawing.Rectangle(0, 0, 1920, 1080)
-$bgBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-  $rect,
-  [System.Drawing.Color]::FromArgb(255, 15, 23, 42),
-  [System.Drawing.Color]::FromArgb(255, 49, 46, 129),
-  30
-)
-$g.FillRectangle($bgBrush, $rect)
-$ringPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(28, 255, 255, 255), 2)
-for ($i = 1; $i -le 12; $i++) {
-  $d = $i * 130
-  $g.DrawEllipse($ringPen, 960 - ($d / 2), 540 - ($d / 2), $d, $d)
-}
-$g.Dispose()
-$bgBrush.Dispose()
-$ringPen.Dispose()
-Save-Png $bg "$root\build\background.png"
-Save-Png $bg "$root\electron\build\background.png"
-Save-Png $bg "$root\export\build\background.png"
-$bg.Dispose()
 
 # --- SVG assets ------------------------------------------------------------
 $logoSvg = @'
@@ -184,8 +154,6 @@ Set-Content -Path "$root\renderer\public\original-placeholder.svg" -Value $place
 
 # --- Remove original binary icon formats ----------------------------------
 Remove-Item "$root\build\icon.icns" -Force -ErrorAction SilentlyContinue
-Remove-Item "$root\electron\build\icon.icns" -Force -ErrorAction SilentlyContinue
-Remove-Item "$root\export\build\icon.icns" -Force -ErrorAction SilentlyContinue
 
 # --- Remove upstream sample images/videos ---------------------------------
 # These files belong to the original project and must not ship with this fork.
