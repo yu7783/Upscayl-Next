@@ -91,17 +91,22 @@ function Write-Diagnostics {
     Format-Table Id, ProcessName, MainWindowTitle, Path -AutoSize | Out-String -Width 250 | Write-Host
 }
 
-# Waits for a setup or uninstaller. A dialog fails the test at once, unless it
-# is the expected one, which is then closed. Returns the text of closed dialogs.
+# Waits for a setup or uninstaller. A dialog fails the test, unless it is the
+# expected one, which is then closed. Returns the text of closed dialogs. The
+# main window has no page for a moment before it closes and then looks like a
+# dialog, so an unexpected one has to stay for 10 seconds.
 function Wait-Tool($process, $what, [int]$minutes = 10, [string]$expectDialog = "") {
   $deadline = (Get-Date).AddMinutes($minutes)
   $seen = ""
+  $since = @{}
   while (-not $process.WaitForExit(1000)) {
     foreach ($dialog in [UpnWindows]::Dialogs($process.Id)) {
       if ($expectDialog -and $dialog.Value -match $expectDialog) {
         $seen = $dialog.Value
         [void][UpnWindows]::PostMessage($dialog.Key, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) # WM_CLOSE
-      } else {
+      } elseif (-not $since.ContainsKey($dialog.Key)) {
+        $since[$dialog.Key] = Get-Date
+      } elseif (((Get-Date) - $since[$dialog.Key]).TotalSeconds -ge 10) {
         Write-Diagnostics
         $process.Kill($true)
         throw "FAILED: $what shows a dialog: $($dialog.Value)"
