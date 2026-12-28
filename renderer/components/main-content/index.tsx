@@ -373,7 +373,7 @@ const MainContent = ({
 
   return (
     <div
-      className="relative flex h-screen w-full flex-col items-center justify-center"
+      className="relative flex h-screen w-full min-w-0 flex-col items-center justify-center"
       onDrop={handleDrop}
       onDragOver={handleDragOver}
       onDragEnter={handleDragEnter}

@@ -53,7 +53,12 @@ import {
   videoSegmentsAtom,
   videoWatchSourceAtom,
 } from "../../atoms/user-settings-atom";
-import { AUTO_FALLBACK_MODEL, ORCA_AUTO_ID } from "@common/orca";
+import {
+  AUTO_FALLBACK_MODEL,
+  ORCA_AUTO_ID,
+  shownVideoModel,
+} from "@common/orca";
+import useOrcaFamily from "../hooks/use-orca-family";
 import { analyze } from "../hooks/use-analysis";
 import useModelName from "../hooks/use-model-name";
 import useLogger from "../hooks/use-logger";
@@ -226,6 +231,7 @@ const Sidebar = ({
   const setVideoSegments = useSetAtom(videoSegmentsAtom);
   const setWatchSource = useSetAtom(videoWatchSourceAtom);
   const modelName = useModelName();
+  const family = useOrcaFamily();
   const store = useStore();
 
   /**
@@ -814,7 +820,7 @@ const Sidebar = ({
     }
     if (hasInvalidTrim()) return;
     const label = getFilenameFromPath(videoPath);
-    const detail = `${videoModelId} · ${videoScale}x · ${videoContainer.toUpperCase()}${
+    const detail = `${shownVideoModel(videoModelId, family)} · ${videoScale}x · ${videoContainer.toUpperCase()}${
       videoInterpolation > 1 ? ` · ${videoInterpolation}x FPS` : ""
     }`;
     const payload: VideoUpscaylPayload = {

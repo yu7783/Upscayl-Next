@@ -13,7 +13,7 @@ $work = Join-Path $root "target\nsis-test"
 
 if (-not $Makensis) {
   $Makensis = @(
-    foreach ($cache in "$env:LOCALAPPDATA\tauri\NSIS", "$env:LOCALAPPDATA\electron-builder\Cache") {
+    foreach ($cache in "$env:LOCALAPPDATA\tauri", "$env:LOCALAPPDATA\electron-builder\Cache") {
       if (Test-Path $cache) {
         Get-ChildItem $cache -Recurse -Filter makensis.exe | ForEach-Object FullName
       }

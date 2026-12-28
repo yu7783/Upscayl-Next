@@ -40,11 +40,10 @@ const MoreOptionsDrawer = ({
 
 
   useEffect(() => {
-    if (!localStorage.getItem("zoomAmount")) {
-      localStorage.setItem("zoomAmount", zoomAmount);
-    } else {
-      setZoomAmount(localStorage.getItem("zoomAmount"));
-    }
+    // Nothing is stored until the user moves the slider: a stored default
+    // would look like a choice to the import of version 2 settings.
+    const stored = localStorage.getItem("zoomAmount");
+    if (stored) setZoomAmount(stored);
   }, []);
 
   return (

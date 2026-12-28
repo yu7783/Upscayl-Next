@@ -1,7 +1,8 @@
 import useAnalysis from "../hooks/use-analysis";
 import useModelName from "../hooks/use-model-name";
 import useTranslation from "../hooks/use-translation";
-import { ORCA_AUTO_ID } from "@common/orca";
+import { ORCA_AUTO_ID, shownVideoModel } from "@common/orca";
+import useOrcaFamily from "../hooks/use-orca-family";
 
 const KINDS = { photo: "PHOTO", anime: "ANIME", text: "TEXT" } as const;
 
@@ -25,8 +26,10 @@ const MediaSuggestion = ({
   const t = useTranslation();
   const modelName = useModelName();
   const analysis = useAnalysis(path);
+  const family = useOrcaFamily();
   if (!analysis) return null;
 
+  const shown = (id: string) => (video ? shownVideoModel(id, family) : id);
   const suggested = analysis.suggestedModel;
   const automatic = !video && selected === ORCA_AUTO_ID;
   return (
@@ -41,11 +44,11 @@ const MediaSuggestion = ({
       </p>
       <p className="text-base-content/70">
         {t(automatic ? "SUGGEST.AUTO_WILL_USE" : "SUGGEST.MODEL", {
-          model: modelName(suggested, !video),
+          model: modelName(shown(suggested), !video),
         })}
       </p>
       {!automatic &&
-        (selected === suggested ? (
+        (shown(selected) === shown(suggested) ? (
           <p className="text-base-content/70">{t("SUGGEST.IN_USE")}</p>
         ) : (
           <button

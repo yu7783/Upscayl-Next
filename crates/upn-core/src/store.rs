@@ -14,6 +14,8 @@ use crate::Result;
 
 const FILE: &str = "settings.json";
 const UI: &str = "ui";
+/// Set while the settings of version 2 could not be read yet.
+pub(crate) const IMPORT_PENDING: &str = "v2-import-pending";
 
 pub struct Store {
     path: PathBuf,
@@ -128,6 +130,29 @@ impl Store {
         })
     }
 
+    /// Add the settings of the page that are not there yet and end a pending
+    /// import, in one write. Returns how many were added.
+    pub(crate) fn take_over(&self, settings: Map<String, Value>) -> Result<usize> {
+        let mut taken = 0;
+        self.change(|data| {
+            data.shift_remove(IMPORT_PENDING);
+            let ui = data.entry(UI).or_insert_with(|| Value::Object(Map::new()));
+            if !ui.is_object() {
+                *ui = Value::Object(Map::new());
+            }
+            let Value::Object(map) = ui else {
+                return;
+            };
+            for (key, value) in settings {
+                map.entry(key).or_insert_with(|| {
+                    taken += 1;
+                    value
+                });
+            }
+        })?;
+        Ok(taken)
+    }
+
     /// All settings of the page.
     pub fn ui(&self) -> Map<String, Value> {
         match self.get(UI) {
@@ -139,6 +164,10 @@ impl Store {
     /// Change one setting of the page. No value removes it; no key removes all.
     pub fn set_ui(&self, key: Option<&str>, value: Option<&str>) -> Result<()> {
         self.change(|data| {
+            // After a reset the settings of version 2 must not come back.
+            if key.is_none() {
+                data.shift_remove(IMPORT_PENDING);
+            }
             let ui = data.entry(UI).or_insert_with(|| Value::Object(Map::new()));
             if !ui.is_object() {
                 *ui = Value::Object(Map::new());

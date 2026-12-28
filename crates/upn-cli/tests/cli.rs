@@ -211,6 +211,38 @@ fn a_batch_mirrors_folders_and_fails_for_a_broken_file() {
     assert!(empty.starts_with("No PNG, JPG, WebP or CBZ files were found in: "));
 }
 
+/// The content of the picture chooses, as in the app. Said before the model
+/// runs, so that this holds without a GPU too.
+#[test]
+fn auto_names_the_bundled_model_it_takes() {
+    let f = Fixture::new("cli-auto");
+    // Two flat tones, as a page of text.
+    let file = f.path("in/page.png");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    image::RgbaImage::from_fn(96, 96, |x, _| {
+        image::Rgba(if x < 48 {
+            [240, 240, 240, 255]
+        } else {
+            [20, 20, 20, 255]
+        })
+    })
+    .save(&file)
+    .unwrap();
+    for (command, input) in [("image", "in/page.png"), ("batch", "in")] {
+        let output = f.run(&[command, "-i", input, "-o", command, "-m", "orca-sr-auto-x2"]);
+        let said = lines(&output.stdout);
+        let chosen = said
+            .lines()
+            .find_map(|line| line.strip_prefix("Automatic model: "))
+            .unwrap_or_else(|| panic!("{output:?}"));
+        assert!(
+            ["upscayl-standard-4x", "upscayl-lite-4x", "digital-art-4x"].contains(&chosen),
+            "{chosen}"
+        );
+        assert!(!said.contains("orca-sr-auto-x2"), "{said}");
+    }
+}
+
 #[test]
 fn compare_runs_each_model_and_blend_mixes_two_pictures() {
     let f = Fixture::new("cli-compare");

@@ -24,6 +24,8 @@ import {
 } from "@common/video-upscayl-helpers";
 import useTranslation from "../hooks/use-translation";
 import useModelName from "../hooks/use-model-name";
+import useOrcaFamily from "../hooks/use-orca-family";
+import { shownVideoModel } from "@common/orca";
 
 type VideoWorkspaceProps = {
   version: string;
@@ -78,6 +80,7 @@ const VideoWorkspace = ({
   const t = useTranslation();
   const scale = useAtomValue(videoScaleAtom);
   const modelName = useModelName();
+  const family = useOrcaFamily();
   const customWidth = useAtomValue(customWidthAtom);
   const useCustomWidth = useAtomValue(useCustomWidthAtom) && customWidth > 0;
 
@@ -394,7 +397,11 @@ const VideoWorkspace = ({
                 <div className="flex items-center justify-between bg-base-100/90 px-3 py-1 text-xs font-semibold text-primary">
                   <span>{t("VIDEO_UPSCAYL.COMPARE_UPSCALED")}</span>
                   <span className="font-normal text-base-content/70">
-                    {modelName(videoDoneInfo.model, false)} ·{" "}
+                    {modelName(
+                      shownVideoModel(videoDoneInfo.model, family),
+                      false,
+                    )}{" "}
+                    ·{" "}
                     {videoDoneInfo.scaleLabel}
                   </span>
                 </div>

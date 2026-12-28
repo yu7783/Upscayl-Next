@@ -7,6 +7,7 @@ use std::path::Path;
 use rusty_leveldb::{LdbIterator, Options, DB};
 use serde_json::{Map, Value};
 
+use crate::store::IMPORT_PENDING;
 use crate::App;
 
 /// Keys of the origin of version 2 are `_file://`, a zero byte, then the key.
@@ -87,26 +88,31 @@ pub fn read_v2(app: &App) -> Result<Option<Map<String, Value>>, String> {
 }
 
 /// Take over the settings of version 2 if this version has none yet. A failure
-/// means the defaults and a line in the log.
+/// means the defaults and a line in the log, and another try at the next start:
+/// by then the page has written settings of its own, which stay.
 pub(crate) fn first_start(app: &App) {
-    if app.store.get("ui").is_some() || !app.store.usable() {
+    let pending = app.store.get(IMPORT_PENDING).is_some();
+    if !app.store.usable() || (app.store.get("ui").is_some() && !pending) {
         return;
     }
-    let result = read_v2(app).and_then(|settings| match settings {
-        Some(settings) if !settings.is_empty() => {
-            app.log(&format!(
-                "Took over {} settings of version 2",
-                settings.len()
-            ));
-            app.store
-                .set("ui", Some(Value::Object(settings)))
-                .map_err(|error| error.to_string())
+    let result = read_v2(app).and_then(|settings| {
+        let settings = settings.unwrap_or_default();
+        if settings.is_empty() && !pending {
+            return Ok(());
         }
-        _ => Ok(()),
+        let taken = app
+            .store
+            .take_over(settings)
+            .map_err(|error| error.to_string())?;
+        app.log(&format!("Took over {taken} settings of version 2"));
+        Ok(())
     });
     if let Err(error) = result {
         app.log(&format!(
             "⚠️ Could not read the settings of version 2: {error}"
         ));
+        if let Err(error) = app.store.set(IMPORT_PENDING, Some(true.into())) {
+            app.log(&format!("⚠️ {error}"));
+        }
     }
 }

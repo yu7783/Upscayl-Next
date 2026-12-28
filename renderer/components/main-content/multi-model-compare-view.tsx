@@ -266,7 +266,7 @@ const MultiModelCompareView = ({
 
   return (
     <div
-      className="flex h-screen w-full flex-col overflow-hidden bg-base-300"
+      className="flex h-screen w-full min-w-0 flex-col overflow-hidden bg-base-300"
       onDoubleClick={(e) => e.stopPropagation()}
     >
       {/* ROI Preview Banner */}
@@ -303,10 +303,10 @@ const MultiModelCompareView = ({
       )}
 
       {/* Top Toolbar */}
-      <div className="z-20 flex flex-col gap-2 border-b border-base-content/10 bg-base-100/95 px-4 py-2.5 backdrop-blur-sm">
+      <div className="z-20 flex max-h-[50%] shrink-0 flex-col gap-2 overflow-y-auto border-b border-base-content/10 bg-base-100/95 px-4 py-2.5 backdrop-blur-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           {/* View Mode Switcher */}
-          <div className="join">
+          <div className="join flex-wrap">
             <button
               type="button"
               className={`btn join-item btn-xs ${
@@ -348,12 +348,12 @@ const MultiModelCompareView = ({
           {/* Controls specific to view mode */}
           {compareMode !== "grid" ? (
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <label className="flex items-center gap-1.5">
+              <label className="flex min-w-0 items-center gap-1.5">
                 <span className="font-semibold text-base-content/70">
                   {t("MULTI_MODEL.LEFT_LABEL")}
                 </span>
                 <select
-                  className="select select-bordered select-xs max-w-[180px]"
+                  className="select select-bordered select-xs w-full min-w-0 max-w-[180px]"
                   value={leftOption.id}
                   onChange={(e) => setLeftId(e.target.value)}
                 >
@@ -374,12 +374,12 @@ const MultiModelCompareView = ({
                 {t("MULTI_MODEL.SWAP_AB")}
               </button>
 
-              <label className="flex items-center gap-1.5">
+              <label className="flex min-w-0 items-center gap-1.5">
                 <span className="font-semibold text-base-content/70">
                   {t("MULTI_MODEL.RIGHT_LABEL")}
                 </span>
                 <select
-                  className="select select-bordered select-xs max-w-[180px]"
+                  className="select select-bordered select-xs w-full min-w-0 max-w-[180px]"
                   value={rightOption.id}
                   onChange={(e) => setRightId(e.target.value)}
                 >
@@ -420,7 +420,7 @@ const MultiModelCompareView = ({
             </div>
           )}
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {!roiPreview &&
               succeededResults.length > 1 &&
               rightOption.id !== ORIGINAL_COMPARE_ID && (
@@ -449,7 +449,7 @@ const MultiModelCompareView = ({
 
         {/* Quick Model Strip */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
             {results.map((item, idx) => {
               const isFailed = item.status === "error";
               const isLeft = !isFailed && leftOption.id === item.modelId;
@@ -476,7 +476,7 @@ const MultiModelCompareView = ({
                       setCompareMode("slider");
                     }
                   }}
-                  className={`badge gap-1.5 py-2.5 text-xs transition-all ${
+                  className={`badge max-w-full gap-1.5 py-2.5 text-xs transition-all ${
                     isFailed
                       ? "badge-error cursor-not-allowed opacity-75"
                       : isLeft || isRight
@@ -487,7 +487,7 @@ const MultiModelCompareView = ({
                   <span className="font-mono text-[10px] opacity-75">
                     {idx + 1}
                   </span>
-                  <span className="max-w-[140px] truncate font-medium">
+                  <span className="min-w-0 max-w-[140px] truncate font-medium">
                     {getModelLabel(item.modelId)}
                   </span>
                   {isLeft && (

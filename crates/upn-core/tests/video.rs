@@ -945,6 +945,32 @@ fn auto_without_members_is_the_core_model() {
 }
 
 #[test]
+fn a_gif_with_auto_says_that_the_core_model_was_used() {
+    let Some(mut t) = setup("video-auto-gif") else {
+        return;
+    };
+    // Also with members: a GIF is not mixed.
+    t.family(true);
+    let clip = t.raw_clip("in.mkv", &(0..3).map(scenes::drawn).collect::<Vec<_>>());
+    let input = t.path("in.gif");
+    output_of(&t.ffmpeg, &["-v", "error", "-i", &clip, &input]);
+    let mut payload = t.payload(&input);
+    payload.model = "orca-sr-auto-x2".into();
+    payload.keep_gif = true;
+    let expected = upn_core::video::expected_output(&t.app, &payload)
+        .unwrap()
+        .unwrap();
+    let (done, _, _) = t.run(&payload, None);
+    let done = done.unwrap();
+    assert_eq!(done.model, "orca-sr-core-x2");
+    assert_eq!(std::path::Path::new(&done.output_path), expected);
+    assert!(done
+        .output_path
+        .ends_with("in_upscayl_orca-sr-core-x2_2x.gif"));
+    assert_eq!(done.models_used.unwrap().core, 1.0);
+}
+
+#[test]
 fn exact_differential_processing_changes_no_byte() {
     let Some(t) = setup("video-differential") else {
         return;

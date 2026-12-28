@@ -1,5 +1,6 @@
 import { ImageFormat } from "@/lib/valid-formats";
 import { ModelId } from "@common/models-list";
+import { EMPTY_STATS, fillStats, UserStats } from "@common/user-stats";
 import {
   MultiModelProgressInfo,
   VideoCodec,
@@ -240,15 +241,13 @@ export const showSidebarAtom = atomWithStorage("showSidebar", true);
 
 export const autoUpdateAtom = atomWithStorage("autoUpdate", true);
 
-export const userStatsAtom = atomWithStorage("userStats", {
-  totalUpscayls: 0,
-  doubleUpscayls: 0,
-  batchUpscayls: 0,
-  imageUpscayls: 0,
-  averageUpscaylTime: 0,
-  lastUpscaylDuration: 0,
-  lastUsedAt: 0,
-});
+const storedStatsAtom = atomWithStorage<unknown>("userStats", EMPTY_STATS);
+
+export const userStatsAtom = atom(
+  (get) => fillStats(get(storedStatsAtom)),
+  (get, set, next: (previous: UserStats) => UserStats) =>
+    set(storedStatsAtom, next(fillStats(get(storedStatsAtom)))),
+);
 
 export const copyMetadataAtom = atomWithStorage<boolean>(
   "copyMetadata",

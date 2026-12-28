@@ -11,6 +11,20 @@ export const ORCA_KEYS = {
 
 export type OrcaId = keyof typeof ORCA_KEYS;
 
+/** The part of `OrcaFamily` that says which members are there. */
+type Members = { real: string | null; anime: string | null } | null;
+
+/** For videos "Auto" mixes, so it needs something to mix. */
+export const videoAutoOffered = (family: Members): boolean =>
+  Boolean(family?.real || family?.anime);
+
+/**
+ * The model to name for a video. Without members "Auto" is the general model;
+ * the stored id stays, so it mixes again as soon as members are there.
+ */
+export const shownVideoModel = (id: string, family: Members): string =>
+  id === ORCA_AUTO_ID && !videoAutoOffered(family) ? "orca-sr-core-x2" : id;
+
 export const isOrcaId = (id: string): id is OrcaId =>
   Object.prototype.hasOwnProperty.call(ORCA_KEYS, id);
 

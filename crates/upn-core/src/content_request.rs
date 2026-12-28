@@ -148,6 +148,17 @@ fn analyze(app: &Arc<App>, payload: Value) -> std::result::Result<Value, String>
     dispatch::answer(analysis(shares.map_err(|e| e.to_string())?, video))
 }
 
+/// The bundled model that "Auto" takes for a picture, or for the pictures of a
+/// folder.
+pub fn picture_model(path: &Path) -> Result<String> {
+    let shares = if path.is_dir() {
+        folder(path)
+    } else {
+        picture(path)
+    }?;
+    Ok(models::resolve_picture_model(family::AUTO_ID, &shares))
+}
+
 /// The models of "Orca SR" that can be chosen: a member only when its files
 /// are there.
 fn orca(app: &Arc<App>, _: Value) -> std::result::Result<Value, String> {

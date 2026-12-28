@@ -9,7 +9,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Maximize2, SwatchBookIcon, X } from "../../icons/original-icons";
 import { ModelId, MODELS } from "@common/models-list";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
@@ -29,7 +28,13 @@ import { customModelIdsAtom } from "@/atoms/models-list-atom";
 import useTranslation from "@/components/hooks/use-translation";
 import { getModelCompatibility } from "@common/model-compatibility";
 import { resolveModelSettings } from "@common/model-profiles";
-import { isOrcaId, ORCA_KEYS, OrcaId } from "@common/orca";
+import {
+  isOrcaId,
+  ORCA_KEYS,
+  OrcaId,
+  shownVideoModel,
+  videoAutoOffered,
+} from "@common/orca";
 import useModelName from "@/components/hooks/use-model-name";
 import useOrcaFamily from "@/components/hooks/use-orca-family";
 
@@ -63,14 +68,17 @@ const SelectModelDialog = ({
   video = false,
 }: SelectModelDialogProps) => {
   const t = useTranslation();
-  const [selectedModelId, setSelectedModelId] = useAtom(
+  const [storedModelId, setSelectedModelId] = useAtom(
     video ? selectedVideoModelIdAtom : selectedModelIdAtom,
   );
   const family = useOrcaFamily();
+  const selectedModelId = video
+    ? shownVideoModel(storedModelId, family)
+    : storedModelId;
   const modelName = useModelName();
   // Only those whose files are there. "Auto" cannot be compared with others.
   const orcaIds = [
-    multiSelect ? null : family?.auto,
+    multiSelect || (video && !videoAutoOffered(family)) ? null : family?.auto,
     family?.core,
     family?.real,
     family?.anime,
@@ -166,7 +174,7 @@ const SelectModelDialog = ({
             </span>
           </button>
         </DialogTrigger>
-        <DialogContent className="z-50 sm:max-w-lg">
+        <DialogContent className="z-50 flex max-h-[calc(100vh-2rem)] flex-col sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
               {multiSelect
@@ -210,38 +218,39 @@ const SelectModelDialog = ({
             </div>
           )}
 
-          <div className="rounded-box border border-base-content/10 bg-base-200/70 p-3 text-xs leading-relaxed">
-            <p className="mb-2 text-sm font-semibold">
-              {t("APP.MODEL_SELECTION.GUIDE_TITLE")}
-            </p>
-            <ul className="list-disc space-y-1 pl-4 text-base-content/80">
-              <li>{t("APP.MODEL_SELECTION.GUIDE_BUNDLED")}</li>
-              <li>{t("APP.MODEL_SELECTION.GUIDE_CUSTOM")}</li>
-              <li>{t("APP.MODEL_SELECTION.GUIDE_BACKEND")}</li>
-              <li>{t("APP.MODEL_SELECTION.GUIDE_LICENSE")}</li>
-            </ul>
-            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-              <a
-                href={CUSTOM_MODELS_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="link link-primary"
-              >
-                {t("APP.MODEL_SELECTION.GUIDE_LINK_CUSTOM_MODELS")}
-              </a>
-              <a
-                href={BACKEND_GUIDE_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="link link-primary"
-              >
-                {t("APP.MODEL_SELECTION.GUIDE_LINK_BACKEND")}
-              </a>
-            </div>
-          </div>
-
-          <ScrollArea className="max-h-[480px] pr-4">
+          {/* Takes what is left of the window and scrolls, so that the title
+              and the close button stay in view in a small one. */}
+          <div className="min-h-0 overflow-y-auto pr-4">
             <div className="flex flex-col gap-4">
+              <div className="rounded-box border border-base-content/10 bg-base-200/70 p-3 text-xs leading-relaxed">
+                <p className="mb-2 text-sm font-semibold">
+                  {t("APP.MODEL_SELECTION.GUIDE_TITLE")}
+                </p>
+                <ul className="list-disc space-y-1 pl-4 text-base-content/80">
+                  <li>{t("APP.MODEL_SELECTION.GUIDE_BUNDLED")}</li>
+                  <li>{t("APP.MODEL_SELECTION.GUIDE_CUSTOM")}</li>
+                  <li>{t("APP.MODEL_SELECTION.GUIDE_BACKEND")}</li>
+                  <li>{t("APP.MODEL_SELECTION.GUIDE_LICENSE")}</li>
+                </ul>
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                  <a
+                    href={CUSTOM_MODELS_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="link link-primary"
+                  >
+                    {t("APP.MODEL_SELECTION.GUIDE_LINK_CUSTOM_MODELS")}
+                  </a>
+                  <a
+                    href={BACKEND_GUIDE_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="link link-primary"
+                  >
+                    {t("APP.MODEL_SELECTION.GUIDE_LINK_BACKEND")}
+                  </a>
+                </div>
+              </div>
               {orcaIds.length > 0 && (
                 <div
                   role="group"
@@ -467,7 +476,7 @@ const SelectModelDialog = ({
                 })}
               </div>
             </div>
-          </ScrollArea>
+          </div>
         </DialogContent>
       </Dialog>
 

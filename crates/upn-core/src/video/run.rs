@@ -44,6 +44,16 @@ const NO_FFMPEG: &str = "FFmpeg was not found. Install FFmpeg and make sure it i
 const NO_FFPROBE: &str = "FFprobe was not found. Install FFmpeg (including ffprobe) and make \
      sure it is available in your PATH to upscale videos.";
 
+/// What a GIF is made with: its frames are not mixed, so "Auto" is the general
+/// model, and the result is named after that.
+pub(super) fn gif_payload(payload: &VideoUpscaylPayload) -> VideoUpscaylPayload {
+    let mut payload = payload.clone();
+    if payload.model == family::AUTO_ID {
+        payload.model = family::CORE_ID.to_string();
+    }
+    payload
+}
+
 /// Run a video job. `Err(Stopped)` when it was stopped.
 pub fn run(
     app: &Arc<App>,
@@ -57,8 +67,17 @@ pub fn run(
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("gif"));
     if gif && payload.keep_gif && payload.resume_session_id.is_none() {
-        let done = crate::images::run_gif(app, job, payload, hooks.progress, hooks.warning)?;
-        return done.ok_or(Error::Stopped);
+        let used = gif_payload(payload);
+        let done = crate::images::run_gif(app, job, &used, hooks.progress, hooks.warning)?;
+        let mut done = done.ok_or(Error::Stopped)?;
+        if payload.model == family::AUTO_ID {
+            done.models_used = Some(ModelsUsed {
+                real: 0.0,
+                anime: 0.0,
+                core: 1.0,
+            });
+        }
+        return Ok(done);
     }
     let mut payload = payload.clone();
     let mut resumed = None;

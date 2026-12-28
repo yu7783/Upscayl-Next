@@ -425,6 +425,47 @@ fn a_damaged_database_means_the_defaults() {
         .any(|c| matches!(c, Call::Log(line) if line.contains("version 2"))));
 }
 
+/// Version 2 still running leaves files that cannot be read. A later start
+/// tries again and adds only what this version does not have yet.
+#[test]
+fn a_failed_import_is_tried_again_until_it_works() {
+    let folder = TempFolder::new("tools-retry");
+    let database = put_database(&folder.path().join("data"));
+    let manifest = database.join("MANIFEST-000001");
+    let good = std::fs::read(&manifest).unwrap();
+    std::fs::write(&manifest, vec![0xa5; 300]).unwrap();
+    let (app, _) = testing::app(folder.path());
+    // What the page writes by itself and what the user then chooses.
+    app.store.set_ui(Some("theme"), Some("light")).unwrap();
+    let (app, _) = testing::app(folder.path());
+    assert_eq!(app.store.ui().len(), 1);
+
+    std::fs::write(&manifest, &good).unwrap();
+    let (app, _) = testing::app(folder.path());
+    let ui = app.store.ui();
+    assert_eq!(ui["theme"], json!("light"));
+    assert_eq!(ui["language"], json!("\"ja\""));
+
+    // Done: what the user removes does not come back.
+    app.store.set_ui(Some("language"), None).unwrap();
+    let (app, _) = testing::app(folder.path());
+    assert!(!app.store.ui().contains_key("language"));
+}
+
+#[test]
+fn a_reset_of_the_settings_ends_the_import() {
+    let folder = TempFolder::new("tools-retry-reset");
+    let database = put_database(&folder.path().join("data"));
+    let manifest = database.join("MANIFEST-000001");
+    let good = std::fs::read(&manifest).unwrap();
+    std::fs::write(&manifest, vec![0xa5; 300]).unwrap();
+    let (app, _) = testing::app(folder.path());
+    app.store.set_ui(None, None).unwrap();
+    std::fs::write(&manifest, &good).unwrap();
+    let (app, _) = testing::app(folder.path());
+    assert!(app.store.ui().is_empty());
+}
+
 #[test]
 fn the_version_is_told() {
     let folder = TempFolder::new("tools-version");

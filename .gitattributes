@@ -5,3 +5,5 @@
 *.glsl text eol=lf
 *.spv binary
 crates/upn-engine/shaders/spv/SOURCES text eol=lf
+# Files of a real database: every byte counts.
+crates/upn-core/tests/fixtures/** -text

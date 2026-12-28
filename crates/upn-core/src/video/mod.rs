@@ -80,7 +80,10 @@ pub fn expected_output(app: &App, payload: &VideoUpscaylPayload) -> Result<Optio
         .is_some_and(|e| e.eq_ignore_ascii_case("gif"));
     let name = if gif && payload.keep_gif {
         let stem = input.file_stem().unwrap_or_default().to_string_lossy();
-        format!("{stem}_upscayl_{}_{size}.gif", payload.model)
+        format!(
+            "{stem}_upscayl_{}_{size}.gif",
+            run::gif_payload(payload).model
+        )
     } else {
         let profile = args::profile(
             &payload.video_codec,
