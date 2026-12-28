@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+#[cfg(windows)]
 use serde_json::json;
 use tools_common::{sha256, Fake};
 use upn_core::testing::{self, Call, RecordingHost, TempFolder};
