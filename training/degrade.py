@@ -183,10 +183,11 @@ def x264_process(ffmpeg, frames, width, height, crf, preset):
     return np.frombuffer(out.stdout, np.uint8).reshape(frames.shape)
 
 
-def h264(backend, clip, crf, preset, shift):
+def h264(backend, clip, crf, preset, shift, code=None):
     """One (T, H, W, 3) uint8 clip through x264, alone, so that no other clip's
     colour can bleed into it. `shift` moves the macroblock grid, as a crop of a
-    real video does."""
+    real video does. `code` takes the place of x264 (frames, width, height), for
+    other codecs."""
     t, h, w, _ = clip.shape
     top, left = shift
     # yuv420p needs even sizes.
@@ -196,7 +197,9 @@ def h264(backend, clip, crf, preset, shift):
     y, uv = rgb_to_yuv420(padded)
     frames = np.concatenate([y.reshape(t, -1), uv.reshape(t, -1)], 1)
     frames = frames.reshape(t, height * 3 // 2, width)
-    if backend == "pyav":
+    if code is not None:
+        out = code(frames, width, height)
+    elif backend == "pyav":
         out = x264_pyav(frames, width, height, crf, preset)
     else:
         out = x264_process(backend, frames, width, height, crf, preset)

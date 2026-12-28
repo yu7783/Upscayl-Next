@@ -48,17 +48,23 @@ from torch.nn import functional as F
 from torch.utils.data import DataLoader, Dataset
 
 sys.path.append(str(Path(__file__).resolve().parent))
-from degrade import DAMAGE, degrade_clip, find_h264  # noqa: E402
+from degrade import DAMAGE, TO_YUV, degrade_clip, find_h264  # noqa: E402
+from degrade_members import CODECS, PROFILES, degrade_member, usable  # noqa: E402
 from gan import Discriminator, discriminator_loss, feature_loss, generator_loss  # noqa: E402
 from model import Compact, Teacher  # noqa: E402
 
 # A run cannot be continued exactly if one of these changes.
 FIXED = ("ch", "depth", "batch", "patch", "frames", "seed", "lr", "clean_share",
          "gradient_weight", "flicker_weight", "teacher_weight", "ema_decay", "warmup",
-         "target_sharpen", "gan_weight", "feature_weight", "damage")
+         "target_sharpen", "gan_weight", "feature_weight", "damage",
+         "sources", "general_share", "holdout", "chroma_weight")
 # What a checkpoint from before these settings was trained with.
 DEFAULTS = {"target_sharpen": 0.0, "gan_weight": 0.0, "feature_weight": 0.0,
-            "damage": "normal"}
+            "damage": "normal", "sources": "", "general_share": 0.0, "holdout": "",
+            "chroma_weight": 0.0}
+
+# With --holdout, one clip in so many of a source is kept for evaluation.
+HOLDOUT_EVERY = 5
 
 # Steps in which only the discriminator learns: before that it cannot guide.
 GAN_DELAY = 500
@@ -89,6 +95,35 @@ def find_items(folder):
 def source_of(paths, folder):
     """The first folder below `folder`."""
     return Path(paths[0]).relative_to(folder).parts[0]
+
+
+def held_out(items, folder, names):
+    """(for training, for evaluation): of the sources `names` every fifth clip is
+    left out of training. The others are untouched."""
+    seen, kept, held = Counter(), [], []
+    for paths in items:
+        name = source_of(paths, folder)
+        seen[name] += 1
+        out = name in names and seen[name] % HOLDOUT_EVERY == 0
+        (held if out else kept).append(paths)
+    missing = set(names) - set(seen)
+    if missing:
+        raise SystemExit(f"--holdout: no source {', '.join(sorted(missing))} under {folder}")
+    return kept, held
+
+
+def parse_sources(text):
+    """"name=weight,..." -> {name: weight}."""
+    weights = {}
+    for part in text.split(",") if text else []:
+        name, _, weight = part.partition("=")
+        try:
+            weights[name.strip()] = float(weight)
+        except ValueError:
+            raise SystemExit(f"--sources: {part!r} is not name=weight") from None
+    if any(not weight > 0 for weight in weights.values()):
+        raise SystemExit("--sources: weights must be above 0")
+    return weights
 
 
 def load_frame(path):
@@ -192,7 +227,7 @@ class Clips(Dataset):
     cache, or None."""
 
     def __init__(self, items, folder, frames, patch, crops, seed, clean_share, backend,
-                 cache=None, damage="normal"):
+                 cache=None, damage="normal", sources=None, general_share=0.0):
         self.folder, self.cache, self.damage = folder, cache, damage
         self.items, self.frames, self.patch = items, frames, patch
         names = [source_of(paths, folder) for paths in items]
@@ -204,12 +239,34 @@ class Clips(Dataset):
         self.shares = {name: math.sqrt(number) / total for name, number in count.items()}
         self.crops, self.seed = crops, seed
         self.clean_share, self.backend = clean_share, backend
+        # A member of the family: `sources` says how often it sees each of them;
+        # `general_share` of the samples stay those of the core model, so that it
+        # does not collapse outside its field and its weights stay mixable.
+        self.general_share, self.member = general_share, None
+        if sources:
+            missing = set(sources) - set(count)
+            if missing:
+                raise SystemExit(f"--sources: no source {', '.join(sorted(missing))} "
+                                 f"under {folder}")
+            member = np.cumsum([sources.get(name, 0) / count[name] for name in names])
+            self.member = member / member[-1]
+            part = sum(sources.values())
+            self.shares = {
+                name: general_share * share
+                + (1 - general_share) * sources.get(name, 0) / part
+                for name, share in self.shares.items()}
 
     def __getitem__(self, n):
         """(crops, T, 3, H, W) twice, uint8: high and low resolution."""
         rng = np.random.default_rng((self.seed, n))
         # random() is below 1, so the index is always inside.
-        paths = self.items[int(np.searchsorted(self.cumulative, rng.random(), "right"))]
+        cumulative, damage = self.cumulative, self.damage
+        if self.member is not None or self.general_share:
+            if rng.random() < self.general_share:
+                damage = "strong"  # what the core model was finished with
+            elif self.member is not None:
+                cumulative = self.member
+        paths = self.items[int(np.searchsorted(cumulative, rng.random(), "right"))]
         read = load_frame
         if self.cache is not None:
             def read(path):
@@ -219,8 +276,11 @@ class Clips(Dataset):
         for _ in range(self.crops):
             clip = cut_clip(rng, paths, self.frames, self.patch, load)
             clip = torch.from_numpy(np.ascontiguousarray(clip)).permute(0, 3, 1, 2)
-            lr = degrade_clip(rng, clip.float() / 255, self.clean_share, self.backend,
-                              self.damage)
+            clip_float = clip.float() / 255
+            if damage in PROFILES:
+                lr = degrade_member(rng, clip_float, damage, self.clean_share, self.backend)
+            else:
+                lr = degrade_clip(rng, clip_float, self.clean_share, self.backend, damage)
             high.append(clip)
             low.append(torch.from_numpy(lr).permute(0, 3, 1, 2))
         return torch.stack(high), torch.stack(low)
@@ -310,6 +370,12 @@ def losses(out, target, hr):
     return parts
 
 
+def chroma(x):
+    """Cb and Cr of (..., 3, H, W): where colour bleeding shows."""
+    weights = torch.from_numpy(TO_YUV[1:].copy()).to(x.device, x.dtype) * (255 / 224)
+    return torch.einsum("cr,...rhw->...chw", weights, x)
+
+
 def load_teacher(path, device):
     from convert_x2plus import load_state
 
@@ -362,7 +428,14 @@ def parse(argv):
     add("--ema-decay", type=float, default=0.999)
     add("--clean-share", type=float,
         help="samples without damage (0.15, with --damage strong 0.05)")
-    add("--damage", choices=tuple(DAMAGE), default="normal", help="of the inputs")
+    add("--damage", choices=(*DAMAGE, *PROFILES), default="normal", help="of the inputs")
+    add("--sources", default="", metavar="NAME=WEIGHT,...",
+        help="draw from these sources in this ratio (default: all, by their size)")
+    add("--general-share", type=float, default=0.0,
+        help="samples drawn and damaged as for the core model")
+    add("--holdout", default="", metavar="NAME,...",
+        help="leave every fifth clip of these sources for evaluation")
+    add("--chroma-weight", type=float, default=0.0, help="extra loss on the colour (off)")
     add("--init", type=Path, metavar="FILE",
         help="start from the averaged weights of this checkpoint")
     add("--target-sharpen", type=float, default=0.0, metavar="AMOUNT",
@@ -391,6 +464,10 @@ def parse(argv):
         parser.error("--out is required")
     if min(args.target_sharpen, args.gan_weight, args.feature_weight) < 0:
         parser.error("--target-sharpen and the GAN weights must not be negative")
+    if not 0 <= args.general_share <= 1:
+        parser.error("--general-share must be from 0 to 1")
+    if args.chroma_weight < 0:
+        parser.error("--chroma-weight must not be negative")
     if args.feature_weight and not args.gan_weight:
         parser.error("--feature-weight needs --gan-weight")
     if args.gan_weight and args.patch % 8:
@@ -425,6 +502,11 @@ def main(argv=None):
         config["teacher_weight"] = 0.0
     config["degrade"] = DEGRADE_VERSION
     config["damage"] = args.damage
+    config["sources"], config["holdout"] = args.sources, args.holdout
+    if args.damage in PROFILES and backend is not None:
+        missing = [codec for codec in CODECS if not usable(backend, codec)]
+        if missing:
+            print(f"note: no encoder for {', '.join(missing)}, H.264 stands in", flush=True)
 
     torch.manual_seed(args.seed)
     random.seed(args.seed)
@@ -506,6 +588,8 @@ def main(argv=None):
     crops = next(n for n in (4, 2, 1) if args.batch % n == 0)
     per_step = args.batch // crops
     items = find_items(args.data / "train")
+    if args.holdout:
+        items, _ = held_out(items, args.data / "train", args.holdout.split(","))
     # Colab downloads the data again after a disconnect, and some of it may fail.
     config["items"] = len(items)
     if previous not in (None, len(items)):
@@ -515,7 +599,8 @@ def main(argv=None):
     if cache is not None and not fill_raw_cache(items, args.data / "train", cache):
         cache = None
     data = Clips(items, args.data / "train", args.frames, args.patch, crops, args.seed,
-                 args.clean_share, backend, cache, args.damage)
+                 args.clean_share, backend, cache, args.damage,
+                 parse_sources(args.sources), args.general_share)
     shares = ", ".join(f"{name} {share:.0%}" for name, share in data.shares.items())
     print(f"share of the samples: {shares}", flush=True)
     loader = DataLoader(
@@ -612,6 +697,9 @@ def main(argv=None):
                 + args.gradient_weight * parts["gradient"]
                 + args.flicker_weight * parts.get("flicker", 0)
             )
+            if args.chroma_weight:
+                parts["chroma"] = charbonnier(chroma(out.float()), chroma(target.float()))
+                loss = loss + args.chroma_weight * parts["chroma"]
             if discriminator is not None:
                 # One frame of each clip, in turns: it costs far more than the model.
                 frame = step % hr.shape[1]

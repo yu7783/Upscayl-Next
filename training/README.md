@@ -37,6 +37,7 @@ Ctrl+C(または SIGTERM)で止めると、実行中のステップを終えて�
 | `model.py`、`degrade.py`、`train.py` | モデル、劣化、学習 |
 | `evaluate.py`、`ncnn_export.py` | 評価、ncnn 形式への書き出し |
 | `colab_job.py`、`sharpen_video_x2.ipynb`、`blend.py`、`gan.py` | 仕上げ学習 |
+| `family.py`、`family_video_x2.ipynb`、`degrade_members.py`、`evaluate_family.py`、`ncnn_model.py` | Orca SR の専用モデル(下の節) |
 | `tests/` | `python -m pytest training/tests`(pytest が必要) |
 
 ## 仕上げ学習(線をくっきりさせる)
@@ -67,9 +68,60 @@ python training/evaluate.py --data DATA --out SHARP/eval OUT/last.pt SHARP/blend
 - 迷ったら弱いほう(割合が小さいほう)を選びます。
 
 ### 採用したモデル
-`models/upn-video-x2` は 40ch・8 層で、20 万ステップの学習のあと、上の設定の仕上げ学習を `--iters 30000` で行い、割合 0.5 で混ぜたものです。
+`models/orca-sr-core-x2`(旧名 `upn-video-x2`)は 40ch・8 層で、20 万ステップの学習のあと、上の設定の仕上げ学習を `--iters 30000` で行い、割合 0.5 で混ぜたものです。
 仕上げ学習の時間は、30000 ステップで A100 が約 30 分、60000 ステップで L4 が約 2.1 時間でした。
 `--gan-weight 0.05` も 5000 ステップまで試しましたが、きれいな入力で `sharp` が 1.1 を超えたため、0.01 を選びました。
+
+## Orca SR: 専用モデル
+
+同じ形(40ch・8層)のモデルの集まりです。形が同じなので、アプリは実行中に重みを混ぜて使えます(速度は変わりません)。
+
+| 名前 | 対象 | 状態 |
+| --- | --- | --- |
+| `orca-sr-core-x2` | 汎用(旧名 `upn-video-x2`) | 完成。学習し直さない |
+| `orca-sr-anime-x2` | 線画、平塗り、強い圧縮、4:2:0 の色のにじみ | 未学習 |
+| `orca-sr-real-x2` | 実写の質感、粒子、顔、圧縮 | 未学習 |
+
+専用モデルはcore の重みから追加学習します。Colab では `family_video_x2.ipynb` を「すべて実行」します。
+手元では次のとおりです(`--core` は `.param`/`.bin` を除いたパスか `.pt` で、どちらの名前でも指定できます)。
+
+```sh
+python training/family.py train anime --data DATA --core models/orca-sr-core-x2 --out OUT
+python training/evaluate_family.py --data DATA --out OUT/eval --core models/orca-sr-core-x2 \
+    --member anime=OUT/anime/last.pt --member real=OUT/real/last.pt --export OUT/export
+```
+
+- 劣化は `degrade_members.py`。anime は H.264、H.265、VP9、MPEG-2(二重圧縮あり)、色のにじみとずれ、
+  バンディング、リンギング。real は H.264 など、ノイズ、粒子です。
+- サンプルの 30% は core と同じ配分・同じ劣化(`--general-share`)で、得意分野の外で壊れないようにします。
+- 損失は仕上げ学習と同じものを弱めにし、anime には色の誤差(`--chroma-weight`)を足します。設定は `family.py`。
+- `sol_levante` と `seder_masochism` は 5 本に 1 本を学習に使わず、評価に使います(`--holdout`)。
+
+### 素材の量(`data.tar` の train、2026-12-28 に数えた値)
+
+| 分野 | 出典(クリップ数) |
+| --- | --- |
+| アニメ調 | sol_levante 101、seder_masochism 80(2D)、big_buck_bunny 50、sintel 80、elephants_dream 30(3DCG) |
+| 実写 | pd12m 2003(静止画)、reds 201、tears_of_steel 80、meridian 36、nocturne 25、sparks 24 |
+| 評価専用(val) | sita 20、reds_val 30、pd12m_val 100 |
+
+実写は足りています。アニメ調の 2D は 2 作品だけで、テレビアニメのセル画調はほぼ Sol Levante の 4 分だけです。
+
+### 時間の目安(Colab、未測定)
+1 モデル 20,000 ステップは、仕上げ学習の実測(A100 17.5、L4 7.9 ステップ/秒)から A100 約 19 分、L4 約 42 分です。
+展開、評価などを足すと 2 モデルで A100 約 55 分、L4 約 100 分の見込みです。専用の劣化は CPU を
+約 2 倍使うので、ノートの速度確認で `waiting for data` を確かめてください。
+
+### 採用の基準
+`evaluate_family.py` が、自分の分野の圧縮入力の平均で core と比べます。
+**自分の分野で core に勝ち(PSNR +0.1 dB か色のにじみ -3%)、ちらつきが増えない**ものだけを出荷します
+(flicker は平均 +0.5%、どの圧縮でも +2% まで。PSNR、SSIM、輪郭の強さ、にじみも悪化させない。詳しい値はファイルの先頭)。
+混ぜる割合は 0.25、0.5、0.75、1.0 を調べ、合格した中で選びます。`export/orca-sr-*-x2` はその割合で混ぜた後の重み、
+`export/unmixed/` は混ぜる前の重みです。不合格のモデルは出荷しません。旧モデル `realesr-animevideov3-x2` の値も表に並べます。
+`anime+real-0.5` の行で、2 つを直接混ぜたときに品質が落ちないかも確認します。
+
+素材の注意: アニメ調の学習素材は実質 2 作品(Sol Levante 約 80 クリップ、Seder-Masochism 約 64 クリップ)と 3DCG だけです。
+専用モデルが合格しない場合は、素材の追加が先です。
 
 ## データについて
 - 使うのは CC BY、CC0、パブリックドメインの素材だけです。非商用や研究限定のものは入れていません。
