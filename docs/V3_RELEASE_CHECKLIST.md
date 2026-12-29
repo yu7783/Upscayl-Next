@@ -18,13 +18,13 @@
 
 ## Effortの確認
 
-- [ ] `cargo test --release --workspace`、`cargo clippy --release --all-targets -- -D warnings`、画面のテスト（`tests/*.cjs`）。GPUを使う動画の試験は分けて流す
+- [x] `cargo test --release --workspace`、`cargo clippy --release --all-targets -- -D warnings`、画面のテスト（`tests/*.cjs`）。GPUを使う動画の試験は分けて流す（`f677700`、このPCで合格）
 - [ ] Mediumの結果、ファイル名、途中の作業の再開が、Effortの前と同じ
-- [ ] 画像: 写真、イラスト、文字をLow / Medium / High / XHighで1枚ずつ。フォルダー一括とプレビューも
-- [ ] 動画: アニメ調と実写をMedium / High / XHighで。停止と再開も
-- [ ] コマンドラインの`--effort`
-- [ ] 画面: 日本語と英語で欄の名前が「Effort」、XHighで注意の文、動画の欄にLowがない。600（最小の窓）/ 768 / 1440の幅
-- [ ] 5625Uで段階ごとの時間を測り、[V3_HANDOVER.md](V3_HANDOVER.md)の表を埋める
+- [x] 画像: 写真、イラスト、文字をLow / Medium / High / XHighで1枚ずつ。フォルダー一括とプレビューも
+- [x] 動画: アニメ調と実写をMedium / High / XHighで。停止と再開も
+- [x] コマンドラインの`--effort`
+- [ ] 画面: 日本語と英語で欄の名前が「Effort」、XHighで注意の文、動画の欄にLowがない。600（最小の窓）/ 768 / 1440の幅。日本語は確認済み。英語の画面が残り
+- [ ] 5625Uで段階ごとの時間を測り、[V3_HANDOVER.md](V3_HANDOVER.md)の表を埋める。残りはイラストのHigh / XHighと、`f677700`のメモリ
 - [ ] 本物の写真、イラスト、2Dアニメで、目で比べる
 
 ## 手順
@@ -41,7 +41,7 @@
 5. [ ] 「Build for Windows」の成果物`windows-build`を自分のPCで試す。起動、画像1枚、動画1本、設定の引き継ぎ。
    2.1.2のダウンローダー版があれば、ZIPを上書き展開して起動し、設定が残ることを確認する。
 6. [ ] 5625UのPCで速さを測る（900コマの動画と、720pの画像1枚）。動画は達成。画像は標準とイラスト向けが10秒に届かないが、そのまま出すと決めた。リリースノートに実測値を載せた。
-   Effortを入れる前の値なので、Mediumをもう一度測る。
+   Effortを入れたあとのMedium: 動画194.0秒、写真54.0秒、文字2.6秒（`4424697`）。イラストはまだ測り直していない。
 7. [ ] mainに統合する。mainのREADMEは3.0.0の名前を指すので、統合から公開までを空けない。
 8. [ ] タグ`v3.0.0`をpushする。ワークフローがテストして、**下書き**のリリースを作る。
 9. [ ] 下書きを確認する。
