@@ -396,5 +396,12 @@
     "NOISE_HELP": "Çok küçük değişiklikler de değişmemiş sayılır. Daha hızlıdır ama ince gren kaybolabilir.",
     "MODELS_USED": "Kullanılan modeller: {list}",
     "REUSED": "Yeniden kullanılan: %{percent}"
+  },
+  "EFFORT": {
+    "TITLE": "Çaba düzeyi",
+    "LOW": "Düşük",
+    "MEDIUM": "Orta",
+    "LOW_HELP": "Hızlı: her zaman hafif modeli kullanır.",
+    "MEDIUM_HELP": "İçeriğe uygun modeli kullanır."
   }
 }

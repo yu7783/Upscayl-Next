@@ -45,3 +45,13 @@ test("statistics that lack numbers show zero, not NaN", () => {
   assert.equal(filled.averageUpscaylTime, 0);
   assert.deepEqual(stats.fillStats(null), stats.EMPTY_STATS);
 });
+
+test("the offered efforts; anything else counts as medium", () => {
+  assert.deepEqual([...orca.EFFORT_LEVELS], ["low", "medium"]);
+  for (const level of orca.EFFORT_LEVELS) {
+    assert.equal(orca.toEffort(level), level);
+  }
+  for (const other of [undefined, null, "", "high", "max", 0, {}]) {
+    assert.equal(orca.toEffort(other), "medium");
+  }
+});

@@ -615,5 +615,12 @@
     "NOISE_HELP": "Very small changes also count as unchanged. Faster, but fine grain may be lost.",
     "MODELS_USED": "Models used: {list}",
     "REUSED": "Reused: {percent}%"
+  },
+  "EFFORT": {
+    "TITLE": "Effort",
+    "LOW": "Low",
+    "MEDIUM": "Medium",
+    "LOW_HELP": "Fast: always uses the light model.",
+    "MEDIUM_HELP": "Uses the model that fits the content."
   }
 }

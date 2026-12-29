@@ -396,5 +396,12 @@
     "NOISE_HELP": "Sehr kleine Änderungen gelten auch als unverändert. Schneller, aber feine Körnung kann verloren gehen.",
     "MODELS_USED": "Verwendete Modelle: {list}",
     "REUSED": "Wiederverwendet: {percent} %"
+  },
+  "EFFORT": {
+    "TITLE": "Aufwand",
+    "LOW": "Niedrig",
+    "MEDIUM": "Mittel",
+    "LOW_HELP": "Schnell: nutzt immer das leichte Modell.",
+    "MEDIUM_HELP": "Nutzt das Modell, das zum Inhalt passt."
   }
 }

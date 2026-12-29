@@ -32,3 +32,14 @@ test("video settings of a recipe are kept apart from the picture ones", () => {
   assert.equal(settings.videoScale, "2");
   assert.equal(settings.differential, "noise");
 });
+
+test("the effort of a recipe is kept; missing or unknown is medium", () => {
+  const effort = (value) =>
+    recipes.sanitizeRecipe({ name: "E", settings: { effort: value } }).settings
+      .effort;
+  assert.equal(effort("low"), "low");
+  assert.equal(effort("medium"), "medium");
+  for (const other of [undefined, null, "", "high", "max", "LOW", 1]) {
+    assert.equal(effort(other), "medium");
+  }
+});

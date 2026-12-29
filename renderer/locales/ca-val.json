@@ -397,5 +397,12 @@
     "NOISE_HELP": "Els canvis molt xicotets també compten com a sense canvis. Més ràpid, però es pot perdre el gra fi.",
     "MODELS_USED": "Models usats: {list}",
     "REUSED": "Reutilitzat: {percent}%"
+  },
+  "EFFORT": {
+    "TITLE": "Esforç",
+    "LOW": "Baix",
+    "MEDIUM": "Mitjà",
+    "LOW_HELP": "Ràpid: sempre usa el model lleuger.",
+    "MEDIUM_HELP": "Usa el model adequat al contingut."
   }
 }

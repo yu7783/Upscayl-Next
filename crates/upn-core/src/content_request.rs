@@ -11,7 +11,8 @@ use serde_json::{json, Value};
 
 use super::{look, Shares};
 use crate::dispatch::{self, Handler};
-use crate::{channels, family, models, process, video, App, Error, Result};
+use crate::effort::{self, Effort};
+use crate::{channels, family, process, video, App, Error, Result};
 
 const VIDEOS: [&str; 10] = [
     "mp4", "mkv", "webm", "mov", "avi", "m4v", "wmv", "flv", "ts", "mpg",
@@ -35,7 +36,7 @@ struct Analysis {
     shares: [f32; 3],
 }
 
-fn analysis(shares: Shares, video: bool) -> Analysis {
+fn analysis(shares: Shares, video: bool, effort: Effort) -> Analysis {
     let (kind, confidence) = [
         ("photo", shares.real),
         ("anime", shares.anime),
@@ -59,7 +60,7 @@ fn analysis(shares: Shares, video: bool) -> Analysis {
         suggested_model: if video {
             family::AUTO_ID.to_string()
         } else {
-            models::resolve_picture_model(family::AUTO_ID, &shares)
+            effort::picture_model(effort, family::AUTO_ID, &shares)
         },
         reason: if confidence >= 0.65 { "clear" } else { "mixed" },
         shares: [shares.real, shares.anime, shares.text],
@@ -145,18 +146,28 @@ fn analyze(app: &Arc<App>, payload: Value) -> std::result::Result<Value, String>
     } else {
         picture(path)
     };
-    dispatch::answer(analysis(shares.map_err(|e| e.to_string())?, video))
+    let effort = payload["effort"].as_str().and_then(Effort::parse);
+    let shares = shares.map_err(|e| e.to_string())?;
+    dispatch::answer(analysis(shares, video, effort.unwrap_or_default()))
 }
 
 /// The bundled model that "Auto" takes for a picture, or for the pictures of a
 /// folder.
-pub fn picture_model(path: &Path) -> Result<String> {
-    let shares = if path.is_dir() {
+pub fn picture_model(path: &Path, effort: Effort) -> Result<String> {
+    // Low takes the same model for everything: nothing to look at, and a file
+    // that cannot be read changes nothing.
+    let shares = if effort == Effort::Low {
+        Ok(Shares {
+            real: 0.0,
+            anime: 0.0,
+            text: 0.0,
+        })
+    } else if path.is_dir() {
         folder(path)
     } else {
         picture(path)
     }?;
-    Ok(models::resolve_picture_model(family::AUTO_ID, &shares))
+    Ok(effort::picture_model(effort, family::AUTO_ID, &shares))
 }
 
 /// The models of "Orca SR" that can be chosen: a member only when its files
@@ -213,12 +224,50 @@ mod tests {
     }
 
     #[test]
+    fn the_suggested_model_follows_the_effort() {
+        let folder = TempFolder::new("analyze-effort");
+        let (app, _host) = testing::app(folder.path());
+        let file = folder.path().join("noise.png");
+        testing_noise().save(&file).unwrap();
+        let suggested = |effort: Value| {
+            let payload = json!({"path": file, "effort": effort});
+            let answer = app.invoke(channels::ANALYZE_MEDIA, payload).unwrap();
+            answer["suggestedModel"].as_str().unwrap().to_string()
+        };
+        let medium = app
+            .invoke(channels::ANALYZE_MEDIA, json!({"path": file}))
+            .unwrap()["suggestedModel"]
+            .clone();
+        assert_ne!(medium, "upscayl-lite-4x");
+        assert_eq!(suggested(json!("low")), "upscayl-lite-4x");
+        for same in [json!("medium"), json!("max"), json!(3), Value::Null] {
+            assert_eq!(medium, suggested(same.clone()), "{same}");
+        }
+        assert_eq!(
+            picture_model(&file, Effort::Low).unwrap(),
+            "upscayl-lite-4x"
+        );
+        assert_eq!(medium, picture_model(&file, Effort::Medium).unwrap());
+    }
+
+    /// Grain, which medium effort does not give to the light model. The same as
+    /// in the test of the command line.
+    fn testing_noise() -> image::RgbaImage {
+        let mut seed = 1u32;
+        image::RgbaImage::from_fn(96, 96, |_, _| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            let v = (seed >> 16) as u8;
+            image::Rgba([v, v / 2 + 60, v / 3 + 40, 255])
+        })
+    }
+
+    #[test]
     fn kinds_and_models_follow_the_shares() {
         let shares = |real, anime, text| Shares { real, anime, text };
-        let drawn = analysis(shares(0.1, 0.9, 0.0), false);
+        let drawn = analysis(shares(0.1, 0.9, 0.0), false, Effort::Medium);
         assert_eq!((drawn.kind, drawn.reason), ("anime", "clear"));
         assert_eq!(drawn.suggested_model, "digital-art-4x");
-        let unsure = analysis(shares(0.55, 0.45, 0.0), true);
+        let unsure = analysis(shares(0.55, 0.45, 0.0), true, Effort::Low);
         assert_eq!((unsure.kind, unsure.reason), ("photo", "mixed"));
         assert_eq!(unsure.suggested_model, family::AUTO_ID);
     }

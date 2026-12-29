@@ -396,5 +396,12 @@
     "NOISE_HELP": "A nagyon apró változások is változatlannak számítanak. Gyorsabb, de a finom szemcsézettség elveszhet.",
     "MODELS_USED": "Használt modellek: {list}",
     "REUSED": "Újrahasznosítva: {percent}%"
+  },
+  "EFFORT": {
+    "TITLE": "Ráfordítás",
+    "LOW": "Alacsony",
+    "MEDIUM": "Közepes",
+    "LOW_HELP": "Gyors: mindig a könnyű modellt használja.",
+    "MEDIUM_HELP": "A tartalomhoz illő modellt használja."
   }
 }

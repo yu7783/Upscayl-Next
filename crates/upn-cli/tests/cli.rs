@@ -243,6 +243,40 @@ fn auto_names_the_bundled_model_it_takes() {
     }
 }
 
+/// Low effort takes the light model whatever the picture shows.
+#[test]
+fn auto_with_low_effort_takes_the_light_model() {
+    let f = Fixture::new("cli-effort");
+    // Grain, which medium effort gives to another model (tested in upn-core).
+    let file = f.path("in/noise.png");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let mut seed = 1u32;
+    image::RgbaImage::from_fn(96, 96, |_, _| {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        let v = (seed >> 16) as u8;
+        image::Rgba([v, v / 2 + 60, v / 3 + 40, 255])
+    })
+    .save(&file)
+    .unwrap();
+    let auto = ["-m", "orca-sr-auto-x2", "--effort", "low"];
+    for (command, input) in [("image", "in/noise.png"), ("batch", "in")] {
+        let mut args = vec![command, "-i", input, "-o", command];
+        args.extend(auto);
+        let output = f.run(&args);
+        let said = lines(&output.stdout);
+        assert!(
+            said.lines()
+                .any(|line| line == "Automatic model: upscayl-lite-4x"),
+            "{output:?}"
+        );
+    }
+    let refused = f.fails(
+        2,
+        &["image", "-i", "in/noise.png", "-o", "no", "--effort", "low"],
+    );
+    assert!(refused.contains("--effort needs the model"), "{refused}");
+}
+
 #[test]
 fn compare_runs_each_model_and_blend_mixes_two_pictures() {
     let f = Fixture::new("cli-compare");

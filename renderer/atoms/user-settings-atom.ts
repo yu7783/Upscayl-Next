@@ -1,5 +1,6 @@
 import { ImageFormat } from "@/lib/valid-formats";
 import { ModelId } from "@common/models-list";
+import { DEFAULT_EFFORT, Effort, toEffort } from "@common/orca";
 import { EMPTY_STATS, fillStats, UserStats } from "@common/user-stats";
 import {
   MultiModelProgressInfo,
@@ -173,7 +174,17 @@ export const videoDifferentialAtom = atomWithStorage<VideoDifferential>(
 );
 
 /** What "Automatic" took for the last picture job. */
-export const autoPickAtom = atom("");
+export const autoPickAtom = atom(
+  null as { model: string; effort: Effort } | null,
+);
+
+const storedEffortAtom = atomWithStorage<unknown>("effort", DEFAULT_EFFORT);
+
+/** How much work "Automatic" may do for a picture. */
+export const effortAtom = atom(
+  (get) => toEffort(get(storedEffortAtom)),
+  (_get, set, effort: Effort) => set(storedEffortAtom, toEffort(effort)),
+);
 
 /** Show a preview of the visible part while settings are changed. */
 export const livePreviewAtom = atom(false);

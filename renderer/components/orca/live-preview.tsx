@@ -9,6 +9,7 @@ import { useAtomValue } from "jotai";
 import {
   customWidthAtom,
   doubleUpscaylAtom,
+  effortAtom,
   gpuIdAtom,
   saveImageAsAtom,
   scaleAtom,
@@ -57,6 +58,7 @@ const LivePreview = ({
   const ttaMode = useAtomValue(ttaModeAtom);
   const gpuId = useAtomValue(gpuIdAtom);
   const saveImageAs = useAtomValue(saveImageAsAtom);
+  const effort = useAtomValue(effortAtom);
   // A custom width is applied to the whole picture; show the model as it is.
   const shownScale = useCustomWidth && customWidth > 0 ? "" : scale;
 
@@ -142,6 +144,7 @@ const LivePreview = ({
     gpuId: gpuId.length === 0 ? null : gpuId,
     saveImageAs,
     double,
+    effort,
   };
   const asked = JSON.stringify(request);
   const latest = useRef(0);
@@ -182,6 +185,7 @@ const LivePreview = ({
     ttaMode,
     double,
     saveImageAs,
+    effort,
   ]);
   useEffect(() => setResult(null), [settings]);
   useEffect(() => setView(null), [imagePath]);

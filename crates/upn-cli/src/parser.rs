@@ -1,5 +1,8 @@
 //! The arguments of the command line, as version 2 read them.
 
+use upn_core::effort::Effort;
+use upn_core::family::AUTO_ID;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
     Image,
@@ -35,6 +38,8 @@ pub struct Args {
     pub output: Option<String>,
     pub model: String,
     pub models: Vec<String>,
+    /// For "Auto" and pictures; None unless given.
+    pub effort: Option<Effort>,
     pub scale: u32,
     /// "png", "jpg" or "webp".
     pub format: String,
@@ -74,6 +79,7 @@ impl Default for Args {
             output: None,
             model: "upscayl-standard-4x".into(),
             models: Vec::new(),
+            effort: None,
             scale: 4,
             format: "png".into(),
             compression: 0,
@@ -105,7 +111,7 @@ impl Default for Args {
 }
 
 /// Every option that must be followed by a value.
-const VALUE_OPTIONS: [&str; 32] = [
+const VALUE_OPTIONS: [&str; 33] = [
     "-i",
     "--input",
     "-o",
@@ -114,6 +120,7 @@ const VALUE_OPTIONS: [&str; 32] = [
     "--model",
     "--models",
     "--models-dir",
+    "--effort",
     "-s",
     "--scale",
     "-f",
@@ -173,6 +180,20 @@ fn time(text: &str) -> Option<f64> {
 }
 
 impl Args {
+    /// Effort only says how much "Auto" may do with pictures.
+    fn check_effort(&mut self) {
+        let auto = match self.command {
+            Command::Image | Command::Batch => self.model == AUTO_ID,
+            Command::Compare => self.models.iter().any(|model| model == AUTO_ID),
+            _ => false,
+        };
+        if self.effort.is_some() && !auto {
+            self.errors.push(format!(
+                "--effort needs the model {AUTO_ID} and pictures (image, batch or compare)."
+            ));
+        }
+    }
+
     /// A number in the range, else an error and None.
     fn number(&mut self, flag: &str, value: &str, min: f64, max: f64, whole: bool) -> Option<f64> {
         let number =
@@ -221,6 +242,14 @@ impl Args {
                 }
             }
             "--models-dir" => self.models_dir = Some(value),
+            "--effort" => match Effort::parse(&value.to_lowercase()) {
+                Some(effort) => self.effort = Some(effort),
+                None => {
+                    let levels = Effort::ALL.map(Effort::id).join(" or ");
+                    self.errors
+                        .push(format!("Invalid effort \"{value}\". Use {levels}."));
+                }
+            },
             "-s" | "--scale" => match value.trim().parse::<f64>() {
                 Ok(n) if n.fract() == 0.0 && (1.0..=16.0).contains(&n) => self.scale = n as u32,
                 _ => self.errors.push(format!(
@@ -392,6 +421,7 @@ pub fn parse(argv: &[String]) -> Args {
         }
         result.set(flag, raw, value);
     }
+    result.check_effort();
     result
 }
 
@@ -417,6 +447,7 @@ Common Options:
   -m, --model <id>          Model ID (default: upscayl-standard-4x)
   --models <m1,m2,...>      Comma-separated models for 'compare'
   --models-dir <dir>        Custom models directory
+  --effort <low|medium>     How much orca-sr-auto-x2 may do for pictures (default: medium)
   -s, --scale <1-16>        Output scale factor (default: 4)
   --width <px>              Custom output width in pixels
   -f, --format <ext>        png | jpg | webp (default: png)
@@ -502,6 +533,47 @@ mod tests {
             ["Unknown command \"upscale\". Run --help for usage."]
         );
         assert!(help("1.2.3").starts_with("Upscayl-Next CLI v1.2.3 (Orion)\n\nUsage:"));
+    }
+
+    #[test]
+    fn effort_is_for_auto_and_pictures_only() {
+        let auto = ["-m", "orca-sr-auto-x2"];
+        let low = of(&["image", auto[0], auto[1], "--effort", "LOW"]);
+        assert!(low.errors.is_empty(), "{:?}", low.errors);
+        assert_eq!(low.effort, Some(Effort::Low));
+        // The order of the options does not matter.
+        let medium = of(&["batch", "--effort=medium", auto[0], auto[1]]);
+        assert!(medium.errors.is_empty(), "{:?}", medium.errors);
+        assert_eq!(medium.effort, Some(Effort::Medium));
+        assert_eq!(of(&["image"]).effort, None);
+        let compare = of(&[
+            "compare",
+            "--models",
+            "remacri-4x,orca-sr-auto-x2",
+            "--effort",
+            "low",
+        ]);
+        assert!(compare.errors.is_empty(), "{:?}", compare.errors);
+        assert_eq!(
+            of(&["image", auto[0], auto[1], "--effort", "high"]).errors,
+            ["Invalid effort \"high\". Use low or medium."]
+        );
+        for args in [
+            vec!["image", "--effort", "low"],
+            vec!["image", "-m", "remacri-4x", "--effort", "medium"],
+            vec!["video", auto[0], auto[1], "--effort", "low"],
+            vec!["compare", auto[0], auto[1], "--effort", "low"],
+        ] {
+            assert_eq!(
+                of(&args).errors,
+                ["--effort needs the model orca-sr-auto-x2 and pictures (image, batch or compare)."],
+                "{args:?}"
+            );
+        }
+        assert_eq!(
+            of(&["image", "--effort"]).errors,
+            ["--effort needs a value."]
+        );
     }
 
     #[test]

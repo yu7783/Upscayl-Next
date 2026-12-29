@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::dispatch::{self, Handler};
+use crate::effort::{self, Effort};
 use crate::jobs::{lock, JobContext, JobKind};
 use crate::models::{self, ModelSpec, Runtime};
 use crate::output::TempDir;
@@ -55,6 +56,8 @@ struct Request {
     /// In pixels of the picture as it is displayed.
     rect: Rect,
     model: String,
+    /// For "Auto"; medium when it is missing or unknown.
+    effort: Value,
     /// "" for the scale of the model.
     scale: Value,
     tile_size: Option<u32>,
@@ -195,10 +198,10 @@ fn source(previews: &Previews, path: &Path) -> Result<Arc<Source>> {
 }
 
 /// The model for this request, refused when it would take too long.
-fn model(app: &App, id: &str, source: &Source) -> Result<ModelSpec> {
+fn model(app: &App, id: &str, effort: Effort, source: &Source) -> Result<ModelSpec> {
     let id = if id == family::AUTO_ID {
         let p = &source.pixels;
-        models::resolve_picture_model(id, &content::look(&p.rgba, p.width, p.height))
+        effort::picture_model(effort, id, &content::look(&p.rgba, p.width, p.height))
     } else {
         id.to_string()
     };
@@ -217,7 +220,8 @@ fn render(app: &App, job: &Arc<JobContext>, request: &Request) -> Result<Answer>
     let previews = app.state::<Previews>();
     let source = source(&previews, Path::new(&request.image_path))?;
     job.check()?;
-    let spec = model(app, &request.model, &source)?;
+    let effort = request.effort.as_str().and_then(Effort::parse);
+    let spec = model(app, &request.model, effort.unwrap_or_default(), &source)?;
     let (width, height) = (source.pixels.width, source.pixels.height);
     let side = if request.double {
         MAX_SIDE_DOUBLE

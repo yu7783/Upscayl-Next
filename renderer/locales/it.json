@@ -335,5 +335,12 @@
     "MODEL_TITLE": "Model",
     "START_BUTTON": "Upscale Video",
     "SUCCESS_TITLE": "Video upscaled successfully"
+  },
+  "EFFORT": {
+    "TITLE": "Impegno",
+    "LOW": "Basso",
+    "MEDIUM": "Medio",
+    "LOW_HELP": "Veloce: usa sempre il modello leggero.",
+    "MEDIUM_HELP": "Usa il modello adatto al contenuto."
   }
 }

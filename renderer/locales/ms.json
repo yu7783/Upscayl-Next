@@ -335,5 +335,12 @@
     "MODEL_TITLE": "Model",
     "START_BUTTON": "Upscale Video",
     "SUCCESS_TITLE": "Video upscaled successfully"
+  },
+  "EFFORT": {
+    "TITLE": "Tahap usaha",
+    "LOW": "Rendah",
+    "MEDIUM": "Sederhana",
+    "LOW_HELP": "Pantas: sentiasa menggunakan model ringan.",
+    "MEDIUM_HELP": "Menggunakan model yang sesuai dengan kandungan."
   }
 }

@@ -42,6 +42,26 @@ fn a_cropped_part_keeps_its_pixels() {
 }
 
 #[test]
+fn auto_takes_the_light_model_with_low_effort_only() {
+    let folder = TempFolder::new("preview-effort");
+    let (app, _host) = testing::app(folder.path());
+    let picture = folder.path().join("in.png");
+    let mut seed = 1u32;
+    image::RgbaImage::from_fn(96, 96, |_, _| {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        let v = (seed >> 16) as u8;
+        image::Rgba([v, v / 2 + 60, v / 3 + 40, 255])
+    })
+    .save(&picture)
+    .unwrap();
+    let source = source(&Previews::default(), &picture).unwrap();
+    let taken = |id: &str, effort| model(&app, id, effort, &source).unwrap().id;
+    assert_eq!(taken(family::AUTO_ID, Effort::Low), "upscayl-lite-4x");
+    assert_ne!(taken(family::AUTO_ID, Effort::Medium), "upscayl-lite-4x");
+    assert_eq!(taken("digital-art-4x", Effort::Low), "digital-art-4x");
+}
+
+#[test]
 fn an_older_request_answers_nothing_and_slow_models_are_refused() {
     let folder = TempFolder::new("preview");
     let (app, _host) = testing::app(folder.path());

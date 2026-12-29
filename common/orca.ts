@@ -14,6 +14,20 @@ export type OrcaId = keyof typeof ORCA_KEYS;
 /** The part of `OrcaFamily` that says which members are there. */
 type Members = { real: string | null; anime: string | null } | null;
 
+/**
+ * How much work "Auto" may do for a picture. The levels that are offered, in
+ * the order shown; the Rust side keeps its own list in effort.rs.
+ */
+export const EFFORT_LEVELS = ["low", "medium"] as const;
+
+export type Effort = (typeof EFFORT_LEVELS)[number];
+
+export const DEFAULT_EFFORT: Effort = "medium";
+
+/** Anything unknown or missing, such as from storage or a recipe, is medium. */
+export const toEffort = (value: unknown): Effort =>
+  EFFORT_LEVELS.find((level) => level === value) ?? DEFAULT_EFFORT;
+
 /** For videos "Auto" mixes, so it needs something to mix. */
 export const videoAutoOffered = (family: Members): boolean =>
   Boolean(family?.real || family?.anime);

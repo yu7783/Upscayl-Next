@@ -1,7 +1,9 @@
+import { useAtomValue } from "jotai";
+import { effortAtom } from "@/atoms/user-settings-atom";
 import useAnalysis from "../hooks/use-analysis";
 import useModelName from "../hooks/use-model-name";
 import useTranslation from "../hooks/use-translation";
-import { ORCA_AUTO_ID, shownVideoModel } from "@common/orca";
+import { DEFAULT_EFFORT, ORCA_AUTO_ID, shownVideoModel } from "@common/orca";
 import useOrcaFamily from "../hooks/use-orca-family";
 
 const KINDS = { photo: "PHOTO", anime: "ANIME", text: "TEXT" } as const;
@@ -25,13 +27,15 @@ const MediaSuggestion = ({
 }) => {
   const t = useTranslation();
   const modelName = useModelName();
-  const analysis = useAnalysis(path);
+  const effort = useAtomValue(effortAtom);
+  const automatic = !video && selected === ORCA_AUTO_ID;
+  // The effort only limits "Automatic"; other choices hear what fits.
+  const analysis = useAnalysis(path, automatic ? effort : DEFAULT_EFFORT);
   const family = useOrcaFamily();
   if (!analysis) return null;
 
   const shown = (id: string) => (video ? shownVideoModel(id, family) : id);
   const suggested = analysis.suggestedModel;
-  const automatic = !video && selected === ORCA_AUTO_ID;
   return (
     <div
       role="status"

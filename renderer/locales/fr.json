@@ -396,5 +396,12 @@
     "NOISE_HELP": "Les très petits changements comptent aussi comme inchangés. Plus rapide, mais le grain fin peut être perdu.",
     "MODELS_USED": "Modèles utilisés : {list}",
     "REUSED": "Réutilisé : {percent} %"
+  },
+  "EFFORT": {
+    "TITLE": "Effort",
+    "LOW": "Faible",
+    "MEDIUM": "Moyen",
+    "LOW_HELP": "Rapide : utilise toujours le modèle léger.",
+    "MEDIUM_HELP": "Utilise le modèle adapté au contenu."
   }
 }

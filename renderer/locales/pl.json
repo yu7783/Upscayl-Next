@@ -396,5 +396,12 @@
     "NOISE_HELP": "Bardzo małe zmiany też liczą się jako brak zmian. Szybciej, ale drobne ziarno może zniknąć.",
     "MODELS_USED": "Użyte modele: {list}",
     "REUSED": "Użyto ponownie: {percent}%"
+  },
+  "EFFORT": {
+    "TITLE": "Nakład pracy",
+    "LOW": "Niski",
+    "MEDIUM": "Średni",
+    "LOW_HELP": "Szybko: zawsze używa lekkiego modelu.",
+    "MEDIUM_HELP": "Używa modelu pasującego do treści."
   }
 }

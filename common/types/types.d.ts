@@ -167,6 +167,8 @@ export type PreviewRequest = {
   gpuId: string | null;
   saveImageAs: ImageFormat;
   double: boolean;
+  /** For the "Automatic" that is resolved here. Missing is medium. */
+  effort?: import("../orca").Effort;
 };
 
 export type PreviewResult = {

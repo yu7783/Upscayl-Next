@@ -26,12 +26,15 @@ import {
   ttaModeAtom,
   gpuIdAtom,
   autoPickAtom,
+  effortAtom,
 } from "../../../atoms/user-settings-atom";
+import EffortSelect from "@/components/orca/effort-select";
 import MediaSuggestion from "@/components/orca/media-suggestion";
 import TimeEstimateLine from "@/components/orca/time-estimate";
 import useImageEstimate from "@/components/hooks/use-image-estimate";
 import useModelName from "@/components/hooks/use-model-name";
-import { ORCA_AUTO_ID } from "@common/orca";
+import useAnalysis from "@/components/hooks/use-analysis";
+import { DEFAULT_EFFORT, ORCA_AUTO_ID } from "@common/orca";
 import { resolveModelSettings } from "@common/model-profiles";
 import { FEATURE_FLAGS } from "@common/feature-flags";
 import { ELECTRON_COMMANDS } from "@common/electron-commands";
@@ -116,6 +119,15 @@ function UpscaylSteps({
   const threads = useAtomValue(threadsAtom);
   const modelName = useModelName();
   const suggestionPath = batchMode ? batchFolderPath : imagePath;
+  const comparing = multiModelMode && !batchMode;
+  const effort = useAtomValue(effortAtom);
+  // After a change of the effort, the line shows what would be used now.
+  const repick = useAnalysis(
+    autoPick && autoPick.effort !== effort ? suggestionPath : "",
+    effort,
+  );
+  const usedModel =
+    autoPick?.effort === effort ? autoPick.model : repick?.suggestedModel;
   const estimates = useImageEstimate({
     batch: batchMode,
     folder: batchFolderPath,
@@ -129,6 +141,8 @@ function UpscaylSteps({
     double: doubleUpscayl,
     tta: ttaMode,
     gpuId,
+    // Compared models run without it, and no selector is shown for them.
+    effort: comparing ? DEFAULT_EFFORT : effort,
   });
 
   /** As choosing it in the list does. */
@@ -379,13 +393,16 @@ function UpscaylSteps({
           </p>
 
           <SelectModelDialog multiSelect={multiModelMode && !batchMode} />
-          {model === ORCA_AUTO_ID &&
-            autoPick &&
-            !(multiModelMode && !batchMode) && (
-              <p role="status" className="mt-2 text-xs text-base-content/70">
-                {t("ORCA.TOOK", { model: modelName(autoPick) })}
-              </p>
-            )}
+          {model === ORCA_AUTO_ID && !comparing && (
+            <>
+              <EffortSelect disabled={isProcessing} />
+              {usedModel && (
+                <p role="status" className="mt-2 text-xs text-base-content/70">
+                  {t("ORCA.TOOK", { model: modelName(usedModel) })}
+                </p>
+              )}
+            </>
+          )}
         </div>
 
         {!(multiModelMode && !batchMode) && (

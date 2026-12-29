@@ -51,6 +51,15 @@ picture models and the catalog.
 With `-m orca-sr-auto-x2`, `image`, `batch` and `compare` look at each picture
 and print the bundled model they take as `Automatic model: X`.
 
+`--effort low|medium` says how much that automatic choice may do. `medium`, the
+default, chooses by the content; `low` always takes `upscayl-lite-4x`. It is only
+accepted with `orca-sr-auto-x2` and pictures; with another model or with `video`
+and `blend` it is wrong usage (exit code 2).
+
+```bash
+upscayl-next batch -i ./photos -o ./out -m orca-sr-auto-x2 --effort low
+```
+
 ## Commands
 
 ### 1. Single Image (`image`)

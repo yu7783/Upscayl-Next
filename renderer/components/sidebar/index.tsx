@@ -49,6 +49,7 @@ import {
   selectedVideoModelIdAtom,
   videoScaleAtom,
   videoDifferentialAtom,
+  effortAtom,
   autoPickAtom,
   videoSegmentsAtom,
   videoWatchSourceAtom,
@@ -228,6 +229,7 @@ const Sidebar = ({
   const videoScale = useAtomValue(videoScaleAtom);
   const differential = useAtomValue(videoDifferentialAtom);
   const setAutoPick = useSetAtom(autoPickAtom);
+  const effort = useAtomValue(effortAtom);
   const setVideoSegments = useSetAtom(videoSegmentsAtom);
   const setWatchSource = useSetAtom(videoWatchSourceAtom);
   const modelName = useModelName();
@@ -240,9 +242,9 @@ const Sidebar = ({
    */
   const pictureModel = async (path: string): Promise<string> => {
     if (selectedModelId !== ORCA_AUTO_ID) return String(selectedModelId);
-    const analysis = await analyze(path);
+    const analysis = await analyze(path, effort);
     const model = analysis?.suggestedModel ?? AUTO_FALLBACK_MODEL;
-    setAutoPick(model);
+    setAutoPick({ model, effort });
     toast({
       description: t(analysis ? "ORCA.TOOK" : "ORCA.ANALYZE_FAILED", {
         model: modelName(model),

@@ -396,5 +396,12 @@
     "NOISE_HELP": "Thay đổi rất nhỏ cũng được coi là không đổi. Nhanh hơn nhưng có thể mất hạt mịn.",
     "MODELS_USED": "Mô hình đã dùng: {list}",
     "REUSED": "Đã dùng lại: {percent}%"
+  },
+  "EFFORT": {
+    "TITLE": "Mức xử lý",
+    "LOW": "Thấp",
+    "MEDIUM": "Trung bình",
+    "LOW_HELP": "Nhanh: luôn dùng mô hình nhẹ.",
+    "MEDIUM_HELP": "Dùng mô hình phù hợp với nội dung."
   }
 }

@@ -396,5 +396,12 @@
     "NOISE_HELP": "Perubahan yang sangat kecil juga dianggap tidak berubah. Lebih cepat, tetapi butiran halus bisa hilang.",
     "MODELS_USED": "Model yang dipakai: {list}",
     "REUSED": "Dipakai ulang: {percent}%"
+  },
+  "EFFORT": {
+    "TITLE": "Tingkat usaha",
+    "LOW": "Rendah",
+    "MEDIUM": "Sedang",
+    "LOW_HELP": "Cepat: selalu memakai model ringan.",
+    "MEDIUM_HELP": "Memakai model yang cocok dengan isinya."
   }
 }

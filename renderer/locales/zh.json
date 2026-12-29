@@ -396,5 +396,12 @@
     "NOISE_HELP": "很小的变化也视为没有变化。速度更快，但细微颗粒可能丢失。",
     "MODELS_USED": "使用的模型：{list}",
     "REUSED": "复用：{percent}%"
+  },
+  "EFFORT": {
+    "TITLE": "处理强度",
+    "LOW": "低",
+    "MEDIUM": "中",
+    "LOW_HELP": "速度优先：始终使用轻量模型。",
+    "MEDIUM_HELP": "使用适合内容的模型。"
   }
 }
