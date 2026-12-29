@@ -50,7 +50,7 @@ import useLogger from "../../hooks/use-logger";
 import SelectModelDialog from "../upscayl-tab/select-model-dialog";
 import { SelectImageScale } from "../settings-tab/select-image-scale";
 import FfmpegNotice from "@/components/video/ffmpeg-notice";
-import { isGifPath } from "@common/gif-helpers";
+import { isGifPath, isKeptGif } from "@common/gif-helpers";
 import RecipeBar from "../recipe-bar";
 import DifferentialSelect from "@/components/orca/differential-select";
 import MediaSuggestion from "@/components/orca/media-suggestion";
@@ -141,6 +141,10 @@ const VideoTab = ({
   const hasGif = videoBatchMode
     ? videoBatchPaths.some(isGifPath)
     : isGifPath(videoPath);
+  const chosenPaths = videoBatchMode ? videoBatchPaths : [videoPath];
+  const onlyKeptGifs =
+    chosenPaths.length > 0 &&
+    chosenPaths.every((path) => isKeptGif(path, keepGif));
   const [keepAudio, setKeepAudio] = useAtom(videoKeepAudioAtom);
   const [useHwEncode, setUseHwEncode] = useAtom(videoUseHwEncodeAtom);
   const [deduplicateFrames, setDeduplicateFrames] = useAtom(
@@ -184,6 +188,7 @@ const VideoTab = ({
     tta: ttaMode,
     gpuId,
     effort,
+    keepGif,
   });
 
   const outputHandler = async () => {
@@ -246,9 +251,7 @@ const VideoTab = ({
       return;
     }
     const endPreview =
-      videoInfo && videoInfo.duration > 0
-        ? Math.min(5, videoInfo.duration)
-        : 5;
+      videoInfo && videoInfo.duration > 0 ? Math.min(5, videoInfo.duration) : 5;
     upscaylVideoHandler({
       trimStartSeconds: 0,
       trimEndSeconds: endPreview,
@@ -305,18 +308,15 @@ const VideoTab = ({
                 key={session.sessionId}
                 className="flex flex-col gap-1.5 rounded-btn bg-base-100/80 p-2"
               >
-                <p
-                  className="truncate font-medium"
-                  title={session.inputVideo}
-                >
+                <p className="truncate font-medium" title={session.inputVideo}>
                   {getFilenameFromPath(session.inputVideo)}
                 </p>
                 <p className="text-[11px] text-base-content/70">
                   {session.legacy
                     ? t("VIDEO_UPSCAYL.LEGACY_SESSION")
                     : `${session.completedChunks.length}/${session.totalChunks}`}{" "}
-                  · {modelName(session.model, false, toEffort(session.effort))} ·{" "}
-                  {session.scale}x
+                  · {modelName(session.model, false, toEffort(session.effort))}{" "}
+                  · {session.scale}x
                 </p>
                 <div className="flex gap-1.5">
                   <button
@@ -464,7 +464,7 @@ const VideoTab = ({
               <input
                 type="text"
                 placeholder="0"
-                className="input input-bordered input-xs w-full"
+                className="input input-xs input-bordered w-full"
                 value={trimStart}
                 onChange={(e) => setTrimStart(e.target.value)}
                 disabled={isRunning}
@@ -481,7 +481,7 @@ const VideoTab = ({
                     ? formatVideoDuration(videoInfo.duration)
                     : ""
                 }
-                className="input input-bordered input-xs w-full"
+                className="input input-xs input-bordered w-full"
                 value={trimEnd}
                 onChange={(e) => setTrimEnd(e.target.value)}
                 disabled={isRunning}
@@ -505,7 +505,7 @@ const VideoTab = ({
           <p className="step-heading">{t("VIDEO_UPSCAYL.MODEL_TITLE")}</p>
           <SelectModelDialog video />
           {shownVideoModel(model, family) === ORCA_AUTO_ID && (
-            <EffortSelect video disabled={isRunning} />
+            <EffortSelect video disabled={isRunning} keptGif={onlyKeptGifs} />
           )}
         </div>
         {!videoBatchMode && (
@@ -619,7 +619,9 @@ const VideoTab = ({
                 }
                 disabled={isRunning}
               >
-                <option value="1">{t("VIDEO_UPSCAYL.INTERPOLATION_OFF")}</option>
+                <option value="1">
+                  {t("VIDEO_UPSCAYL.INTERPOLATION_OFF")}
+                </option>
                 <option value="2">{t("VIDEO_UPSCAYL.INTERPOLATION_2X")}</option>
                 <option value="4">{t("VIDEO_UPSCAYL.INTERPOLATION_4X")}</option>
               </select>
@@ -711,9 +713,7 @@ const VideoTab = ({
 
         {isRunning && (
           <div className="rounded-btn border border-base-content/10 bg-base-200 p-3 text-xs">
-            <p className="font-medium">
-              {videoProgress?.message || progress}
-            </p>
+            <p className="font-medium">{videoProgress?.message || progress}</p>
             {videoProgress && (
               <progress
                 className="progress progress-primary mt-2 w-full"

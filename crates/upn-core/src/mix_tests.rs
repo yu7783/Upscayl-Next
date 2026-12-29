@@ -70,6 +70,23 @@ fn sizes_that_do_not_divide_and_single_pixels_are_restored() {
 }
 
 #[test]
+fn a_narrower_result_gets_no_moire_and_loses_a_colour_shift() {
+    // Stripes that are too fine for the result.
+    let input = picture_of(96, 96, |x, _| {
+        let v = if x % 4 < 2 { 60 } else { 180 };
+        [v, v, v, 255]
+    });
+    let plain = blocks(&input, 4, [0; 3]).resize(40, 40).unwrap();
+    let shifted = blocks(&input, 4, [12, -9, 5]).resize(40, 40).unwrap();
+    for result in [&plain, &shifted] {
+        let restored = restored(result, &input);
+        let far = restored.rgba.iter().zip(&plain.rgba);
+        let far = far.map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+        assert!(far <= 3, "{far}");
+    }
+}
+
+#[test]
 fn the_parts_are_weighted_and_rounded() {
     let first = [255, 10, 0, 1, 255, 3, 2, 2];
     let second = [255, 11, 3, 3, 255, 4, 2, 4];

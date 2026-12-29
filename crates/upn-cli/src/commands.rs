@@ -456,11 +456,8 @@ fn one_video(app: &Arc<App>, args: &Args, places: &Places) -> Done {
     }
     let job: Arc<JobContext> = app.jobs.start(JobKind::Interactive);
     let gif = expected.extension().is_some_and(|e| e == "gif");
-    // A GIF goes the way of a picture at medium effort: nothing is mixed.
-    if !input
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("gif"))
-    {
+    // A GIF that stays a GIF is upscaled as medium: nothing is mixed.
+    if !gif {
         say_video_mixture(payload.effort, &payload.model);
     }
     let mut shown = 0;

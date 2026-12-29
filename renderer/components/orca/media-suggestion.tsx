@@ -1,5 +1,9 @@
 import { useAtomValue } from "jotai";
-import { effortAtom, videoEffortAtom } from "@/atoms/user-settings-atom";
+import {
+  effortAtom,
+  keepGifAtom,
+  videoEffortAtom,
+} from "@/atoms/user-settings-atom";
 import useAnalysis from "../hooks/use-analysis";
 import useModelName from "../hooks/use-model-name";
 import useTranslation from "../hooks/use-translation";
@@ -11,6 +15,7 @@ import {
   shownVideoModel,
 } from "@common/orca";
 import useOrcaFamily from "../hooks/use-orca-family";
+import { effortFor } from "@common/gif-helpers";
 
 const KINDS = { photo: "PHOTO", anime: "ANIME", text: "TEXT" } as const;
 
@@ -33,7 +38,9 @@ const MediaSuggestion = ({
 }) => {
   const t = useTranslation();
   const modelName = useModelName();
-  const effort = useAtomValue(video ? videoEffortAtom : effortAtom);
+  const chosen = useAtomValue(video ? videoEffortAtom : effortAtom);
+  const keepGif = useAtomValue(keepGifAtom);
+  const effort = video ? effortFor(path, keepGif, chosen) : chosen;
   // For a video, "Auto" only does something else than usual when it mixes.
   const automatic =
     selected === ORCA_AUTO_ID && (!video || effortMixes(effort));

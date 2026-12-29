@@ -8,6 +8,7 @@ import {
 import { parseTimeInput } from "@common/video-upscayl-helpers";
 import { Effort, effortMixes, ORCA_AUTO_ID } from "@common/orca";
 import { analyze } from "./use-analysis";
+import { effortFor } from "@common/gif-helpers";
 
 /** Frames of the chosen range of a video. */
 const frames = (
@@ -16,10 +17,7 @@ const frames = (
   trimEnd: string,
 ): number => {
   const start = parseTimeInput(trimStart) ?? 0;
-  const end = Math.min(
-    parseTimeInput(trimEnd) ?? info.duration,
-    info.duration,
-  );
+  const end = Math.min(parseTimeInput(trimEnd) ?? info.duration, info.duration);
   const seconds = end - start;
   return info.duration > 0 && seconds > 0
     ? Math.round((info.estimatedFrames * seconds) / info.duration)
@@ -40,6 +38,7 @@ const useVideoEstimate = ({
   tta,
   gpuId,
   effort,
+  keepGif,
 }: {
   paths: string[];
   info: VideoMediaInfo | null;
@@ -50,6 +49,7 @@ const useVideoEstimate = ({
   tta: boolean;
   gpuId: string;
   effort: Effort;
+  keepGif: boolean;
 }): EstimateRequest[] => {
   const [looked, setLooked] = useState<Record<string, VideoMediaInfo>>({});
   const missing = info ? "" : JSON.stringify(paths.filter((p) => !looked[p]));
@@ -74,7 +74,7 @@ const useVideoEstimate = ({
   // A mixture depends on what the videos show. A failed look counts too: the
   // app then takes the content as unknown.
   const mixes = model === ORCA_AUTO_ID && effortMixes(effort);
-  const wanted = mixes ? JSON.stringify([effort, paths]) : "";
+  const wanted = mixes ? JSON.stringify([effort, paths, keepGif]) : "";
   const [shares, setShares] = useState<{
     wanted: string;
     of: MediaAnalysis["shares"][];
@@ -82,11 +82,17 @@ const useVideoEstimate = ({
   useEffect(() => {
     if (!wanted) return;
     let gone = false;
-    const [effort, paths] = JSON.parse(wanted) as [Effort, string[]];
+    const [effort, paths, keepGif] = JSON.parse(wanted) as [
+      Effort,
+      string[],
+      boolean,
+    ];
     (async () => {
       const of: MediaAnalysis["shares"][] = [];
       for (const path of paths) {
-        of.push((await analyze(path, effort))?.shares);
+        of.push(
+          (await analyze(path, effortFor(path, keepGif, effort)))?.shares,
+        );
         if (gone) return;
       }
       setShares({ wanted, of });
@@ -110,7 +116,12 @@ const useVideoEstimate = ({
     double: false,
     tta,
     gpuId: gpuId || null,
-    ...(mixes ? { effort, shares: shares.of[index] } : {}),
+    ...(mixes
+      ? {
+          effort: effortFor(paths[index], keepGif, effort),
+          shares: shares.of[index],
+        }
+      : {}),
   }));
 };
 

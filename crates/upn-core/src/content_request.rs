@@ -163,12 +163,10 @@ fn analyze(app: &Arc<App>, payload: Value) -> std::result::Result<Value, String>
     } else {
         picture(path)
     };
-    // A GIF is upscaled as with medium effort.
-    let gif = path
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("gif"));
+    // The caller knows what becomes of the file: the page asks for medium for a
+    // GIF that stays a GIF.
     let effort = payload["effort"].as_str().and_then(Effort::parse);
-    let effort = effort.filter(|_| !gif).unwrap_or_default();
+    let effort = effort.unwrap_or_default();
     let shares = shares.map_err(|e| e.to_string())?;
     dispatch::answer(analysis(shares, video, effort))
 }

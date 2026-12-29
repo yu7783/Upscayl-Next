@@ -1,6 +1,11 @@
 import { useAtom } from "jotai";
 import { effortAtom, videoEffortAtom } from "@/atoms/user-settings-atom";
-import { Effort, EFFORT_LEVELS, VIDEO_EFFORT_LEVELS } from "@common/orca";
+import {
+  DEFAULT_EFFORT,
+  Effort,
+  EFFORT_LEVELS,
+  VIDEO_EFFORT_LEVELS,
+} from "@common/orca";
 import useTranslation from "../hooks/use-translation";
 import { EFFORT_KEYS } from "../hooks/use-model-name";
 
@@ -8,26 +13,32 @@ import { EFFORT_KEYS } from "../hooks/use-model-name";
 const EffortSelect = ({
   disabled,
   video = false,
+  keptGif = false,
 }: {
   disabled: boolean;
   video?: boolean;
+  /** Only GIFs that stay GIFs are chosen: they are upscaled as medium. */
+  keptGif?: boolean;
 }) => {
   const t = useTranslation();
-  const [effort, setEffort] = useAtom(video ? videoEffortAtom : effortAtom);
+  const [chosen, setEffort] = useAtom(video ? videoEffortAtom : effortAtom);
+  const effort = keptGif ? DEFAULT_EFFORT : chosen;
   const name = video ? "video-effort" : "effort";
   const levels: readonly Effort[] = video ? VIDEO_EFFORT_LEVELS : EFFORT_LEVELS;
   const help = `${video ? "VIDEO_" : ""}${EFFORT_KEYS[effort]}_HELP`;
   return (
     <fieldset
       className="mt-2 flex flex-col gap-1.5 text-xs"
-      disabled={disabled}
+      disabled={disabled || keptGif}
       aria-describedby={`${name}-help`}
     >
       <legend className="mb-1 text-base-content/80">{t("EFFORT.TITLE")}</legend>
       {/* Four do not fit in one row in every language: two rows of two. */}
       <div
         className={
-          video ? "flex flex-wrap gap-x-3 gap-y-1.5" : "grid grid-cols-2 gap-1.5"
+          video
+            ? "flex flex-wrap gap-x-3 gap-y-1.5"
+            : "grid grid-cols-2 gap-1.5"
         }
       >
         {levels.map((level) => (

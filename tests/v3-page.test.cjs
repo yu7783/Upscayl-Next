@@ -80,3 +80,10 @@ test("the models that will run are named; else the suggested one", () => {
   assert.deepEqual(run([]), ["s"]);
   assert.deepEqual(run(undefined), ["s"]);
 });
+
+test("a GIF that stays a GIF is upscaled as medium", () => {
+  const { effortFor } = load("gif-helpers");
+  assert.equal(effortFor("a.GIF", true, "xhigh"), "medium");
+  assert.equal(effortFor("a.gif", false, "xhigh"), "xhigh");
+  assert.equal(effortFor("a.mp4", true, "high"), "high");
+});

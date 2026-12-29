@@ -63,11 +63,13 @@ exist is wrong usage too.
 | `high` | a mixture of models chosen for each picture | drawn scenes mixed with `realesr-animevideov3-x2` |
 | `xhigh` | the best result, however long it takes | as `high`, each frame also mirrored |
 
-`high` and `xhigh` name their results after the level
-(`..._orca-sr-auto-x2-high.png`), so that the levels do not take each other's
-files for their own. For one picture the models of the mixture are printed
+`high` and `xhigh` name the results of `image`, `compare` and `video` after the
+level (`..._orca-sr-auto-x2-high.png`), so that the levels do not take each
+other's files for their own. `batch` names results after the input only: another
+level (or model) into the same folder keeps the old results, so add
+`--overwrite` or give another `-o`. For one picture the models of the mixture are printed
 (`Automatic model: A + B`); for a folder or a CBZ file each picture is judged on
-its own. A GIF in `video` is upscaled as at `medium`.
+its own. A GIF that stays a GIF is upscaled as `medium`.
 
 ```bash
 upscayl-next batch -i ./photos -o ./out -m orca-sr-auto-x2 --effort high

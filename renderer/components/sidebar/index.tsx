@@ -62,6 +62,7 @@ import {
   runningModels,
   shownVideoModel,
 } from "@common/orca";
+import { effortFor } from "@common/gif-helpers";
 import useOrcaFamily from "../hooks/use-orca-family";
 import { analyze } from "../hooks/use-analysis";
 import useModelName from "../hooks/use-model-name";
@@ -83,10 +84,7 @@ import {
   VideoUpscaylPayload,
 } from "@common/types/types";
 import getFilenameFromPath from "@common/get-file-name";
-import {
-  QueueSnapshot,
-  summarizeQueue,
-} from "@common/job-queue-helpers";
+import { QueueSnapshot, summarizeQueue } from "@common/job-queue-helpers";
 import { parseTimeInput } from "@common/video-upscayl-helpers";
 import { useToast } from "@/components/ui/use-toast";
 import UpscaylSteps from "./upscayl-tab/upscayl-steps";
@@ -101,7 +99,10 @@ import Header from "../header";
 import { ChevronLeftIcon } from "../icons/original-icons";
 import { logAtom } from "@/atoms/log-atom";
 import { ELECTRON_COMMANDS } from "@common/electron-commands";
-import { getQueueJobType, resolveUpscaylMode } from "@common/resolve-upscayl-mode";
+import {
+  getQueueJobType,
+  resolveUpscaylMode,
+} from "@common/resolve-upscayl-mode";
 import useUpscaylVersion from "../hooks/use-upscayl-version";
 import useTranslation from "../hooks/use-translation";
 import useProcessingGuard from "../hooks/use-processing-guard";
@@ -135,7 +136,9 @@ const Sidebar = ({
   registerImageActions,
 }: {
   setUpscaledImagePath: React.Dispatch<React.SetStateAction<string>>;
-  setMultiModelResults: React.Dispatch<React.SetStateAction<MultiModelResult[]>>;
+  setMultiModelResults: React.Dispatch<
+    React.SetStateAction<MultiModelResult[]>
+  >;
   setMultiModelStopped: React.Dispatch<React.SetStateAction<boolean>>;
   setRoiPreview: React.Dispatch<
     React.SetStateAction<RoiUpscaylDonePayload | null>
@@ -287,7 +290,12 @@ const Sidebar = ({
     });
 
     if (mode === "invalid") {
-      if (!batchMode && multiModelMode && imagePath.length > 0 && selectedCompareModels.length < 2) {
+      if (
+        !batchMode &&
+        multiModelMode &&
+        imagePath.length > 0 &&
+        selectedCompareModels.length < 2
+      ) {
         toast({
           description: t("MULTI_MODEL.NEED_TWO_MODELS"),
         });
@@ -842,7 +850,7 @@ const Sidebar = ({
     }
     if (hasInvalidTrim()) return;
     const label = getFilenameFromPath(videoPath);
-    const detail = `${modelName(shownVideoModel(videoModelId, family), false, videoEffort)} · ${videoScale}x · ${videoContainer.toUpperCase()}${
+    const detail = `${modelName(shownVideoModel(videoModelId, family), false, effortFor(videoPath, keepGif, videoEffort))} · ${videoScale}x · ${videoContainer.toUpperCase()}${
       videoInterpolation > 1 ? ` · ${videoInterpolation}x FPS` : ""
     }`;
     const payload: VideoUpscaylPayload = {

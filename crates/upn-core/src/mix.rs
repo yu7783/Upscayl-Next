@@ -171,7 +171,18 @@ fn finish(sums: &[u16], rgba: &mut [u8], weight: u16) {
 /// Give colour and brightness of `result` those of `input` again: the difference
 /// between the input and the result shrunk to its size is blurred, so that no
 /// edges and no grain come back, and added enlarged. Alpha is not touched.
+///
+/// A result that is smaller than the input (custom width) is compared with the
+/// input shrunk to its size: it cannot have the fine detail of the input, which
+/// would come back as moire.
 fn restore(job: &JobContext, result: &mut Pixels, input: &Pixels) -> Result<()> {
+    let small;
+    let input = if result.width < input.width || result.height < input.height {
+        small = input.resize(result.width, result.height)?;
+        &small
+    } else {
+        input
+    };
     let (width, height) = (input.width as usize, input.height as usize);
     let (large, tall) = (result.width as usize, result.height as usize);
     let row = width * 3;
