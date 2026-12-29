@@ -34,11 +34,7 @@ import TimeEstimateLine from "@/components/orca/time-estimate";
 import useImageEstimate from "@/components/hooks/use-image-estimate";
 import useModelName from "@/components/hooks/use-model-name";
 import useAnalysis from "@/components/hooks/use-analysis";
-import {
-  DEFAULT_EFFORT,
-  ORCA_AUTO_ID,
-  runningModels,
-} from "@common/orca";
+import { DEFAULT_EFFORT, ORCA_AUTO_ID, runningModels } from "@common/orca";
 import { resolveModelSettings } from "@common/model-profiles";
 import { FEATURE_FLAGS } from "@common/feature-flags";
 import { ELECTRON_COMMANDS } from "@common/electron-commands";
@@ -125,15 +121,15 @@ function UpscaylSteps({
   const suggestionPath = batchMode ? batchFolderPath : imagePath;
   const comparing = multiModelMode && !batchMode;
   const effort = useAtomValue(effortAtom);
-  // After a change of the effort, the line shows what would be used now.
-  const repick = useAnalysis(
-    autoPick && autoPick.effort !== effort ? suggestionPath : "",
-    effort,
-  );
+  // The last job's models are named only for what is open now, at the level it
+  // ran at, and only where the suggestion below does not already say the same.
+  const analysis = useAnalysis(suggestionPath, effort);
   const usedModels =
-    autoPick?.effort === effort
+    autoPick?.path === suggestionPath &&
+    autoPick.effort === effort &&
+    (!analysis || runningModels(analysis).join() !== autoPick.models.join())
       ? autoPick.models
-      : repick && runningModels(repick);
+      : null;
   const estimates = useImageEstimate({
     batch: batchMode,
     folder: batchFolderPath,
@@ -462,7 +458,7 @@ function UpscaylSteps({
             <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
               <input
                 type="checkbox"
-                className="checkbox checkbox-primary checkbox-xs"
+                className="checkbox-primary checkbox checkbox-xs"
                 checked={faceRestore}
                 onChange={(e) => setFaceRestore(e.target.checked)}
               />
@@ -477,7 +473,9 @@ function UpscaylSteps({
             {faceRestore && faceRestoreStatus && (
               <span
                 className={`badge badge-xs ${
-                  faceRestoreStatus.available ? "badge-success" : "badge-warning"
+                  faceRestoreStatus.available
+                    ? "badge-success"
+                    : "badge-warning"
                 }`}
               >
                 {faceRestoreStatus.available

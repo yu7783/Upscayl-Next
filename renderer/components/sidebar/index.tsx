@@ -255,7 +255,7 @@ const Sidebar = ({
     // When it mixes, the app looks at each picture itself: a failed look here
     // names no model.
     const known = Boolean(analysis) || !effortMixes(effort);
-    setAutoPick(known ? { models, effort } : null);
+    setAutoPick(known ? { path, models, effort } : null);
     if (known) {
       toast({
         description: t(analysis ? "ORCA.TOOK" : "ORCA.ANALYZE_FAILED", {

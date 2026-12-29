@@ -178,9 +178,9 @@ export const videoDifferentialAtom = atomWithStorage<VideoDifferential>(
   "exact",
 );
 
-/** What "Automatic" took for the last picture job. */
+/** The models "Automatic" took for the last picture job, and for what. */
 export const autoPickAtom = atom(
-  null as { models: string[]; effort: Effort } | null,
+  null as { path: string; models: string[]; effort: Effort } | null,
 );
 
 const storedEffortAtom = atomWithStorage<unknown>("effort", DEFAULT_EFFORT);
