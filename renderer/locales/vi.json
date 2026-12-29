@@ -406,10 +406,10 @@
     "XHIGH": "Rất cao",
     "LOW_HELP": "Nhanh: luôn dùng mô hình nhẹ.",
     "MEDIUM_HELP": "Dùng mô hình phù hợp với nội dung.",
-    "HIGH_HELP": "Trộn hai mô hình cho tranh vẽ và chữ, đồng thời chỉnh màu. Lâu hơn.",
-    "XHIGH_HELP": "Hướng tới kết quả tốt nhất. Rất lâu.",
+    "HIGH_HELP": "Trộn hai mô hình cho tranh vẽ và chữ, đồng thời chỉnh màu mọi ảnh. Lâu hơn.",
+    "XHIGH_CAUTION": "Lưu ý: thời gian lâu hơn nhiều lần, nhưng kết quả chỉ tốt hơn một chút.",
     "VIDEO_MEDIUM_HELP": "Cách xử lý thông thường và nhanh nhất.",
-    "VIDEO_HIGH_HELP": "Trộn thêm mô hình thứ hai ở cảnh vẽ (anime 2D). Các cảnh đó lâu hơn nhiều lần.",
-    "VIDEO_XHIGH_HELP": "Còn lấy trung bình mỗi khung hình với bản lật ngang của nó. Rất lâu."
+    "VIDEO_HIGH_HELP": "Trộn thêm mô hình thứ hai ở cảnh anime 2D nên chậm hơn nhiều. Các cảnh khác được đưa gần bản gốc hơn, chỉ tốn thêm ít thời gian.",
+    "KEPT_GIF": "GIF được giữ nguyên dạng GIF luôn được phóng to ở mức Trung bình."
   }
 }

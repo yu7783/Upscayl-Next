@@ -407,10 +407,10 @@
     "XHIGH": "Molt alt",
     "LOW_HELP": "Ràpid: sempre usa el model lleuger.",
     "MEDIUM_HELP": "Usa el model adequat al contingut.",
-    "HIGH_HELP": "Barreja dos models per a dibuixos i text, i corregix els colors. Tarda més.",
-    "XHIGH_HELP": "Busca el millor resultat. Tarda moltíssim.",
+    "HIGH_HELP": "Barreja dos models per a dibuixos i text, i corregix els colors de totes les imatges. Tarda més.",
+    "XHIGH_CAUTION": "Nota: tarda unes quantes vegades més, però el resultat només és un poc millor.",
     "VIDEO_MEDIUM_HELP": "El processament habitual, i el més ràpid.",
-    "VIDEO_HIGH_HELP": "Barreja un segon model en les escenes dibuixades (anime 2D). Estes tarden unes quantes vegades més.",
-    "VIDEO_XHIGH_HELP": "A més, fa la mitjana de cada fotograma amb la seua còpia en espill. Tarda moltíssim."
+    "VIDEO_HIGH_HELP": "Barreja un segon model en les escenes d'anime 2D, que van molt més lentes. Acosta les altres escenes a l'original amb poc de temps extra.",
+    "KEPT_GIF": "Els GIF que es conserven com a GIF s'amplien sempre amb el nivell Mitjà."
   }
 }

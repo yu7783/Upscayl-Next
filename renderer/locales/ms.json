@@ -344,10 +344,10 @@
     "XHIGH": "Sangat tinggi",
     "LOW_HELP": "Pantas: sentiasa menggunakan model ringan.",
     "MEDIUM_HELP": "Menggunakan model yang sesuai dengan kandungan.",
-    "HIGH_HELP": "Menggabungkan dua model untuk lukisan dan teks serta membetulkan warna. Lebih lama.",
-    "XHIGH_HELP": "Menyasarkan hasil terbaik. Sangat lama.",
+    "HIGH_HELP": "Menggabungkan dua model untuk lukisan dan teks serta membetulkan warna semua gambar. Lebih lama.",
+    "XHIGH_CAUTION": "Perhatian: ini mengambil masa beberapa kali lebih lama, tetapi hasilnya hanya sedikit lebih baik.",
     "VIDEO_MEDIUM_HELP": "Pemprosesan biasa, dan yang terpantas.",
-    "VIDEO_HIGH_HELP": "Menggabungkan model kedua pada babak lukisan (anime 2D). Babak itu beberapa kali lebih lama.",
-    "VIDEO_XHIGH_HELP": "Turut memuratakan setiap bingkai dengan salinan cerminnya. Sangat lama."
+    "VIDEO_HIGH_HELP": "Menggabungkan model kedua pada babak anime 2D, yang jauh lebih perlahan. Babak lain didekatkan kepada asal dengan sedikit masa tambahan.",
+    "KEPT_GIF": "GIF yang disimpan sebagai GIF sentiasa dibesarkan pada tahap Sederhana."
   }
 }

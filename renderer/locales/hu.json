@@ -406,10 +406,10 @@
     "XHIGH": "Nagyon magas",
     "LOW_HELP": "Gyors: mindig a könnyű modellt használja.",
     "MEDIUM_HELP": "A tartalomhoz illő modellt használja.",
-    "HIGH_HELP": "Rajzoknál és szövegnél két modellt kever, és javítja a színeket. Tovább tart.",
-    "XHIGH_HELP": "A legjobb eredményre törekszik. Nagyon sokáig tart.",
+    "HIGH_HELP": "Rajzoknál és szövegnél két modellt kever, és minden kép színeit javítja. Tovább tart.",
+    "XHIGH_CAUTION": "Figyelem: ez többszörös ideig tart, de az eredmény csak kicsit jobb.",
     "VIDEO_MEDIUM_HELP": "A szokásos feldolgozás, és a leggyorsabb.",
-    "VIDEO_HIGH_HELP": "A rajzolt (2D anime) jelenetekhez egy második modellt is kever. Ezek többszörös ideig tartanak.",
-    "VIDEO_XHIGH_HELP": "Minden képkockát a tükrözött másával is átlagol. Nagyon sokáig tart."
+    "VIDEO_HIGH_HELP": "A 2D anime jelenetekhez egy második modellt is kever, ezek jóval lassabbak. A többi jelenetet kevés többletidővel közelíti az eredetihez.",
+    "KEPT_GIF": "A GIF-ként megtartott GIF-ek mindig Közepes szinten lesznek felnagyítva."
   }
 }

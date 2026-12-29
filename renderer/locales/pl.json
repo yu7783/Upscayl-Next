@@ -406,10 +406,10 @@
     "XHIGH": "Bardzo wysoki",
     "LOW_HELP": "Szybko: zawsze używa lekkiego modelu.",
     "MEDIUM_HELP": "Używa modelu pasującego do treści.",
-    "HIGH_HELP": "Dla rysunków i tekstu łączy dwa modele i koryguje kolory. Trwa dłużej.",
-    "XHIGH_HELP": "Dąży do najlepszego wyniku. Trwa bardzo długo.",
+    "HIGH_HELP": "Dla rysunków i tekstu łączy dwa modele, a kolory koryguje na każdym obrazie. Trwa dłużej.",
+    "XHIGH_CAUTION": "Uwaga: trwa to kilka razy dłużej, a wynik jest tylko trochę lepszy.",
     "VIDEO_MEDIUM_HELP": "Zwykłe przetwarzanie, najszybsze.",
-    "VIDEO_HIGH_HELP": "W scenach rysowanych (anime 2D) dodaje drugi model. Trwają one kilka razy dłużej.",
-    "VIDEO_XHIGH_HELP": "Dodatkowo uśrednia każdą klatkę z jej lustrzanym odbiciem. Trwa bardzo długo."
+    "VIDEO_HIGH_HELP": "W scenach anime 2D dodaje drugi model, więc są dużo wolniejsze. Pozostałe sceny przybliża do oryginału, co trwa niewiele dłużej.",
+    "KEPT_GIF": "GIF-y zachowane jako GIF są zawsze powiększane na poziomie Średni."
   }
 }

@@ -406,10 +406,10 @@
     "XHIGH": "Sehr hoch",
     "LOW_HELP": "Schnell: nutzt immer das leichte Modell.",
     "MEDIUM_HELP": "Nutzt das Modell, das zum Inhalt passt.",
-    "HIGH_HELP": "Mischt bei Zeichnungen und Text zwei Modelle und korrigiert die Farben. Dauert länger.",
-    "XHIGH_HELP": "Zielt auf das beste Ergebnis. Dauert sehr lange.",
+    "HIGH_HELP": "Mischt bei Zeichnungen und Text zwei Modelle und korrigiert die Farben aller Bilder. Dauert länger.",
+    "XHIGH_CAUTION": "Hinweis: Das dauert mehrmals so lange, aber das Ergebnis ist nur wenig besser.",
     "VIDEO_MEDIUM_HELP": "Die übliche Verarbeitung und die schnellste.",
-    "VIDEO_HIGH_HELP": "Mischt bei gezeichneten Szenen (2D-Anime) ein zweites Modell dazu. Diese dauern mehrmals so lange.",
-    "VIDEO_XHIGH_HELP": "Mittelt zusätzlich jedes Bild mit seinem Spiegelbild. Dauert sehr lange."
+    "VIDEO_HIGH_HELP": "Mischt bei 2D-Anime-Szenen ein zweites Modell dazu, das ist viel langsamer. Andere Szenen werden mit wenig Mehrzeit ans Original angenähert.",
+    "KEPT_GIF": "GIFs, die GIFs bleiben, werden immer mit „Mittel“ hochskaliert."
   }
 }

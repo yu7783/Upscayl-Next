@@ -406,10 +406,10 @@
     "XHIGH": "Çok yüksek",
     "LOW_HELP": "Hızlı: her zaman hafif modeli kullanır.",
     "MEDIUM_HELP": "İçeriğe uygun modeli kullanır.",
-    "HIGH_HELP": "Çizim ve metinde iki modeli karıştırır ve renkleri düzeltir. Daha uzun sürer.",
-    "XHIGH_HELP": "En iyi sonucu hedefler. Çok uzun sürer.",
+    "HIGH_HELP": "Çizim ve metinde iki modeli karıştırır, tüm görsellerin renklerini düzeltir. Daha uzun sürer.",
+    "XHIGH_CAUTION": "Not: Bu işlem birkaç kat uzun sürer, ancak sonuç yalnızca biraz daha iyi olur.",
     "VIDEO_MEDIUM_HELP": "Her zamanki işlem; en hızlısı.",
-    "VIDEO_HIGH_HELP": "Çizim (2D anime) sahnelerine ikinci bir model katar. Bu sahneler birkaç kat uzun sürer.",
-    "VIDEO_XHIGH_HELP": "Her kareyi ayna görüntüsüyle de ortalar. Çok uzun sürer."
+    "VIDEO_HIGH_HELP": "2D anime sahnelerine ikinci bir model katar, bunlar çok daha yavaştır. Diğer sahneleri az ek süreyle aslına yaklaştırır.",
+    "KEPT_GIF": "GIF olarak korunan GIF'ler her zaman Orta düzeyde büyütülür."
   }
 }

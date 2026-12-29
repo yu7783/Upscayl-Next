@@ -625,10 +625,10 @@
     "XHIGH": "XHigh",
     "LOW_HELP": "Fast: always uses the light model.",
     "MEDIUM_HELP": "Uses the model that fits the content.",
-    "HIGH_HELP": "Mixes two models for drawings and text, and corrects colors. Takes longer.",
-    "XHIGH_HELP": "Aims for the best result. Takes very long.",
+    "HIGH_HELP": "Mixes two models for drawings and text, and corrects the colors of every picture. Takes longer.",
+    "XHIGH_CAUTION": "Note: this takes several times longer, but the result is only slightly better.",
     "VIDEO_MEDIUM_HELP": "The usual processing, and the fastest.",
-    "VIDEO_HIGH_HELP": "Mixes a second model into drawn (2D anime) scenes. Those take several times longer.",
-    "VIDEO_XHIGH_HELP": "Also averages each frame with its mirrored copy. Takes very long."
+    "VIDEO_HIGH_HELP": "Mixes a second model into 2D anime scenes, which are much slower. Other scenes are brought closer to the original in little extra time.",
+    "KEPT_GIF": "GIFs kept as GIFs are always upscaled at Medium."
   }
 }

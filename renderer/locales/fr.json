@@ -406,10 +406,10 @@
     "XHIGH": "Très élevé",
     "LOW_HELP": "Rapide : utilise toujours le modèle léger.",
     "MEDIUM_HELP": "Utilise le modèle adapté au contenu.",
-    "HIGH_HELP": "Mélange deux modèles pour les dessins et le texte, et corrige les couleurs. Plus long.",
-    "XHIGH_HELP": "Vise le meilleur résultat. Très long.",
+    "HIGH_HELP": "Mélange deux modèles pour les dessins et le texte, et corrige les couleurs de toutes les images. Plus long.",
+    "XHIGH_CAUTION": "Attention : c'est plusieurs fois plus long, mais le résultat n'est qu'un peu meilleur.",
     "VIDEO_MEDIUM_HELP": "Le traitement habituel, et le plus rapide.",
-    "VIDEO_HIGH_HELP": "Ajoute un second modèle aux scènes dessinées (animé 2D). Elles prennent plusieurs fois plus de temps.",
-    "VIDEO_XHIGH_HELP": "Fait aussi la moyenne de chaque image avec sa copie en miroir. Très long."
+    "VIDEO_HIGH_HELP": "Ajoute un second modèle aux scènes d'animé 2D, bien plus lentes. Rapproche les autres scènes de l'original pour un peu de temps en plus.",
+    "KEPT_GIF": "Les GIF conservés en GIF sont toujours agrandis au niveau Moyen."
   }
 }

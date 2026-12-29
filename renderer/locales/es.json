@@ -407,10 +407,10 @@
     "XHIGH": "Muy alto",
     "LOW_HELP": "Rápido: usa siempre el modelo ligero.",
     "MEDIUM_HELP": "Usa el modelo adecuado para el contenido.",
-    "HIGH_HELP": "Mezcla dos modelos para dibujos y texto y corrige los colores. Tarda más.",
-    "XHIGH_HELP": "Busca el mejor resultado. Tarda muchísimo.",
+    "HIGH_HELP": "Mezcla dos modelos para dibujos y texto, y corrige los colores de todas las imágenes. Tarda más.",
+    "XHIGH_CAUTION": "Nota: tarda varias veces más, pero el resultado solo es un poco mejor.",
     "VIDEO_MEDIUM_HELP": "El procesamiento habitual, y el más rápido.",
-    "VIDEO_HIGH_HELP": "Mezcla un segundo modelo en las escenas dibujadas (anime 2D). Esas tardan varias veces más.",
-    "VIDEO_XHIGH_HELP": "Además, promedia cada fotograma con su copia en espejo. Tarda muchísimo."
+    "VIDEO_HIGH_HELP": "Mezcla un segundo modelo en las escenas de anime 2D, que van mucho más lentas. Acerca las demás escenas al original con poco tiempo extra.",
+    "KEPT_GIF": "Los GIF que se conservan como GIF se amplían siempre en nivel Medio."
   }
 }
