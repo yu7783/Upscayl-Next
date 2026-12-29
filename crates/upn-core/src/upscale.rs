@@ -480,7 +480,9 @@ impl Frames<'_> {
     /// Upscale one opaque RGBA frame into `output`, which has the size of
     /// `output_size`.
     pub fn process(&mut self, input: &[u8], output: &mut [u8]) -> Result<()> {
-        self.compute(input, None, output)
+        self.check_output(output)?;
+        output.copy_from_slice(self.run(input, None)?);
+        Ok(())
     }
 
     /// Like `process` for a frame that differs from the one before only where
@@ -493,22 +495,41 @@ impl Frames<'_> {
         changed: &[Rect],
         output: &mut [u8],
     ) -> Result<()> {
-        let parts = (self.current && self.reach.is_some()).then(|| changed.to_vec());
-        self.compute(input, parts, output)
+        self.check_output(output)?;
+        output.copy_from_slice(self.run(input, Some(changed))?);
+        Ok(())
     }
 
-    fn compute(&mut self, input: &[u8], parts: Option<Vec<Rect>>, output: &mut [u8]) -> Result<()> {
+    /// The next frame is not the one after the last computed: compute all of it.
+    pub fn invalidate(&mut self) {
+        self.current = false;
+    }
+
+    fn check_output(&self, output: &[u8]) -> Result<()> {
+        let (width, height) = self.output_size();
+        if output.len() as u64 != u64::from(width) * u64::from(height) * 4 {
+            return Err(Error::failed("The video frame has the wrong size."));
+        }
+        Ok(())
+    }
+
+    /// Like `process` (`changed` none) or `process_parts`, but give the result
+    /// where it lies instead of copying it.
+    pub fn run(&mut self, input: &[u8], changed: Option<&[Rect]>) -> Result<&[u8]> {
+        let parts = changed
+            .filter(|_| self.current && self.reach.is_some())
+            .map(<[Rect]>::to_vec);
         let lost = || Error::failed("The upscaler stopped after an earlier error.");
         let (mut source, mut target, mut scratch) = self.buffers.take().ok_or_else(lost)?;
-        if input.len() != source.len() || output.len() != target.len() {
+        if input.len() != source.len() {
             self.buffers = Some((source, target, scratch));
             return Err(Error::failed("The video frame has the wrong size."));
         }
         // Nothing changed: the last result is the result.
         if parts.as_ref().is_some_and(Vec::is_empty) {
-            output.copy_from_slice(&target);
-            self.buffers = Some((source, target, scratch));
-            return self.job.check();
+            self.job.check()?;
+            let kept = self.buffers.insert((source, target, scratch));
+            return Ok(&kept.1);
         }
         source.copy_from_slice(input);
         self.current = false;
@@ -536,10 +557,8 @@ impl Frames<'_> {
         let buffers = self
             .threads
             .run(self.index, &self.job, work, &mut |_: f32| {})?;
-        output.copy_from_slice(&buffers.1);
-        self.buffers = Some(buffers);
         self.current = true;
-        Ok(())
+        Ok(&self.buffers.insert(buffers).1)
     }
 }
 

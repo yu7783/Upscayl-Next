@@ -51,13 +51,27 @@ picture models and the catalog.
 With `-m orca-sr-auto-x2`, `image`, `batch` and `compare` look at each picture
 and print the bundled model they take as `Automatic model: X`.
 
-`--effort low|medium` says how much that automatic choice may do. `medium`, the
-default, chooses by the content; `low` always takes `upscayl-lite-4x`. It is only
-accepted with `orca-sr-auto-x2` and pictures; with another model or with `video`
-and `blend` it is wrong usage (exit code 2).
+`--effort low|medium|high|xhigh` says how much that automatic choice may do, for
+pictures and videos. It is only accepted with `orca-sr-auto-x2`; with another
+model or with `blend` it is wrong usage (exit code 2). A level that does not
+exist is wrong usage too.
+
+| Level | Pictures | Videos |
+| --- | --- | --- |
+| `low` | always `upscayl-lite-4x` | the general model |
+| `medium` (default) | one model chosen by the content | the general model |
+| `high` | a mixture of models chosen for each picture | drawn scenes mixed with `realesr-animevideov3-x2` |
+| `xhigh` | the best result, however long it takes | as `high`, each frame also mirrored |
+
+`high` and `xhigh` name their results after the level
+(`..._orca-sr-auto-x2-high.png`), so that the levels do not take each other's
+files for their own. For one picture the models of the mixture are printed
+(`Automatic model: A + B`); for a folder or a CBZ file each picture is judged on
+its own. A GIF in `video` is upscaled as at `medium`.
 
 ```bash
-upscayl-next batch -i ./photos -o ./out -m orca-sr-auto-x2 --effort low
+upscayl-next batch -i ./photos -o ./out -m orca-sr-auto-x2 --effort high
+upscayl-next video -i clip.mp4 -o ./out -m orca-sr-auto-x2 -s 2 --effort xhigh
 ```
 
 ## Commands

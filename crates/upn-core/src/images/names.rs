@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+use crate::effort;
 use crate::types::{ImageFormat, ImageUpscaylPayload, RoiRect};
 
 /// Images that a folder batch takes. Version 2 left out "jfif" and "bmp".
@@ -98,7 +99,7 @@ pub(crate) fn batch_folder(settings: &ImageUpscaylPayload, format: ImageFormat) 
     format!(
         "upscayl_{}_{}_{}",
         format.extension(),
-        settings.model,
+        effort::name_of(settings.effort, &settings.model),
         size_label(settings)
     )
 }
@@ -121,6 +122,7 @@ pub(crate) fn result_name(
         None => format!("{}x_", settings.scale),
     };
     let format = ImageFormat::parse(&settings.save_image_as).extension();
+    let model = effort::name_of(settings.effort, model);
     format!("{stem}_upscayl_{size}{model}.{format}")
 }
 

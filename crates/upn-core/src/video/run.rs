@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use crate::effort::{self, Effort, VideoPlan, WHOLE};
 use crate::family;
 use crate::jobs::{lock, JobContext};
 use crate::models;
@@ -18,9 +19,11 @@ use super::args::{self, Decode, StreamInput};
 use super::direct::Differential;
 use super::ffmpeg::{self, Capabilities};
 use super::files::FilesModel;
+use super::mixer::Mixed;
 use super::pipe::{Decoded, Kills};
 use super::prepare::{
-    join, manifest_of, model_hash, payload_of, publish, source_stamp, stream_args, works, Unsaved,
+    effort_of, join, manifest_of, model_hash, payload_of, publish, source_stamp, stream_args,
+    works, Unsaved,
 };
 use super::probe;
 use super::report::{Report, Stage};
@@ -51,6 +54,7 @@ pub(super) fn gif_payload(payload: &VideoUpscaylPayload) -> VideoUpscaylPayload 
     if payload.model == family::AUTO_ID {
         payload.model = family::CORE_ID.to_string();
     }
+    payload.effort = Effort::Medium;
     payload
 }
 
@@ -179,7 +183,10 @@ pub fn run(
         gpu: manifest.gpu_id.clone(),
         keep_alpha: false,
     };
-    let frames = match app.upscalers.frames(job, &model, &options, size.0, size.1) {
+    let level = effort_of(&manifest);
+    let mixing = effort::video_plan(level, &model.id);
+    let loaded = Mixed::load(app, job, &model, &options, size, mixing, hooks.warning);
+    let frames = match loaded {
         Ok(frames) => Some(frames),
         Err(Error::Unsupported(_)) => None,
         Err(error) => return Err(error),
@@ -251,7 +258,7 @@ pub fn run(
     }
     let name = args::output_name(
         &input,
-        &manifest.model,
+        &effort::name_of(level, &manifest.model),
         &scale_label,
         factor,
         trim,
@@ -328,7 +335,17 @@ pub fn run(
         None => format!("external {}", env!("CARGO_PKG_VERSION")),
     };
     let hash = if resumable {
-        model_hash(&model, members.as_deref())
+        let second = frames.as_ref().and_then(Mixed::anime_model);
+        let changes = mixing
+            != VideoPlan {
+                anime: 0,
+                mirror: false,
+            };
+        model_hash(
+            &model,
+            members.as_deref(),
+            changes.then_some((level, mixing, second)),
+        )
     } else {
         String::new()
     };
@@ -360,6 +377,8 @@ pub fn run(
             manifest.skipped_duplicate_frames = 0;
         }
     }
+    let anime = frames.as_ref().map_or(0, Mixed::anime_weight);
+    let mirrored = frames.is_some() && mixing.mirror;
     let mut plan = Plan {
         ffmpeg: ffmpeg.clone(),
         decode_hardware: None,
@@ -376,6 +395,7 @@ pub fn run(
         dedup: manifest.deduplicate_frames,
         differential,
         members,
+        anime,
         per: segment_frames,
         segments: segments.clone(),
         single: (!segmented).then(|| (partial.clone(), stream_input.clone())),
@@ -479,7 +499,9 @@ pub fn run(
             };
             match frames {
                 Some(frames) if plan.rife.is_none() => work.through_memory(frames, &mut watch)?,
-                Some(frames) => work.through_files(FilesModel::Engine(frames), &mut watch)?,
+                Some(frames) => {
+                    work.through_files(FilesModel::Engine(Box::new(frames)), &mut watch)?
+                }
                 None => {
                     let warning = &mut hooks.warning;
                     let total = estimate.div_ceil(SEGMENT);
@@ -580,7 +602,8 @@ pub fn run(
     // What this run looked at; nothing when all segments were there already.
     let tally = *lock(&seen.tally);
     let models_used = (auto && tally.frames > 0).then(|| {
-        let share = |quarters: u64| quarters as f64 / (4 * tally.frames) as f64;
+        let whole = 4 * u64::from(WHOLE) * tally.frames;
+        let share = |part: u64| part as f64 / whole as f64;
         let (real, anime) = (share(tally.real), share(tally.anime));
         ModelsUsed {
             real,
@@ -590,7 +613,8 @@ pub fn run(
     });
     let reused_share = (tally.pixels > 0 && plan.differential != Differential::Off)
         .then(|| tally.reused as f64 / tally.pixels as f64);
-    if tally.pixels > 0 {
+    // Only the speed of a single model says something about another job.
+    if tally.pixels > 0 && anime == 0 && !mirrored {
         // For the estimate of the next job; the whole of it, reading and writing too.
         crate::estimate::record_video(
             &app.paths.data,

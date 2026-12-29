@@ -1,10 +1,12 @@
 //! What the commands do.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde_json::Value;
-use upn_core::effort::Effort;
+use serde_json::{json, Value};
+use upn_core::content::Shares;
+use upn_core::effort::{self, Effort};
 use upn_core::fallback::Tools;
 use upn_core::images::{self, BlendRule, Report, Run};
 use upn_core::jobs::{JobContext, JobKind};
@@ -14,7 +16,7 @@ use upn_core::types::{
     BatchUpscaylPayload, BlendImagesPayload, ImageUpscaylPayload, VideoProgressInfo,
     VideoUpscaylPayload,
 };
-use upn_core::{content, family, video, App};
+use upn_core::{channels, content, family, video, App};
 
 use crate::parser::{Args, Command};
 use crate::{complain, say, Failure};
@@ -155,6 +157,7 @@ fn settings(args: &Args, input: &Path, output: &Path, model: &str) -> ImageUpsca
         tile_size: args.tile,
         tta_mode: args.tta,
         threads: args.threads.clone(),
+        effort: args.effort.unwrap_or_default(),
         face_restore: args.face_restore,
         face_restore_strength: args.face_strength,
         ..ImageUpscaylPayload::default()
@@ -233,18 +236,68 @@ pub(crate) fn run(app: &Arc<App>, args: &Args, cwd: &Path) -> Done {
 const AUTO_FALLBACK: &str = "upscayl-standard-4x";
 
 /// "Auto" looks at the input and says which bundled model it takes; any other
-/// model is returned as it is.
-fn picture_model(model: &str, effort: Option<Effort>, input: &Path) -> String {
+/// model is returned as it is. The levels that mix keep "Auto": the core looks
+/// at each picture itself.
+fn picture_model(app: &Arc<App>, model: &str, effort: Option<Effort>, input: &Path) -> String {
     if model != family::AUTO_ID {
         return model.to_string();
     }
-    let chosen =
-        content::picture_model(input, effort.unwrap_or_default()).unwrap_or_else(|error| {
-            complain(format_args!("Warning: {error}"));
-            AUTO_FALLBACK.to_string()
-        });
+    let effort = effort.unwrap_or_default();
+    if effort.mixes() {
+        say_mixture(app, effort, input);
+        return model.to_string();
+    }
+    let chosen = content::picture_model(input, effort).unwrap_or_else(|error| {
+        complain(format_args!("Warning: {error}"));
+        AUTO_FALLBACK.to_string()
+    });
     say(format_args!("Automatic model: {chosen}"));
     chosen
+}
+
+/// Which models will run, as far as that is known before the job.
+fn say_mixture(app: &Arc<App>, effort: Effort, input: &Path) {
+    let comic = input
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("cbz"));
+    if input.is_dir() || comic {
+        say("Automatic model: chosen for each picture");
+        return;
+    }
+    let payload = json!({"path": input, "effort": effort});
+    let shares = app
+        .invoke(channels::ANALYZE_MEDIA, payload)
+        .map(|answer| answer["shares"].clone())
+        .and_then(|shares| serde_json::from_value::<[f32; 3]>(shares).map_err(|e| e.to_string()));
+    match shares {
+        Ok([real, anime, text]) => {
+            let shares = Shares { real, anime, text };
+            let models: Vec<String> = effort::picture_recipe(effort, family::AUTO_ID, &shares)
+                .parts
+                .into_iter()
+                .map(|part| part.model)
+                .collect();
+            say(format_args!("Automatic model: {}", models.join(" + ")));
+        }
+        // The job itself goes on, and says what is wrong with the file.
+        Err(error) => complain(format_args!("Warning: {error}")),
+    }
+}
+
+/// The same for a video, where the drawn scenes are only found while it runs.
+fn say_video_mixture(effort: Effort, model: &str) {
+    let plan = effort::video_plan(effort, model);
+    if plan.anime == 0 && !plan.mirror {
+        return;
+    }
+    let mut line = format!("Automatic model: {}", family::CORE_ID);
+    if plan.anime > 0 {
+        line += &format!(", drawn scenes mixed with {}", effort::ANIME_VIDEO_ID);
+    }
+    if plan.mirror {
+        line += ", each frame also mirrored";
+    }
+    say(line);
 }
 
 /// One picture through one model, and the line about it.
@@ -264,18 +317,18 @@ fn upscale(app: &App, args: &Args, places: &Places, files: (&Path, &Path), model
     Ok(())
 }
 
-fn image(app: &App, args: &Args, places: &Places) -> Done {
+fn image(app: &Arc<App>, args: &Args, places: &Places) -> Done {
     let (input, output) = places.pair(
         args,
         "Usage: upscayl-next image -i <file> -o <outputDir> [options]",
     )?;
     require_faces(app, args)?;
     std::fs::create_dir_all(&output)?;
-    let model = picture_model(&args.model, args.effort, &input);
+    let model = picture_model(app, &args.model, args.effort, &input);
     upscale(app, args, places, (&input, &output), &model)
 }
 
-fn compare(app: &App, args: &Args, places: &Places) -> Done {
+fn compare(app: &Arc<App>, args: &Args, places: &Places) -> Done {
     let usage = "Usage: upscayl-next compare -i <file> -o <outputDir> --models m1,m2,...";
     let (input, output) = places.pair(args, usage)?;
     if args.models.len() < 2 {
@@ -283,21 +336,27 @@ fn compare(app: &App, args: &Args, places: &Places) -> Done {
     }
     require_faces(app, args)?;
     std::fs::create_dir_all(&output)?;
+    // Entries that come to the same model would write the same file.
+    let mut done = HashSet::new();
     for model in &args.models {
-        let model = picture_model(model, args.effort, &input);
+        let model = picture_model(app, model, args.effort, &input);
+        if !done.insert(model.clone()) {
+            say(format_args!("Already run in this comparison: {model}"));
+            continue;
+        }
         say(format_args!("Running model: {model}..."));
         upscale(app, args, places, (&input, &output), &model)?;
     }
     Ok(())
 }
 
-fn batch(app: &App, args: &Args, places: &Places) -> Done {
+fn batch(app: &Arc<App>, args: &Args, places: &Places) -> Done {
     let (input, output) = places.pair(
         args,
         "Usage: upscayl-next batch -i <inputDir|comic.cbz> -o <outputDir> [options]",
     )?;
     require_faces(app, args)?;
-    let model = picture_model(&args.model, args.effort, &input);
+    let model = picture_model(app, &args.model, args.effort, &input);
     let payload = BatchUpscaylPayload {
         batch_folder_path: text(&input),
         include_subfolders: args.recursive,
@@ -377,6 +436,7 @@ fn one_video(app: &Arc<App>, args: &Args, places: &Places) -> Done {
         trim_end_seconds: args.end,
         resumable: false,
         resume_session_id: None,
+        effort: args.effort.unwrap_or_default(),
         frame_interpolation: args.fps_mult,
         interpolation_engine: "ffmpeg".into(),
         ..VideoUpscaylPayload::default()
@@ -396,6 +456,13 @@ fn one_video(app: &Arc<App>, args: &Args, places: &Places) -> Done {
     }
     let job: Arc<JobContext> = app.jobs.start(JobKind::Interactive);
     let gif = expected.extension().is_some_and(|e| e == "gif");
+    // A GIF goes the way of a picture at medium effort: nothing is mixed.
+    if !input
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("gif"))
+    {
+        say_video_mixture(payload.effort, &payload.model);
+    }
     let mut shown = 0;
     let mut progress = |info: &VideoProgressInfo| {
         let (stage, line) = match info.stage.as_str() {

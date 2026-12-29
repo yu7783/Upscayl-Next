@@ -15,14 +15,16 @@ use super::read::{read, Picture};
 use super::render::pass_size;
 use super::write::{save, Save, Saved};
 use super::Run;
+use crate::effort::Effort;
 use crate::fallback::{self, External, Tools};
+use crate::family::AUTO_ID;
 use crate::jobs::{lock, JobContext};
 use crate::models::{ModelSpec, Runtime};
 use crate::output::{Resolved, TempDirs};
 use crate::pixels::bleed_transparent_pixels;
 use crate::types::ImageFormat;
 use crate::upscale::{Options, Progress, Size};
-use crate::{App, Error, Pixels, Result};
+use crate::{mix, App, Error, Pixels, Result};
 
 /// Pictures per start of an external program.
 const GROUP: usize = 100;
@@ -35,9 +37,20 @@ pub(crate) struct Item {
     pub record: Option<Resolved>,
 }
 
+/// What upscales the pictures.
+pub(crate) enum Models {
+    /// One model for all of them.
+    One(ModelSpec),
+    /// "Auto" above medium: each picture is judged on its own and mixed.
+    Mixture {
+        effort: Effort,
+        custom: Option<PathBuf>,
+    },
+}
+
 /// The settings for all pictures.
 pub(crate) struct Work {
-    pub model: ModelSpec,
+    pub models: Models,
     pub size: Size,
     pub passes: u32,
     pub tile: u32,
@@ -129,6 +142,11 @@ fn engine(
             continue;
         }
         let Picture { mut pixels, meta } = picture;
+        // Judged once, from the source, also for two passes.
+        let recipe = match &work.models {
+            Models::Mixture { effort, .. } => Some(mix::recipe(*effort, AUTO_ID, &pixels)),
+            Models::One(_) => None,
+        };
         for pass in 1..=work.passes {
             shared.running(events, index, pass, 0.0);
             let (size, tta) = pass_size(work.size, work.tta, pass, work.passes);
@@ -139,17 +157,28 @@ fn engine(
                 gpu: gpu.to_string(),
                 keep_alpha: work.format.keeps_transparency(),
             };
-            let result = shared.app.upscalers.picture(
-                shared.job,
-                &pixels,
-                &work.model,
-                &options,
-                &mut |progress| {
-                    if let Progress::Fraction(f) = progress {
-                        shared.running(events, index, pass, f64::from(f));
-                    }
-                },
-            );
+            let mut report = |progress| {
+                if let Progress::Fraction(f) = progress {
+                    shared.running(events, index, pass, f64::from(f));
+                }
+            };
+            let (app, job) = (shared.app, shared.job);
+            let result = match (&work.models, &recipe) {
+                (Models::Mixture { custom, .. }, Some(recipe)) => mix::picture(
+                    app,
+                    job,
+                    &pixels,
+                    recipe,
+                    custom.as_deref(),
+                    &options,
+                    &mut report,
+                ),
+                (Models::One(model), _) => {
+                    app.upscalers
+                        .picture(job, &pixels, model, &options, &mut report)
+                }
+                (Models::Mixture { .. }, None) => Err(Error::failed("No recipe.")),
+            };
             match result {
                 Ok(result) => pixels = result,
                 Err(error) => return shared.fail(events, error),
@@ -198,6 +227,7 @@ struct Staged {
 /// One start of the program per pass for a group of staged pictures.
 fn run_group(
     shared: &Shared,
+    model: &ModelSpec,
     tools: &Tools,
     folder: &Path,
     group: &[Staged],
@@ -217,7 +247,7 @@ fn run_group(
         let request = External {
             input,
             output: output.clone(),
-            model: work.model.clone(),
+            model: model.clone(),
             format: ImageFormat::Png,
             size,
             compression: 0,
@@ -273,6 +303,7 @@ fn sized(pixels: Pixels, source: (u32, u32), size: Size, passes: u32) -> Result<
 
 fn external(
     shared: &Shared,
+    model: &ModelSpec,
     temp: &TempDirs,
     input: &Mutex<Receiver<Decoded>>,
     output: &SyncSender<Upscaled>,
@@ -305,7 +336,15 @@ fn external(
             if group.is_empty() || shared.over() {
                 return Ok(false);
             }
-            let results = run_group(shared, &tools, folder.path(), &group, &mut tile, events)?;
+            let results = run_group(
+                shared,
+                model,
+                &tools,
+                folder.path(),
+                &group,
+                &mut tile,
+                events,
+            )?;
             for staged in group {
                 let file = results.join(&staged.name);
                 if !file.is_file() {
@@ -395,8 +434,16 @@ pub(crate) fn upscale_all(
     tick: &mut dyn FnMut(&mut Run, Tick),
 ) -> Result<Vec<(usize, String)>> {
     run.job.check()?;
-    let external_program = work.model.runtime == Runtime::Python
-        || matches!(work.model.graph_scale(), Err(Error::Unsupported(_)));
+    // The models of a mixture are the app's own, which run one by one.
+    let external_model = match &work.models {
+        Models::One(model)
+            if model.runtime == Runtime::Python
+                || matches!(model.graph_scale(), Err(Error::Unsupported(_))) =>
+        {
+            Some(model)
+        }
+        _ => None,
+    };
     // One worker per GPU of the setting.
     let gpus: Vec<String> = work
         .gpu
@@ -459,18 +506,16 @@ pub(crate) fn upscale_all(
             });
         }
         drop(decoded);
-        for gpu in gpus
-            .iter()
-            .take(if external_program { 1 } else { gpus.len() })
-        {
+        for gpu in gpus.iter().take(if external_model.is_some() {
+            1
+        } else {
+            gpus.len()
+        }) {
             let (input, output) = (decoded_in.clone(), upscaled.clone());
             let (events, shared, temp) = (events.clone(), &shared, &temp);
-            scope.spawn(move || {
-                if external_program {
-                    external(shared, temp, &input, &output, &events);
-                } else {
-                    engine(shared, gpu, &input, &output, &events);
-                }
+            scope.spawn(move || match external_model {
+                Some(model) => external(shared, model, temp, &input, &output, &events),
+                None => engine(shared, gpu, &input, &output, &events),
             });
         }
         // Readers must see it when the last GPU worker gives up.

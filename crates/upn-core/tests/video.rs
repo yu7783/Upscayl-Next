@@ -7,6 +7,7 @@ use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use serde_json::{json, Value};
 use upn_core::channels;
+use upn_core::effort::{Effort, ANIME_VIDEO_ID, DRAWN_SCENE};
 use upn_core::fallback::Tools;
 use upn_core::jobs::JobKind;
 use upn_core::process::{self, find_executable};
@@ -900,6 +901,27 @@ mod scenes {
         })
     }
 
+    /// Like `drawn`, but with more colours, so that it is not taken for text.
+    pub fn cartoon((width, height): Size, n: usize) -> Vec<u8> {
+        const COLOURS: [[u8; 3]; 6] = [
+            [150, 100, 110],
+            [90, 120, 160],
+            [120, 150, 90],
+            [170, 140, 80],
+            [110, 90, 140],
+            [80, 140, 140],
+        ];
+        picture((width, height), |x, y| {
+            let edge = (x + n * 2) % 48 < 2 || y % 48 < 2;
+            let cell = (x + n * 2) / 48 + 3 * (y / 48);
+            if edge {
+                [40, 40, 40]
+            } else {
+                COLOURS[cell % COLOURS.len()]
+            }
+        })
+    }
+
     /// Soft light with grain.
     pub fn filmed((width, height): Size, n: usize) -> Vec<u8> {
         picture((width, height), |x, y| {
@@ -924,6 +946,21 @@ mod scenes {
         for y in top..top + 24 {
             for x in left..left + 24 {
                 frame[(y * width + x) * 4..][..3].copy_from_slice(&[200, 30, (n % 200) as u8]);
+            }
+        }
+        frame
+    }
+
+    /// A still drawing and a small square that runs along the border.
+    pub fn drawn_motion(size: Size, n: usize) -> Vec<u8> {
+        let mut frame = cartoon(size, 0);
+        let (moved, still) = (little_motion(size, n), filmed(size, 0));
+        for (out, (moved, still)) in frame
+            .chunks_exact_mut(4)
+            .zip(moved.chunks_exact(4).zip(still.chunks_exact(4)))
+        {
+            if moved != still {
+                out.copy_from_slice(moved);
             }
         }
         frame
@@ -1164,6 +1201,239 @@ fn exact_differential_processing_changes_no_byte() {
     let done = done.unwrap();
     assert!(done.reused_share.unwrap() > 0.5, "{:?}", done.reused_share);
     assert_eq!(t.frames(&done.output_path).len(), 162);
+}
+
+/// `two_scenes` with a drawing that is judged as one.
+fn cartoon_scenes() -> Vec<Vec<u8>> {
+    let mut frames = two_scenes();
+    for (n, frame) in frames.iter_mut().enumerate().take(170) {
+        if !(60..62).contains(&n) {
+            *frame = scenes::cartoon(scenes::SMALL, n);
+        }
+    }
+    frames
+}
+
+/// How much of a frame is drawn, as the judge sees it.
+fn anime_share(frame: &[u8], (width, height): scenes::Size) -> f32 {
+    upn_core::content::look(frame, width as u32, height as u32).anime
+}
+
+impl Setup {
+    /// A stand-in for the anime model of videos that turns everything green.
+    fn anime_model(&self) {
+        model::tinted(&self.models(), ANIME_VIDEO_ID, 1, TINT);
+    }
+
+    fn auto(&self, input: &str, effort: Effort) -> VideoUpscaylPayload {
+        VideoUpscaylPayload {
+            model: "orca-sr-auto-x2".into(),
+            effort,
+            ..self.payload(input)
+        }
+    }
+}
+
+/// `found` is three quarters of `core` and one of `anime` in every channel.
+fn assert_mixed(found: &[[f64; 3]], core: &[[f64; 3]], anime: &[[f64; 3]]) {
+    for (n, (found, (core, anime))) in found.iter().zip(core.iter().zip(anime)).enumerate() {
+        // But for the flash, which is too bright to get greener.
+        let two = anime[1] - core[1] > 30.0 || core[1] > 200.0;
+        assert!(two, "the test needs two models");
+        for c in 0..3 {
+            let expected = 0.75 * core[c] + 0.25 * anime[c];
+            assert!(
+                (found[c] - expected).abs() < 1.5,
+                "frame {n}: {found:?} {core:?} {anime:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn only_drawn_scenes_get_the_anime_model_also_after_a_resume() {
+    let Some(t) = setup("video-effort") else {
+        return;
+    };
+    t.anime_model();
+    let frames = cartoon_scenes();
+    assert!(anime_share(&frames[0], scenes::SMALL) >= DRAWN_SCENE);
+    assert!(anime_share(&frames[170], scenes::SMALL) < DRAWN_SCENE);
+    let input = t.raw_clip("scenes.mkv", scenes::SMALL, &frames);
+    let mut payload = t.payload(&input);
+    let core = t.run(&payload, None).0.unwrap().output_path;
+    payload.model = ANIME_VIDEO_ID.into();
+    let anime = t.run(&payload, None).0.unwrap().output_path;
+
+    let payload = t.auto(&input, Effort::High);
+    let (done, _, warnings) = t.run(&payload, None);
+    let done = done.unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(
+        done.output_path
+            .ends_with("scenes_upscayl_orca-sr-auto-x2-high_2x.mkv"),
+        "{}",
+        done.output_path
+    );
+    let found = t.colours(&done.output_path);
+    assert_eq!(found.len(), 230);
+    assert_mixed(&found[..170], &t.colours(&core), &t.colours(&anime));
+    // The other scene is the core model alone, byte for byte.
+    let expected = t.frames(&done.output_path);
+    assert_eq!(expected[170..], t.frames(&core)[170..]);
+    let used = done.models_used.unwrap();
+    assert!((used.anime - 0.25 * 170.0 / 230.0).abs() < 1e-9, "{used:?}");
+    assert_eq!(used.real, 0.0);
+    assert!((used.core + used.anime - 1.0).abs() < 1e-9, "{used:?}");
+
+    // Resumed with the saved effort, whatever the request says now.
+    let (stopped, id, _) = t.run(&payload, Some(200));
+    assert!(stopped.is_none());
+    assert_eq!(t.manifest(&id)["effort"], "high");
+    let again = VideoUpscaylPayload {
+        effort: Effort::Medium,
+        ..t.resume(&payload, &id)
+    };
+    let (resumed, _, warnings) = t.run(&again, None);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(t.frames(&resumed.unwrap().output_path), expected);
+
+    // Finished parts of another effort are not mixed in.
+    let (_, id, _) = t.run(&payload, Some(200));
+    let mut manifest = t.manifest(&id);
+    manifest.as_object_mut().unwrap().remove("effort");
+    let file = t.session_folder(&id).join("manifest.json");
+    std::fs::write(file, manifest.to_string()).unwrap();
+    let (resumed, _, warnings) = t.run(&t.resume(&payload, &id), None);
+    assert!(warnings[0].contains("changed"), "{warnings:?}");
+    assert_eq!(
+        t.frames(&resumed.unwrap().output_path),
+        t.frames(&core),
+        "without an effort it is medium"
+    );
+}
+
+#[test]
+fn sessions_of_low_and_medium_are_as_before_and_names_differ_by_level() {
+    let Some(t) = setup("video-levels") else {
+        return;
+    };
+    t.anime_model();
+    let input = t.clip("in.mp4", 320);
+    let name = |effort| {
+        let expected = upn_core::video::expected_output(&t.app, &t.auto(&input, effort));
+        let path = expected.unwrap().unwrap();
+        path.file_name().unwrap().to_str().unwrap().to_string()
+    };
+    assert_eq!(name(Effort::Medium), "in_upscayl_orca-sr-auto-x2_2x.mkv");
+    assert_eq!(name(Effort::Low), name(Effort::Medium));
+    assert_eq!(name(Effort::High), "in_upscayl_orca-sr-auto-x2-high_2x.mkv");
+    assert_eq!(
+        name(Effort::XHigh),
+        "in_upscayl_orca-sr-auto-x2-xhigh_2x.mkv"
+    );
+
+    let saved = |effort| {
+        let (_, id, _) = t.run(&t.auto(&input, effort), Some(200));
+        let manifest = t.manifest(&id);
+        (manifest["effort"].clone(), manifest["modelHash"].clone())
+    };
+    let (medium, low) = (saved(Effort::Medium), saved(Effort::Low));
+    let (high, xhigh) = (saved(Effort::High), saved(Effort::XHigh));
+    assert_eq!(medium.0, Value::Null);
+    assert_eq!(low.0, "low");
+    assert_eq!(low.1, medium.1);
+    assert_ne!(high.1, medium.1);
+    assert_ne!(xhigh.1, high.1);
+}
+
+#[test]
+fn without_the_anime_model_the_job_warns_and_goes_on() {
+    let Some(t) = setup("video-no-anime") else {
+        return;
+    };
+    let frames: Vec<_> = (0..20).map(|n| scenes::cartoon(scenes::SMALL, n)).collect();
+    let input = t.raw_clip("in.mkv", scenes::SMALL, &frames);
+    let medium = t.run(&t.auto(&input, Effort::Medium), None).0.unwrap();
+    let (done, _, warnings) = t.run(&t.auto(&input, Effort::High), None);
+    let done = done.unwrap();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].contains(ANIME_VIDEO_ID), "{warnings:?}");
+    assert_eq!(t.frames(&done.output_path), t.frames(&medium.output_path));
+    let used = done.models_used.unwrap();
+    assert_eq!((used.anime, used.core), (0.0, 1.0));
+}
+
+/// The path through picture files, which interpolation with RIFE takes.
+#[test]
+fn drawn_scenes_are_mixed_through_picture_files_too() {
+    let turn = ENVIRONMENT.write().unwrap_or_else(PoisonError::into_inner);
+    let Some(t) = setup_with("video-effort-rife", Turn::Alone(turn)) else {
+        return;
+    };
+    t.anime_model();
+    let rife = testing::script(
+        t.folder.path(),
+        "rife",
+        "for %%f in (\"%~2\\*.png\") do (copy \"%%f\" \"%~4\\%%~nf_a.png\" >nul & \
+         copy \"%%f\" \"%~4\\%%~nf_b.png\" >nul)",
+        "for f in \"$2\"/*.png; do n=$(basename \"$f\" .png); cp \"$f\" \"$4/${n}_a.png\"; \
+         cp \"$f\" \"$4/${n}_b.png\"; done",
+    );
+    let frames: Vec<_> = (0..10).map(|n| scenes::cartoon(scenes::SMALL, n)).collect();
+    let input = t.raw_clip("in.mkv", scenes::SMALL, &frames);
+    std::env::set_var("UPSCAYL_RIFE_PATH", &rife);
+    let run = |model: &str, effort| {
+        let mut payload = t.auto(&input, effort);
+        payload.model = model.into();
+        payload.frame_interpolation = 2;
+        payload.resumable = false;
+        let done = t.run(&payload, None).0.unwrap();
+        assert_eq!(done.interpolation_engine_used.as_deref(), Some("rife"));
+        t.colours(&done.output_path)
+    };
+    let core = run("orca-sr-core-x2", Effort::Medium);
+    let anime = run(ANIME_VIDEO_ID, Effort::Medium);
+    let found = run("orca-sr-auto-x2", Effort::High);
+    std::env::remove_var("UPSCAYL_RIFE_PATH");
+    assert_eq!(found.len(), 20);
+    assert_mixed(&found, &core, &anime);
+}
+
+#[test]
+fn exact_differential_processing_changes_no_byte_of_a_mixture() {
+    let Some(t) = setup("video-effort-differential") else {
+        return;
+    };
+    t.real_model();
+    for end in ["param", "bin"] {
+        let name = format!("{ANIME_VIDEO_ID}.{end}");
+        std::fs::copy(repository_models().join(&name), t.models().join(name)).unwrap();
+    }
+    // Not a multiple of the blocks of 16, so mirrored parts lie off their grid.
+    let size = (328, 192);
+    // Drawn, not drawn, and drawn again: the anime model sits out in between.
+    let mut frames: Vec<_> = (0..12).map(|n| scenes::drawn_motion(size, n)).collect();
+    frames.extend((0..8).map(|n| scenes::little_motion(size, n)));
+    frames.extend((12..24).map(|n| scenes::drawn_motion(size, n)));
+    assert!(anime_share(&frames[0], size) >= DRAWN_SCENE);
+    assert!(anime_share(&frames[12], size) < DRAWN_SCENE);
+    let input = t.raw_clip("in.mkv", size, &frames);
+    for effort in [Effort::High, Effort::XHigh] {
+        let mut payload = t.auto(&input, effort);
+        payload.resumable = false;
+        payload.differential = "off".into();
+        let (full, _, warnings) = t.run(&payload, None);
+        let full = full.unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(full.models_used.unwrap().anime > 0.1);
+        let expected = t.frames(&full.output_path);
+        assert_eq!(expected.len(), 32);
+        payload.differential = "exact".into();
+        let done = t.run(&payload, None).0.unwrap();
+        assert!(done.reused_share.unwrap() > 0.6, "{:?}", done.reused_share);
+        assert_eq!(t.frames(&done.output_path), expected, "{effort:?}");
+    }
 }
 
 /// Not a test: times one job. Set UPN_MEASURE_INPUT, and if wanted _MODEL,

@@ -378,6 +378,7 @@ mod tests {
             differential: Differential::Off,
             reach: 0,
             members: None,
+            anime: 0,
         };
         let request = SourceRequest {
             ffmpeg,

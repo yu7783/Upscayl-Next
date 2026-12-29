@@ -38,7 +38,7 @@ pub struct Args {
     pub output: Option<String>,
     pub model: String,
     pub models: Vec<String>,
-    /// For "Auto" and pictures; None unless given.
+    /// For "Auto" only; None unless given.
     pub effort: Option<Effort>,
     pub scale: u32,
     /// "png", "jpg" or "webp".
@@ -180,16 +180,16 @@ fn time(text: &str) -> Option<f64> {
 }
 
 impl Args {
-    /// Effort only says how much "Auto" may do with pictures.
+    /// Effort only says how much "Auto" may do.
     fn check_effort(&mut self) {
         let auto = match self.command {
-            Command::Image | Command::Batch => self.model == AUTO_ID,
+            Command::Image | Command::Batch | Command::Video => self.model == AUTO_ID,
             Command::Compare => self.models.iter().any(|model| model == AUTO_ID),
             _ => false,
         };
         if self.effort.is_some() && !auto {
             self.errors.push(format!(
-                "--effort needs the model {AUTO_ID} and pictures (image, batch or compare)."
+                "--effort needs the model {AUTO_ID} (image, batch, compare or video)."
             ));
         }
     }
@@ -245,7 +245,11 @@ impl Args {
             "--effort" => match Effort::parse(&value.to_lowercase()) {
                 Some(effort) => self.effort = Some(effort),
                 None => {
-                    let levels = Effort::ALL.map(Effort::id).join(" or ");
+                    let ids = Effort::ALL.map(Effort::id);
+                    let levels = match ids.split_last() {
+                        Some((last, others)) => format!("{} or {last}", others.join(", ")),
+                        None => String::new(),
+                    };
                     self.errors
                         .push(format!("Invalid effort \"{value}\". Use {levels}."));
                 }
@@ -447,7 +451,8 @@ Common Options:
   -m, --model <id>          Model ID (default: upscayl-standard-4x)
   --models <m1,m2,...>      Comma-separated models for 'compare'
   --models-dir <dir>        Custom models directory
-  --effort <low|medium>     How much orca-sr-auto-x2 may do for pictures (default: medium)
+  --effort <level>          low | medium | high | xhigh: how much orca-sr-auto-x2
+                            may do, for pictures and videos (default: medium)
   -s, --scale <1-16>        Output scale factor (default: 4)
   --width <px>              Custom output width in pixels
   -f, --format <ext>        png | jpg | webp (default: png)
@@ -536,7 +541,7 @@ mod tests {
     }
 
     #[test]
-    fn effort_is_for_auto_and_pictures_only() {
+    fn effort_is_for_auto_only() {
         let auto = ["-m", "orca-sr-auto-x2"];
         let low = of(&["image", auto[0], auto[1], "--effort", "LOW"]);
         assert!(low.errors.is_empty(), "{:?}", low.errors);
@@ -546,6 +551,13 @@ mod tests {
         assert!(medium.errors.is_empty(), "{:?}", medium.errors);
         assert_eq!(medium.effort, Some(Effort::Medium));
         assert_eq!(of(&["image"]).effort, None);
+        for effort in Effort::ALL {
+            for command in ["image", "batch", "video"] {
+                let args = of(&[command, auto[0], auto[1], "--effort", effort.id()]);
+                assert!(args.errors.is_empty(), "{:?}", args.errors);
+                assert_eq!(args.effort, Some(effort));
+            }
+        }
         let compare = of(&[
             "compare",
             "--models",
@@ -555,18 +567,19 @@ mod tests {
         ]);
         assert!(compare.errors.is_empty(), "{:?}", compare.errors);
         assert_eq!(
-            of(&["image", auto[0], auto[1], "--effort", "high"]).errors,
-            ["Invalid effort \"high\". Use low or medium."]
+            of(&["image", auto[0], auto[1], "--effort", "max"]).errors,
+            ["Invalid effort \"max\". Use low, medium, high or xhigh."]
         );
         for args in [
             vec!["image", "--effort", "low"],
             vec!["image", "-m", "remacri-4x", "--effort", "medium"],
-            vec!["video", auto[0], auto[1], "--effort", "low"],
+            vec!["video", "--effort", "high"],
+            vec!["blend", "--effort", "low"],
             vec!["compare", auto[0], auto[1], "--effort", "low"],
         ] {
             assert_eq!(
                 of(&args).errors,
-                ["--effort needs the model orca-sr-auto-x2 and pictures (image, batch or compare)."],
+                ["--effort needs the model orca-sr-auto-x2 (image, batch, compare or video)."],
                 "{args:?}"
             );
         }

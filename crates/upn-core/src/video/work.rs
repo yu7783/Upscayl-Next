@@ -14,12 +14,12 @@ use upn_media::Error as MediaError;
 
 use crate::jobs::{lock, JobContext};
 use crate::types::{VideoSegment, VideoSessionManifest};
-use crate::upscale::Frames;
 use crate::{channels, App, Error, Result};
 
 use super::args::{self, Args, Encode, Profile, StreamInput};
 use super::direct::{Differential, Director, Setup};
 use super::files::{self, FilesModel};
+use super::mixer::Mixed;
 use super::pipe::{self, Decoded, FrameSource, Kills, SegmentSink, SourceRequest};
 use super::session;
 
@@ -43,6 +43,8 @@ pub struct Plan {
     pub differential: Differential,
     /// Set for the automatic mixture when there are members to mix.
     pub members: Option<Arc<Members>>,
+    /// The weight of the anime model in drawn scenes; 0 when it takes no part.
+    pub anime: u16,
     /// Source frames per segment; `u64::MAX` for one encoder for everything.
     pub per: u64,
     /// Where segments go.
@@ -217,6 +219,7 @@ impl Work<'_, '_> {
             },
             reach: reach.unwrap_or(0),
             members: self.plan.members.clone(),
+            anime: self.plan.anime,
         };
         let request = SourceRequest {
             ffmpeg: self.plan.ffmpeg.clone(),
@@ -229,7 +232,7 @@ impl Work<'_, '_> {
     }
 
     /// Decoder, engine and encoder at once.
-    pub fn through_memory(&self, mut frames: Frames, watch: &mut Watch) -> Result<()> {
+    pub fn through_memory(&self, mut frames: Mixed, watch: &mut Watch) -> Result<()> {
         let plan = self.plan;
         let single = plan.single.is_some();
         let (width, height) = plan.size;
@@ -244,6 +247,7 @@ impl Work<'_, '_> {
         let written = Mutex::new(0);
         // The last source frame and its result, for repeated frames.
         let (mut last_input, mut last_output) = (Vec::new(), Vec::new());
+        let mut last_drawn = false;
         let mut engine_error = None;
         let result = std::thread::scope(|scope| {
             let (failure_of, ledger, job) = (&failure, self.ledger, self.job);
@@ -275,15 +279,13 @@ impl Work<'_, '_> {
                     }
                     // Nothing to compute by the differential processing either.
                     let idle = order.changed.as_ref().is_none_or(Vec::is_empty);
-                    if plan.dedup && idle && !new_segment && input == &last_input[..] {
+                    let again = idle && !new_segment && order.drawn == last_drawn;
+                    if plan.dedup && again && input == &last_input[..] {
                         result.copy_from_slice(&last_output);
                         ledger.skip(pending(&self.done, index / plan.per));
                         return Ok(());
                     }
-                    let done = match &order.changed {
-                        Some(parts) => frames.process_parts(input, parts, result),
-                        None => frames.process(input, result),
-                    };
+                    let done = frames.process(input, order.changed.as_deref(), order.drawn, result);
                     if let Err(error) = done {
                         engine_error = Some(error);
                         return Err(MediaError::Stopped);
@@ -293,6 +295,7 @@ impl Work<'_, '_> {
                         last_input.extend_from_slice(input);
                         last_output.clear();
                         last_output.extend_from_slice(result);
+                        last_drawn = order.drawn;
                     }
                     Ok(())
                 },

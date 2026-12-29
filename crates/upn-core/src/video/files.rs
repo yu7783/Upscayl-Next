@@ -12,15 +12,16 @@ use crate::jobs::lock;
 use crate::models::ModelSpec;
 use crate::process;
 use crate::types::ImageFormat;
-use crate::upscale::{Frames, Size};
+use crate::upscale::Size;
 use crate::{Error, Result};
 
+use super::mixer::Mixed;
 use super::pipe;
 use super::work::{exit_text, media_error, pending, Watch, Work};
 
 /// Who upscales the pictures.
 pub enum FilesModel<'a, 'f> {
-    Engine(Frames<'f>),
+    Engine(Box<Mixed<'f>>),
     External {
         tools: Tools,
         model: ModelSpec,
@@ -98,9 +99,9 @@ pub fn run(work: &Work, mut model: FilesModel, watch: &mut Watch) -> Result<()> 
             if !more.map_err(|e| media_error(e, false))? {
                 break;
             }
-            let mix = lock(&orders).pop_front().unwrap_or_default().mix;
+            let next = lock(&orders).pop_front().unwrap_or_default();
             if let (FilesModel::Engine(frames), Some(members)) = (&mut model, &plan.members) {
-                frames.set_mixture(members, mix);
+                frames.set_mixture(members, next.mix);
             }
             if plan.dedup && !order.is_empty() && frame == previous {
                 order.push(unique);
@@ -113,7 +114,7 @@ pub fn run(work: &Work, mut model: FilesModel, watch: &mut Watch) -> Result<()> 
                 FilesModel::Engine(frames) => {
                     let size = frames.output_size();
                     let mut result = vec![0; size.0 as usize * size.1 as usize * 4];
-                    frames.process(&frame, &mut result)?;
+                    frames.process(&frame, None, next.drawn, &mut result)?;
                     write_png(&outputs.join(name(unique)), &result, size)?;
                     finished += 1;
                 }

@@ -11,7 +11,9 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::content::Shares;
 use crate::dispatch::{self, Handler};
+use crate::effort::{self, Effort};
 use crate::jobs::{lock, JobKind};
 use crate::models::{self, ModelSpec};
 use crate::upscale::Options;
@@ -114,6 +116,10 @@ struct Request {
     /// Only these files of the folder.
     files: Option<Vec<String>>,
     include_subfolders: bool,
+    /// How much "Auto" may do; medium when missing.
+    effort: Value,
+    /// Real, anime and text, as the analysis of the input said.
+    shares: Option<[f32; 3]>,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -166,6 +172,139 @@ fn tuned(data: &Path, gpu: &str, model: &ModelSpec, tta: bool) -> Option<f64> {
     Some(graph.macs_per_pixel() * 1e6 * turns * SUBMISSION_SECONDS / per_submit)
 }
 
+/// What one model needs for a megapixel of input.
+struct Speed {
+    seconds: f64,
+    /// Reading and writing of a video job are in `seconds` already.
+    of_videos: bool,
+    measured: bool,
+}
+
+impl Speed {
+    /// The time of the model alone.
+    fn alone(&self) -> f64 {
+        if self.of_videos {
+            self.seconds / VIDEO_OVERHEAD
+        } else {
+            self.seconds
+        }
+    }
+}
+
+/// The recorded speed of a model, else the one by the tuning. `from_plain`:
+/// without a recorded time with tta, eight times the recorded one without it,
+/// which is nearer than the tuning.
+fn speed_of(
+    app: &App,
+    gpu: &str,
+    id: &str,
+    tta: bool,
+    video: bool,
+    from_plain: bool,
+) -> Option<Speed> {
+    let custom = app.store.custom_models_path();
+    let model = models::locate(id, custom.as_deref(), &app.paths).ok()?;
+    let speeds = load(&app.paths.data, FILE);
+    // "Auto" mixes models of one shape: the general one stands for it.
+    let mut ids = vec![id];
+    if id == family::AUTO_ID {
+        ids.push(family::CORE_ID);
+    }
+    let find = |tta: bool, suffix: fn(&str) -> String| {
+        ids.iter()
+            .find_map(|id| speeds.get(&suffix(&key(gpu, id, tta)))?.as_f64())
+    };
+    // Times of video jobs have reading and writing in them already.
+    let recorded = |tta: bool| {
+        let of_videos = video.then(|| find(tta, video_key)).flatten();
+        let seconds = of_videos.or_else(|| find(tta, str::to_string))?;
+        Some(Speed {
+            seconds,
+            of_videos: of_videos.is_some(),
+            measured: true,
+        })
+    };
+    if let Some(speed) = recorded(tta) {
+        return Some(speed);
+    }
+    let turned = (tta && from_plain).then(|| recorded(false)).flatten();
+    let seconds = match turned {
+        Some(plain) => plain.alone() * 8.0,
+        None => tuned(&app.paths.data, gpu, &model, tta)?,
+    };
+    Some(Speed {
+        seconds,
+        of_videos: false,
+        measured: false,
+    })
+}
+
+/// The models that "Auto" runs, each with its tta, and how often each runs.
+/// None where that is just what the request names, as at medium effort.
+fn mixture(request: &Request) -> Option<(Vec<(String, bool)>, u32)> {
+    if request.model != family::AUTO_ID {
+        return None;
+    }
+    let effort = request
+        .effort
+        .as_str()
+        .and_then(Effort::parse)
+        .unwrap_or_default();
+    let video = request.kind == "video";
+    // Without an analysis: a film, or a photo.
+    let [real, anime, text] = request.shares.unwrap_or([1.0, 0.0, 0.0]);
+    if video {
+        let plan = effort::video_plan(effort, &request.model);
+        let drawn = plan.anime > 0 && anime >= effort::DRAWN_SCENE;
+        if !drawn && !plan.mirror {
+            return None;
+        }
+        let mut parts = vec![(request.model.clone(), request.tta)];
+        if drawn {
+            parts.push((effort::ANIME_VIDEO_ID.to_string(), request.tta));
+        }
+        return Some((parts, if plan.mirror { 2 } else { 1 }));
+    }
+    if effort == Effort::Medium {
+        return None;
+    }
+    let shares = Shares { real, anime, text };
+    let parts = effort::picture_recipe(effort, &request.model, &shares)
+        .parts
+        .into_iter()
+        .map(|part| (part.model, part.tta || request.tta))
+        .collect();
+    Some((parts, 1))
+}
+
+/// Seconds per input megapixel of everything that runs.
+fn total_speed(app: &App, request: &Request, gpu: &str) -> Option<Speed> {
+    let video = request.kind == "video";
+    let Some((parts, runs)) = mixture(request) else {
+        return speed_of(app, gpu, &request.model, request.tta, video, false);
+    };
+    let mut total = Speed {
+        seconds: 0.0,
+        of_videos: false,
+        measured: true,
+    };
+    for (n, (id, tta)) in parts.iter().enumerate() {
+        let speed = speed_of(app, gpu, id, *tta, video, true)?;
+        total.measured &= speed.measured;
+        total.seconds += speed.alone() * f64::from(runs);
+        // Reading and writing are counted once, with the first model.
+        if video && n == 0 {
+            total.seconds += if speed.of_videos {
+                speed.seconds - speed.alone()
+            } else {
+                speed.seconds * (VIDEO_OVERHEAD - 1.0)
+            };
+            total.of_videos = true;
+        }
+    }
+    Some(total)
+}
+
 fn estimate_with(app: &App, request: &Request, gpu: &str) -> Option<Estimate> {
     let (count, pixels) = match &request.path {
         Some(path) => folder_pixels(path, request.files.as_deref(), request.include_subfolders),
@@ -179,27 +318,11 @@ fn estimate_with(app: &App, request: &Request, gpu: &str) -> Option<Estimate> {
     }
     let custom = app.store.custom_models_path();
     let model = models::locate(&request.model, custom.as_deref(), &app.paths).ok()?;
-    let speeds = load(&app.paths.data, FILE);
-    // "Auto" mixes models of one shape: the general one stands for it.
-    let mut ids = vec![request.model.as_str()];
-    if request.model == family::AUTO_ID {
-        ids.push(family::CORE_ID);
-    }
     let video = request.kind == "video";
-    let find = |suffix: fn(&str) -> String| {
-        ids.iter()
-            .find_map(|id| speeds.get(&suffix(&key(gpu, id, request.tta)))?.as_f64())
-    };
-    // Times of video jobs have reading and writing in them already.
-    let of_videos = video.then(|| find(video_key)).flatten();
-    let known = of_videos.or_else(|| find(str::to_string));
-    let measured = known.is_some();
-    let speed = known.or_else(|| tuned(&app.paths.data, gpu, &model, request.tta))?;
-    let overhead = if of_videos.is_some() {
-        1.0
-    } else {
-        VIDEO_OVERHEAD
-    };
+    let speed = total_speed(app, request, gpu)?;
+    let measured = speed.measured;
+    let overhead = if speed.of_videos { 1.0 } else { VIDEO_OVERHEAD };
+    let speed = speed.seconds;
 
     let native = models::name_scale(model.ncnn_name());
     let mut megapixels = pixels as f64 / 1e6;

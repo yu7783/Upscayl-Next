@@ -785,3 +785,70 @@ fn a_discarded_file_goes_to_the_recycle_bin() {
     assert!(result.failed.is_empty(), "{:?}", result.failed[0].error);
     assert!(!file.exists());
 }
+
+/// "Auto" above medium judges every picture of a folder on its own.
+#[test]
+fn a_folder_mixes_each_picture_by_what_it_shows() {
+    use upn_core::effort::Effort;
+    use upn_core::mix;
+    use upn_core::upscale::{Options, Size};
+
+    let folder = TempFolder::new("images-mix");
+    let (app, host) = testing::app(folder.path());
+    let input = folder.path().join("in");
+    std::fs::create_dir(&input).unwrap();
+    let colours = [[230, 60, 60], [60, 200, 90], [50, 80, 220], [240, 220, 70]];
+    image::RgbImage::from_fn(96, 96, |x, y| {
+        image::Rgb(colours[(x / 48 + 2 * (y / 48)) as usize])
+    })
+    .save(input.join("drawing.png"))
+    .unwrap();
+    let mut seed = 1u32;
+    image::RgbImage::from_fn(96, 96, |_, _| {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        let v = (seed >> 16) as u8;
+        image::Rgb([v, v / 2 + 60, v / 3 + 40])
+    })
+    .save(input.join("photo.png"))
+    .unwrap();
+
+    let payload = settings(json!({
+        "batchFolderPath": text(&input), "outputPath": text(folder.path()),
+        "model": "orca-sr-auto-x2", "effort": "high",
+    }));
+    app.invoke(ch::FOLDER_UPSCAYL, payload).unwrap();
+    let errors = host.events(ch::UPSCAYL_ERROR);
+    if errors.iter().any(|e| e.to_string().contains("Invalid GPU")) {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    }
+    assert!(errors.is_empty(), "{errors:?}");
+
+    let job = app.jobs.start(JobKind::Interactive);
+    let options = Options {
+        size: Size::Scale(4),
+        ..Options::default()
+    };
+    let mut recipes = Vec::new();
+    for name in ["drawing.png", "photo.png"] {
+        let source = image::open(input.join(name)).unwrap().into_rgba8();
+        let source = upn_core::Pixels::new(96, 96, source.into_raw()).unwrap();
+        let recipe = mix::recipe(Effort::High, "orca-sr-auto-x2", &source);
+        let expected = mix::picture(&app, &job, &source, &recipe, None, &options, &mut |_| {});
+        let result = folder
+            .path()
+            .join("upscayl_png_orca-sr-auto-x2-high_4x")
+            .join(name);
+        let result = image::open(result).unwrap().into_rgba8();
+        let worst = result
+            .as_raw()
+            .iter()
+            .zip(&expected.unwrap().rgba)
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap();
+        assert!(worst <= 2, "{name}: {worst}");
+        recipes.push(recipe);
+    }
+    assert_ne!(recipes[0], recipes[1]);
+}

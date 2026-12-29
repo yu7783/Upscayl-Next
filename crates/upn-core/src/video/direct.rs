@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use upn_engine::upscale::Rect;
 
 use crate::content;
+use crate::effort::{DRAWN_SCENE, WHOLE};
 use crate::family::{Members, Mix};
 use crate::jobs::lock;
 
@@ -60,6 +61,8 @@ impl Differential {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Order {
     pub mix: Mix,
+    /// The scene is a drawn one, in which the anime model takes part.
+    pub drawn: bool,
     /// The parts to compute, in input pixels; none for all of the frame.
     pub changed: Option<Vec<Rect>>,
 }
@@ -67,7 +70,8 @@ pub struct Order {
 /// What the whole video was made of.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Tally {
-    /// Frames, and the sum of their mixtures in quarters.
+    /// Frames, and the sum of what they were made of, each frame being
+    /// `4 * WHOLE` (quarters of the family times the parts of the anime model).
     pub frames: u64,
     pub real: u64,
     pub anime: u64,
@@ -89,6 +93,8 @@ pub struct Setup {
     pub reach: u32,
     /// Set for the automatic mixture.
     pub members: Option<Arc<Members>>,
+    /// The weight of the anime model in drawn scenes, of `WHOLE`; 0 = none.
+    pub anime: u16,
 }
 
 /// A small copy of a frame: the mean colour of 32x18 areas.
@@ -393,6 +399,7 @@ pub struct Director {
     index: u64,
     cuts: Cuts,
     mix: Mix,
+    drawn: bool,
     memory: Memory,
     tally: Arc<Mutex<Tally>>,
 }
@@ -407,6 +414,7 @@ impl Director {
             differential: Differential::Off,
             reach: 0,
             members: None,
+            anime: 0,
         };
         Director::new(setup, Arc::default())
     }
@@ -420,6 +428,7 @@ impl Director {
             index: 0,
             cuts: Cuts::default(),
             mix: Mix::default(),
+            drawn: false,
             memory: Memory::default(),
             tally,
         }
@@ -427,7 +436,9 @@ impl Director {
 
     /// Whether anything needs to know the scenes.
     fn watches_scenes(&self) -> bool {
-        self.setup.members.is_some() || self.setup.differential == Differential::Noise
+        self.setup.members.is_some()
+            || self.setup.anime > 0
+            || self.setup.differential == Differential::Noise
     }
 
     /// Whether the frame of this number belongs to a finished segment.
@@ -477,11 +488,12 @@ impl Director {
         Ok(Some((index, self.order(index, frame, starts))))
     }
 
-    /// The mixture of the scene that starts with `first`.
+    /// The mixture of the scene that starts with `first`, and whether it is
+    /// drawn.
     fn judge(&mut self, first: &[u8], thumb: &Thumb) {
-        let Some(members) = &self.setup.members else {
+        if self.setup.members.is_none() && self.setup.anime == 0 {
             return;
-        };
+        }
         let (width, height) = self.setup.size;
         let mut sum = content::Shares {
             real: 0.0,
@@ -511,26 +523,36 @@ impl Director {
             sum.real /= count;
             sum.anime /= count;
             sum.text /= count;
-            self.mix = Mix::from_shares(&sum, members);
+            if let Some(members) = &self.setup.members {
+                self.mix = Mix::from_shares(&sum, members);
+            }
+            self.drawn = self.setup.anime > 0 && sum.anime >= DRAWN_SCENE;
         }
     }
 
     fn order(&mut self, index: u64, frame: &[u8], starts: bool) -> Order {
-        let mix = self.mix;
+        let (mix, drawn) = (self.mix, self.drawn);
         let per = self.setup.per.max(1);
         let mut tally = lock(&self.tally);
         tally.frames += 1;
-        tally.real += u64::from(mix.real);
-        tally.anime += u64::from(mix.anime);
+        let second = u64::from(if drawn { self.setup.anime } else { 0 });
+        let family = u64::from(WHOLE) - second;
+        tally.real += u64::from(mix.real) * family;
+        tally.anime += u64::from(mix.anime) * family + 4 * second;
+        let whole = Order {
+            mix,
+            drawn,
+            changed: None,
+        };
         if self.finished(index) {
-            return Order { mix, changed: None };
+            return whole;
         }
         let size = (self.setup.size.0 as usize, self.setup.size.1 as usize);
         let pixels = u64::from(self.setup.size.0) * u64::from(self.setup.size.1);
         tally.pixels += pixels;
         drop(tally);
         if self.setup.differential == Differential::Off {
-            return Order { mix, changed: None };
+            return whole;
         }
         let noise = self.setup.differential == Differential::Noise;
         let n = index % per;
@@ -562,7 +584,7 @@ impl Director {
                 .sum();
             lock(&self.tally).reused += pixels.saturating_sub(area);
         }
-        Order { mix, changed }
+        Order { changed, ..whole }
     }
 }
 

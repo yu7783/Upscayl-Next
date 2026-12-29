@@ -277,6 +277,44 @@ fn auto_with_low_effort_takes_the_light_model() {
     assert!(refused.contains("--effort needs the model"), "{refused}");
 }
 
+/// The mixtures run in the built-in engine: small pictures, which take a moment
+/// on any GPU. Without a GPU nothing is written and there is nothing to check.
+#[test]
+fn auto_with_high_effort_names_the_level_in_the_result() {
+    let f = Fixture::new("cli-high");
+    f.picture("flat.png", 10);
+    let args = [
+        "image",
+        "-i",
+        "flat.png",
+        "-o",
+        "out",
+        "-m",
+        "orca-sr-auto-x2",
+        "--effort",
+        "high",
+    ];
+    let output = f.run(&args);
+    let said = lines(&output.stdout);
+    assert!(
+        said.starts_with("Automatic model: ") && said.contains("upscayl-standard-4x"),
+        "{output:?}"
+    );
+    if !output.status.success() {
+        let error = lines(&output.stderr);
+        assert!(error.contains("GPU") || error.contains("Vulkan"), "{error}");
+        return;
+    }
+    let result = f
+        .path("out")
+        .join("flat_upscayl_4x_orca-sr-auto-x2-high.png");
+    assert!(
+        said.ends_with(&format!("Saved: {}\n", result.display())),
+        "{said}"
+    );
+    assert_eq!(size(&result), (32, 24));
+}
+
 #[test]
 fn compare_runs_each_model_and_blend_mixes_two_pictures() {
     let f = Fixture::new("cli-compare");
@@ -298,6 +336,22 @@ fn compare_runs_each_model_and_blend_mixes_two_pictures() {
         "{printed}"
     );
     assert!(f.path("out/a_upscayl_4x_two.pth.png").is_file());
+    // A model that is listed twice does not write its file twice.
+    let printed = f.ok(&[
+        "compare",
+        "-i",
+        "a.png",
+        "-o",
+        "twice",
+        "--models",
+        "one.pth,one.pth",
+        "--models-dir",
+        "m",
+    ]);
+    assert!(
+        printed.ends_with("Already run in this comparison: one.pth\n"),
+        "{printed}"
+    );
 
     let blend = [
         "blend", "--a", "a.png", "--b", "b.png", "-o", "mix", "--alpha", "25",

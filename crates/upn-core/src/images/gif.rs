@@ -7,7 +7,7 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::pipeline::{upscale_all, Item, Tick, Work};
+use super::pipeline::{upscale_all, Item, Models, Tick, Work};
 use super::{Report, Run};
 use crate::jobs::JobContext;
 use crate::output::{resolve_path, unique_path, Staged};
@@ -283,7 +283,8 @@ fn upscale_gif(
     };
     let mut run = Run::new(app, job, &mut report);
     let work = Work {
-        model: super::render::model(&run, &payload.model)?,
+        // As medium: a GIF has no effort levels.
+        models: Models::One(super::render::model(&run, &payload.model)?),
         size,
         passes: 1,
         tile: payload.tile_size,

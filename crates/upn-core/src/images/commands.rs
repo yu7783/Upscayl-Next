@@ -12,7 +12,7 @@ use serde_json::Value;
 use super::compare::{for_model, Position, MAX_PATH_UNITS};
 use super::meta::Metadata;
 use super::read::{read, Picture};
-use super::render::{execute, model, plan, render, report_saved, save_settings};
+use super::render::{execute, plan, render, report_saved, save_settings};
 use super::write::save;
 use super::{blend, face_status, names, run_batch, run_compare, trash_files};
 use super::{BlendRule, Report, Run};
@@ -25,7 +25,7 @@ use crate::types::{
     MultiModelResult, MultiModelUpscaylPayload, PassInfo, RoiRect, RoiUpscaylDonePayload,
     RoiUpscaylPayload,
 };
-use crate::{channels, App, Error, Pixels, Result};
+use crate::{channels, mix, App, Error, Pixels, Result};
 
 const PATH_TOO_LONG: &str = "The filename exceeds the maximum path length allowed by Windows. \
      Please shorten the filename or choose a different save location.";
@@ -290,7 +290,13 @@ fn region(app: &Arc<App>, out: &mut Outcome, request: &RoiUpscaylPayload) -> Res
     let image = require_image(&request.image.image_path)?;
     let job = out.start(JobKind::Interactive);
     let cropped = |error: Error| Error::Failed(format!("Failed to crop ROI region: {error}"));
-    let (mut pixels, roi, icc) = crop(read(&image).map_err(cropped)?, request.roi)?;
+    let whole = read(&image).map_err(cropped)?;
+    // "Auto" judges the whole picture, as for its result.
+    let recipes: Vec<_> = models
+        .iter()
+        .map(|id| mix::recipe(request.image.effort, id, &whole.pixels))
+        .collect();
+    let (mut pixels, roi, icc) = crop(whole, request.roi)?;
 
     let folder = app
         .temp
@@ -341,9 +347,9 @@ fn region(app: &Arc<App>, out: &mut Outcome, request: &RoiUpscaylPayload) -> Res
         let target = folder_path.join(format!("roi_{index}_{id}.{}", format.extension()));
         let start = Instant::now();
         let done = for_model(&mut run, &at, |run| {
-            let spec = model(run, id)?;
+            let recipe = &recipes[index];
             // Smaller tiles are tried without a word here.
-            let upscaled = render(run, &pixels, &spec, &one, request.double_upscale, &|_| {
+            let upscaled = render(run, &pixels, recipe, &one, request.double_upscale, &|_| {
                 String::new()
             })?;
             let saved = save(

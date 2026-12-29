@@ -20,6 +20,7 @@ mod direct;
 mod ffmpeg;
 mod files;
 mod install;
+mod mixer;
 mod pipe;
 mod prepare;
 mod probe;
@@ -33,6 +34,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::dispatch::Handler;
+use crate::effort;
 use crate::jobs::JobContext;
 use crate::types::{VideoDoneInfo, VideoProgressInfo, VideoUpscaylPayload};
 use crate::{App, Error, Result};
@@ -92,7 +94,7 @@ pub fn expected_output(app: &App, payload: &VideoUpscaylPayload) -> Result<Optio
         );
         args::output_name(
             &input,
-            &payload.model,
+            &effort::name_of(payload.effort, &payload.model),
             &size,
             payload.frame_interpolation.max(1),
             args::trim_range(start, end, duration),

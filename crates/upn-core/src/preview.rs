@@ -6,7 +6,7 @@
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::SystemTime;
 
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
@@ -15,14 +15,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::dispatch::{self, Handler};
-use crate::effort::{self, Effort};
+use crate::effort::{self, Effort, Recipe};
 use crate::jobs::{lock, JobContext, JobKind};
-use crate::models::{self, ModelSpec, Runtime};
+use crate::models::{self, Runtime};
 use crate::output::TempDir;
 use crate::pixels::bleed_transparent_pixels;
 use crate::types::ImageFormat;
 use crate::upscale::{Options, Size};
-use crate::{channels, content, family, App, Error, Pixels, Result};
+use crate::{channels, content, family, mix, App, Error, Pixels, Result};
 
 /// Input pixels around the part that only serve as context. The engine gives
 /// its tiles at most this much.
@@ -73,7 +73,7 @@ struct Answer {
     token: u64,
     path: String,
     rect: Rect,
-    /// The model that ran, which "Auto" leaves open.
+    /// The model that ran, which "Auto" leaves open; "Auto" for a mixture.
     model: String,
 }
 
@@ -83,6 +83,8 @@ struct Source {
     /// With the colours of invisible pixels taken from their neighbours.
     bled: Option<Arc<Pixels>>,
     icc: Option<Vec<u8>>,
+    /// What "Auto" sees in the picture, looked at when first needed.
+    shares: OnceLock<content::Shares>,
 }
 
 #[derive(Default)]
@@ -192,28 +194,38 @@ fn source(previews: &Previews, path: &Path) -> Result<Arc<Source>> {
         pixels: Arc::new(pixels),
         bled,
         icc,
+        shares: OnceLock::new(),
     });
     *cached = Some(source.clone());
     Ok(source)
 }
 
-/// The model for this request, refused when it would take too long.
-fn model(app: &App, id: &str, effort: Effort, source: &Source) -> Result<ModelSpec> {
-    let id = if id == family::AUTO_ID {
+/// What runs for this request, refused when it would take too long.
+fn recipe(app: &App, id: &str, effort: Effort, source: &Source) -> Result<Recipe> {
+    let recipe = if id == family::AUTO_ID {
         let p = &source.pixels;
-        effort::picture_model(effort, id, &content::look(&p.rgba, p.width, p.height))
+        let shares = source
+            .shares
+            .get_or_init(|| content::look(&p.rgba, p.width, p.height));
+        effort::picture_recipe(effort, id, shares)
     } else {
-        id.to_string()
+        Recipe::single(id)
     };
-    let spec = models::locate(&id, app.store.custom_models_path().as_deref(), &app.paths)?;
-    // Python and upscayl-bin start for seconds each time.
-    if spec.runtime != Runtime::Ncnn {
-        return Err(Error::failed(TOO_SLOW));
+    for part in &recipe.parts {
+        let custom = app.store.custom_models_path();
+        let spec = models::locate(&part.model, custom.as_deref(), &app.paths)?;
+        // Python and upscayl-bin start for seconds each time.
+        if spec.runtime != Runtime::Ncnn {
+            return Err(Error::failed(TOO_SLOW));
+        }
+        if let Err(error) = spec.graph_scale() {
+            return Err(match error {
+                Error::Unsupported(_) => Error::failed(TOO_SLOW),
+                other => other,
+            });
+        }
     }
-    match spec.graph_scale() {
-        Err(Error::Unsupported(_)) => Err(Error::failed(TOO_SLOW)),
-        other => other.map(|_| spec),
-    }
+    Ok(recipe)
 }
 
 fn render(app: &App, job: &Arc<JobContext>, request: &Request) -> Result<Answer> {
@@ -221,7 +233,8 @@ fn render(app: &App, job: &Arc<JobContext>, request: &Request) -> Result<Answer>
     let source = source(&previews, Path::new(&request.image_path))?;
     job.check()?;
     let effort = request.effort.as_str().and_then(Effort::parse);
-    let spec = model(app, &request.model, effort.unwrap_or_default(), &source)?;
+    let recipe = recipe(app, &request.model, effort.unwrap_or_default(), &source)?;
+    let custom = app.store.custom_models_path();
     let (width, height) = (source.pixels.width, source.pixels.height);
     let side = if request.double {
         MAX_SIDE_DOUBLE
@@ -245,7 +258,11 @@ fn render(app: &App, job: &Arc<JobContext>, request: &Request) -> Result<Answer>
     let passes = if request.double { 2 } else { 1 };
     for pass in 1..=passes {
         let options = Options {
-            size: Size::Native,
+            // A mixture is restored at the size of the result, as a job does.
+            size: match scale {
+                Some(scale) if mix::plain(&recipe).is_none() => Size::Scale(scale),
+                _ => Size::Native,
+            },
             tile: request.tile_size.unwrap_or(0),
             tta: request.tta_mode && pass == passes,
             gpu: request.gpu_id.clone().unwrap_or_default(),
@@ -254,9 +271,15 @@ fn render(app: &App, job: &Arc<JobContext>, request: &Request) -> Result<Answer>
         };
         let before = result;
         let from = (before.width, before.height);
-        let mut next = app
-            .upscalers
-            .picture(job, &before, &spec, &options, &mut |_| {})?;
+        let mut next = mix::picture(
+            app,
+            job,
+            &before,
+            &recipe,
+            custom.as_deref(),
+            &options,
+            &mut |_| {},
+        )?;
         if transparent && source.bled.is_some() {
             let alpha = if pass == 1 {
                 crop(&source.pixels, around)?
@@ -289,7 +312,10 @@ fn render(app: &App, job: &Arc<JobContext>, request: &Request) -> Result<Answer>
         token: request.token,
         path: path.to_string_lossy().into_owned(),
         rect: part,
-        model: spec.id,
+        model: match recipe.parts.as_slice() {
+            [part] => part.model.clone(),
+            _ => request.model.clone(),
+        },
     })
 }
 

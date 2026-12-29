@@ -5,12 +5,12 @@ use std::path::{Path, PathBuf};
 
 use super::comic::{count_pages, extract_pages, write_comic, Limits};
 use super::names;
-use super::pipeline::{upscale_all, Item, Tick, Work};
+use super::pipeline::{upscale_all, Item, Models, Tick, Work};
 use super::render;
 use super::{Report, Run};
 use crate::output::{path_key, resolve_output, resolve_path, ResolveOptions, Resolved};
 use crate::types::{BatchUpscaylPayload, FolderProgressInfo, ImageFormat};
-use crate::{Error, Result};
+use crate::{mix, Error, Result};
 
 #[derive(Debug, Default)]
 struct Folder {
@@ -402,7 +402,14 @@ fn batch(run: &mut Run, settings: &BatchUpscaylPayload, flat: bool) -> Result<Pa
     }
 
     let passes = if settings.double_upscale { 2 } else { 1 };
-    let model = render::model(run, &image.model)?;
+    let models = if mix::mixes(image.effort, &image.model) {
+        Models::Mixture {
+            effort: image.effort,
+            custom: run.models_dir.clone(),
+        }
+    } else {
+        Models::One(render::model(run, &image.model)?)
+    };
     // Preferably on the output volume.
     let beside = base.join(".upscayl-tmp");
     let temp = if std::fs::create_dir_all(&beside).is_ok() {
@@ -411,7 +418,7 @@ fn batch(run: &mut Run, settings: &BatchUpscaylPayload, flat: bool) -> Result<Pa
         run.app.paths.temp.clone()
     };
     let work = Work {
-        model,
+        models,
         size: render::size(image),
         passes,
         tile: image.tile_size,

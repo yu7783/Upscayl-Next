@@ -55,7 +55,10 @@ fn auto_takes_the_light_model_with_low_effort_only() {
     .save(&picture)
     .unwrap();
     let source = source(&Previews::default(), &picture).unwrap();
-    let taken = |id: &str, effort| model(&app, id, effort, &source).unwrap().id;
+    let taken = |id: &str, effort| {
+        let recipe = recipe(&app, id, effort, &source).unwrap();
+        recipe.parts[0].model.clone()
+    };
     assert_eq!(taken(family::AUTO_ID, Effort::Low), "upscayl-lite-4x");
     assert_ne!(taken(family::AUTO_ID, Effort::Medium), "upscayl-lite-4x");
     assert_eq!(taken("digital-art-4x", Effort::Low), "digital-art-4x");
@@ -104,11 +107,12 @@ fn a_part_equals_the_same_place_of_the_whole_result() {
     })
     .save(&picture)
     .unwrap();
-    for (model, tta) in [
-        ("realesr-animevideov3-x2", false),
-        ("orca-sr-core-x2", true),
+    for (token, model, tta, effort) in [
+        (1, "realesr-animevideov3-x2", false, Effort::Medium),
+        (2, "orca-sr-core-x2", true, Effort::Medium),
+        // A mixture with its restoration.
+        (3, family::AUTO_ID, false, Effort::High),
     ] {
-        let spec = models::locate(model, None, &app.paths).unwrap();
         let (pixels, _) = read(&picture).unwrap();
         let job = app.jobs.start(JobKind::Interactive);
         let options = Options {
@@ -116,12 +120,11 @@ fn a_part_equals_the_same_place_of_the_whole_result() {
             tta,
             ..Options::default()
         };
-        let whole = app
-            .upscalers
-            .picture(&job, &pixels, &spec, &options, &mut |_| {})
-            .unwrap();
+        let recipe = mix::recipe(effort, model, &pixels);
+        let whole =
+            mix::picture(&app, &job, &pixels, &recipe, None, &options, &mut |_| {}).unwrap();
         app.jobs.finish(&job);
-        let request = json!({"token": if tta { 2 } else { 1 }, "imagePath": picture,
+        let request = json!({"token": token, "imagePath": picture, "effort": effort,
             "model": model, "scale": "2", "ttaMode": tta,
             "rect": {"x": 60, "y": 40, "width": 70, "height": 50}});
         let answer = app.invoke(channels::PREVIEW_REGION, request).unwrap();
@@ -139,6 +142,9 @@ fn a_part_equals_the_same_place_of_the_whole_result() {
             .max()
             .unwrap();
         println!("{model} tta={tta}: largest difference {worst}");
-        assert!(worst <= 2, "{model} tta={tta}: {worst}");
+        // The large 4x models see further than the context of a part: they
+        // alone differ by up to 3.
+        let allowed = if effort.mixes() { 3 } else { 2 };
+        assert!(worst <= allowed, "{model} tta={tta}: {worst}");
     }
 }

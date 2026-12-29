@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
+use crate::effort::{Effort, VideoPlan};
 use crate::family::{self, Members};
 use crate::jobs::{lock, JobContext};
 use crate::models::ModelSpec;
@@ -61,6 +62,8 @@ pub(super) fn manifest_of(payload: &VideoUpscaylPayload) -> VideoSessionManifest
         trim_end_seconds: payload.trim_end_seconds,
         color_pipeline: Some(1),
         differential: Some(payload.differential.clone()),
+        // Medium is what a session without it is.
+        effort: (payload.effort != Effort::Medium).then(|| payload.effort.id().to_string()),
         ..Default::default()
     }
 }
@@ -96,6 +99,7 @@ pub(super) fn payload_of(manifest: &VideoSessionManifest) -> VideoUpscaylPayload
         trim_start_seconds: manifest.trim_start_seconds,
         trim_end_seconds: manifest.trim_end_seconds,
         resumable: true,
+        effort: effort_of(manifest),
         differential: manifest
             .differential
             .clone()
@@ -104,22 +108,38 @@ pub(super) fn payload_of(manifest: &VideoSessionManifest) -> VideoUpscaylPayload
     }
 }
 
+/// The effort that a session was started with.
+pub(super) fn effort_of(manifest: &VideoSessionManifest) -> Effort {
+    let saved = manifest.effort.as_deref().and_then(Effort::parse);
+    saved.unwrap_or_default()
+}
+
 /// Identifies the files of a model, so that a session is not finished with
-/// another one.
-pub(super) fn model_hash(model: &ModelSpec, members: Option<&Members>) -> String {
+/// another one. `level` is set when the effort changes what the frames are made
+/// of, with the second model when it takes part.
+pub(super) fn model_hash(
+    model: &ModelSpec,
+    members: Option<&Members>,
+    level: Option<(Effort, VideoPlan, Option<&ModelSpec>)>,
+) -> String {
     let mut hash = Sha256::new();
-    let name = model.ncnn_name();
-    let own = [
-        format!("{name}.param"),
-        format!("{name}.bin"),
-        model.id.clone(),
-    ];
-    let mixed = members.map(family::files).unwrap_or_default();
-    for file in own
+    let files = |model: &ModelSpec| {
+        let name = model.ncnn_name();
+        [
+            format!("{name}.param"),
+            format!("{name}.bin"),
+            model.id.clone(),
+        ]
         .map(|file| model.dir.join(file))
-        .into_iter()
-        .chain(mixed)
-    {
+    };
+    let mut all = files(model).to_vec();
+    all.extend(members.map(family::files).unwrap_or_default());
+    if let Some((effort, plan, second)) = level {
+        let text = format!("{} {} {}", effort.id(), plan.anime, plan.mirror);
+        hash.update(text.as_bytes());
+        all.extend(second.into_iter().flat_map(files));
+    }
+    for file in all {
         let Ok(mut file) = std::fs::File::open(file) else {
             continue;
         };

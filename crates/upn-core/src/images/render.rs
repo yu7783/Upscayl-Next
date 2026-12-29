@@ -1,4 +1,4 @@
-//! One picture through a model, once or twice, and the single and double
+//! One picture through its models, once or twice, and the single and double
 //! upscale of the main button.
 
 use std::path::{Path, PathBuf};
@@ -8,11 +8,12 @@ use super::names;
 use super::read::{read, Picture};
 use super::write::{save, Save, Saved};
 use super::{Report, Run};
+use crate::effort::Recipe;
 use crate::models::{self, ModelSpec};
 use crate::output::{resolve_output, resolve_path, ResolveOptions, Resolved};
 use crate::types::{ImageFormat, ImageUpscaylPayload};
 use crate::upscale::{Options, Progress, Size};
-use crate::{App, Error, Pixels, Result};
+use crate::{mix, App, Error, Pixels, Result};
 
 /// The size that the settings choose.
 pub(crate) fn size(settings: &ImageUpscaylPayload) -> Size {
@@ -39,12 +40,12 @@ pub(crate) fn model(run: &Run, id: &str) -> Result<ModelSpec> {
     models::locate(id, run.models_dir.as_deref(), &run.app.paths)
 }
 
-/// The picture through the model, one or two passes. `retry` gives the warning
+/// The picture as the recipe says, one or two passes. `retry` gives the warning
 /// for a smaller tile size.
 pub(crate) fn render(
     run: &mut Run,
     image: &Pixels,
-    model: &ModelSpec,
+    recipe: &Recipe,
     settings: &ImageUpscaylPayload,
     double: bool,
     retry: &dyn Fn(u32) -> String,
@@ -73,10 +74,12 @@ pub(crate) fn render(
         let app = run.app;
         let job = run.job;
         let report = &mut *run.report;
-        let next = app.upscalers.picture(
+        let next = mix::picture(
+            app,
             job,
             result.as_ref().unwrap_or(image),
-            model,
+            recipe,
+            run.models_dir.as_deref(),
             &options,
             &mut |progress| match progress {
                 Progress::Fraction(f) => report(Report::Progress(f)),
@@ -169,9 +172,9 @@ pub(crate) fn execute(
             reused: true,
         });
     }
-    let model = model(run, &settings.model)?;
     let Picture { pixels, meta } = read(&plan.image)?;
-    let result = render(run, &pixels, &model, settings, plan.double, &|tile| {
+    let recipe = mix::recipe(settings.effort, &settings.model, &pixels);
+    let result = render(run, &pixels, &recipe, settings, plan.double, &|tile| {
         format!(
             "The GPU ran out of memory (vk Allocated memory failed). \
              Retrying with a smaller tile size ({tile}px)..."
@@ -222,4 +225,41 @@ pub fn run_image(run: &mut Run, settings: &ImageUpscaylPayload) -> Result<ImageD
 pub fn run_double(run: &mut Run, settings: &ImageUpscaylPayload) -> Result<ImageDone> {
     let plan = plan(run.app, settings, true);
     execute(run, settings, plan)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::effort::Effort;
+    use crate::testing::{self, TempFolder};
+
+    #[test]
+    fn a_level_keeps_only_its_own_result() {
+        let folder = TempFolder::new("effort-names");
+        let (app, _host) = testing::app(folder.path());
+        let settings = ImageUpscaylPayload {
+            image_path: folder.path().join("in.png").to_string_lossy().into_owned(),
+            output_path: folder.path().to_string_lossy().into_owned(),
+            model: "orca-sr-auto-x2".into(),
+            effort: Effort::High,
+            ..Default::default()
+        };
+        // Results of medium (the resolved model) and of xhigh.
+        for name in ["digital-art-4x", "orca-sr-auto-x2", "orca-sr-auto-x2-xhigh"] {
+            let file = folder.path().join(format!("in_upscayl_4x_{name}.png"));
+            std::fs::write(file, "x").unwrap();
+        }
+        let high = plan(&app, &settings, false);
+        assert!(!high.out.reuse);
+        assert!(high
+            .out
+            .file
+            .ends_with("in_upscayl_4x_orca-sr-auto-x2-high.png"));
+        std::fs::write(&high.out.file, "x").unwrap();
+        assert!(plan(&app, &settings, false).out.reuse);
+        assert_eq!(
+            names::batch_folder(&settings, ImageFormat::Png),
+            "upscayl_png_orca-sr-auto-x2-high_4x"
+        );
+    }
 }

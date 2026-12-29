@@ -31,6 +31,8 @@ struct Analysis {
     /// The share of that kind.
     confidence: f32,
     suggested_model: String,
+    /// The models that will run.
+    models: Vec<String>,
     /// "clear" or "mixed".
     reason: &'static str,
     shares: [f32; 3],
@@ -63,8 +65,23 @@ fn analysis(shares: Shares, video: bool, effort: Effort) -> Analysis {
             effort::picture_model(effort, family::AUTO_ID, &shares)
         },
         reason: if confidence >= 0.65 { "clear" } else { "mixed" },
+        models: models(shares, video, effort),
         shares: [shares.real, shares.anime, shares.text],
     }
+}
+
+/// The ids that "Auto" runs for this content.
+fn models(shares: Shares, video: bool, effort: Effort) -> Vec<String> {
+    if !video {
+        let recipe = effort::picture_recipe(effort, family::AUTO_ID, &shares);
+        return recipe.parts.into_iter().map(|part| part.model).collect();
+    }
+    let mut ids = vec![family::CORE_ID.to_string()];
+    let plan = effort::video_plan(effort, family::AUTO_ID);
+    if plan.anime > 0 && shares.anime >= effort::DRAWN_SCENE {
+        ids.push(effort::ANIME_VIDEO_ID.to_string());
+    }
+    ids
 }
 
 fn picture(path: &Path) -> Result<Shares> {
@@ -146,17 +163,23 @@ fn analyze(app: &Arc<App>, payload: Value) -> std::result::Result<Value, String>
     } else {
         picture(path)
     };
+    // A GIF is upscaled as with medium effort.
+    let gif = path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("gif"));
     let effort = payload["effort"].as_str().and_then(Effort::parse);
+    let effort = effort.filter(|_| !gif).unwrap_or_default();
     let shares = shares.map_err(|e| e.to_string())?;
-    dispatch::answer(analysis(shares, video, effort.unwrap_or_default()))
+    dispatch::answer(analysis(shares, video, effort))
 }
 
 /// The bundled model that "Auto" takes for a picture, or for the pictures of a
 /// folder.
 pub fn picture_model(path: &Path, effort: Effort) -> Result<String> {
-    // Low takes the same model for everything: nothing to look at, and a file
+    // Low takes the same model for everything, and the levels above medium look
+    // at each picture when it is upscaled: nothing to look at here, and a file
     // that cannot be read changes nothing.
-    let shares = if effort == Effort::Low {
+    let shares = if effort != Effort::Medium {
         Ok(Shares {
             real: 0.0,
             anime: 0.0,
@@ -248,6 +271,31 @@ mod tests {
             "upscayl-lite-4x"
         );
         assert_eq!(medium, picture_model(&file, Effort::Medium).unwrap());
+        // Above medium "Auto" stays and the models are named.
+        let models = |effort: &str| {
+            let payload = json!({"path": file, "effort": effort});
+            app.invoke(channels::ANALYZE_MEDIA, payload).unwrap()["models"].clone()
+        };
+        for effort in ["high", "xhigh"] {
+            assert_eq!(suggested(json!(effort)), family::AUTO_ID);
+        }
+        assert_eq!(models("medium"), json!([medium]));
+        assert_eq!(models("high"), json!(["upscayl-standard-4x"]));
+        assert_eq!(models("low"), json!(["upscayl-lite-4x"]));
+    }
+
+    #[test]
+    fn videos_name_the_drawing_model_only_for_drawings() {
+        let shares = |anime| Shares {
+            real: 1.0 - anime,
+            anime,
+            text: 0.0,
+        };
+        let core = "orca-sr-core-x2";
+        let drawn = models(shares(0.8), true, Effort::High);
+        assert_eq!(drawn, [core, effort::ANIME_VIDEO_ID]);
+        assert_eq!(models(shares(0.8), true, Effort::Medium), [core]);
+        assert_eq!(models(shares(0.3), true, Effort::XHigh), [core]);
     }
 
     /// Grain, which medium effort does not give to the light model. The same as

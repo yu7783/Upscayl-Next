@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use super::names;
 use super::read::{read, Picture};
-use super::render::{model, render, report_saved, save_settings};
+use super::render::{render, report_saved, save_settings};
 use super::write::save;
 use super::{Report, Run};
 use crate::output::{path_key, resolve_output, resolve_path, ResolveOptions};
@@ -14,7 +14,7 @@ use crate::types::{
     ItemStatus, MultiModelProgressInfo, MultiModelResult, MultiModelTrashPayload,
     MultiModelTrashResult, MultiModelUpscaylPayload, TrashFailure,
 };
-use crate::{Error, Result};
+use crate::{mix, Error, Result};
 
 /// Windows cannot open longer paths everywhere.
 pub(crate) const MAX_PATH_UNITS: usize = 255;
@@ -139,11 +139,11 @@ pub fn run_compare(
         } else {
             let start = Instant::now();
             let done = for_model(run, &at, |run| {
-                let spec = model(run, id)?;
+                let recipe = mix::recipe(one.effort, id, &pixels);
                 let upscaled = render(
                     run,
                     &pixels,
-                    &spec,
+                    &recipe,
                     &one,
                     settings.double_upscale,
                     &|tile| {
