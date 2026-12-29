@@ -4,30 +4,44 @@
 
 ## 確認できていること・いないこと
 
-確認できていること（詳しくは[V3_PARITY.md](V3_PARITY.md)）:
+確認できていること（詳しくは[V3_PARITY.md](V3_PARITY.md)。**どれもEffortを入れる前のコードでの結果**）:
 - 自動テストと、ZIPを展開した版の操作（このPC、GTX 1660 SUPER、小さい素材）
 - 5625Uで、720p・900コマの動画がファイル完成まで231.5秒（目標300秒以内）。画像を含む実測値は[V3_HANDOVER.md](V3_HANDOVER.md)
 - コミット`cab7a5f`で、「Engine」と、Setupの試験を含む「Build for Windows」（2.1.1と2.1.2からの更新、使用中のファイルがあるときの巻き戻し、削除、新規導入）
 
 確認できていないこと:
-- [ ] Orca AutoのEffort（追加の依頼、未着手）を入れたあとの、全部の試験
+- [ ] Orca AutoのEffort（[V3_EFFORT.md](V3_EFFORT.md)）を入れたあとの、全部の試験（下の「Effortの確認」と手順4・5）
 - [ ] 公開した版からの、実際のアプリ内更新（公開するまで試せません。2.1.2は下書きとプレリリースを見ません）
 - [ ] IntelのGPU、複数GPU
 - [ ] 本物のGFPGAN、Pythonモデル、FFmpegの導入、モデルのダウンロード
 - [ ] 英語と日本語以外の画面
 
+## Effortの確認
+
+- [ ] `cargo test --release --workspace`、`cargo clippy --release --all-targets -- -D warnings`、画面のテスト（`tests/*.cjs`）。GPUを使う動画の試験は分けて流す
+- [ ] Mediumの結果、ファイル名、途中の作業の再開が、Effortの前と同じ
+- [ ] 画像: 写真、イラスト、文字をLow / Medium / High / XHighで1枚ずつ。フォルダー一括とプレビューも
+- [ ] 動画: アニメ調と実写をMedium / High / XHighで。停止と再開も
+- [ ] コマンドラインの`--effort`
+- [ ] 画面: 日本語と英語で欄の名前が「Effort」、XHighで注意の文、動画の欄にLowがない。600（最小の窓）/ 768 / 1440の幅
+- [ ] 5625Uで段階ごとの時間を測り、[V3_HANDOVER.md](V3_HANDOVER.md)の表を埋める
+- [ ] 本物の写真、イラスト、2Dアニメで、目で比べる
+
 ## 手順
 
 1. [ ] README（日英）と[RELEASE_NOTES_v3.0.0.md](../RELEASE_NOTES_v3.0.0.md)を読む。
+   ブランチ`docs/nc-models`の変更を取り込み、[V3_EFFORT.md](V3_EFFORT.md)の最後の「リリースノート用の文」を入れる。
 2. [x] Electron版の削除（`electron/`、`cli/`、`installer/`、`flatpak/`、macOS用の設定、`package.json`の`build`・`main`・Electronの依存）。
    コミットの前に `cargo test --release --workspace` を実行する。2.1.2の更新テスト（`scripts/test-update.cjs`）はタグ`v2.1.2`のコードを読むので、そのまま動く。
 3. [x] 版を`3.0.0`にする: `Cargo.toml`（`[workspace.package]`）、`package.json`、`package-lock.json`。
    `cargo update --workspace`で`Cargo.lock`も合わせる。`node scripts/list-licenses.cjs --check`が通ることを確認する。
-4. [ ] ブランチ`claude/loving-newton-y1apug`で、GitHubのActionsの「Engine」と「Build for Windows」（Run workflow）が成功することを確認する。
-   `cab7a5f`では成功。アプリのコードを変えたら、やり直す。
+4. [ ] **GitHub Supportがリポジトリをフォークのネットワークから切り離し終わるまで、push、タグ、リリースをしない。**
+   終わったらpushして、ブランチ`claude/loving-newton-y1apug`で、GitHubのActionsの「Engine」と「Build for Windows」（Run workflow）が成功することを確認する。
+   `cab7a5f`では成功。Effortでアプリのコードを変えたが、新しいコミットのCIはまだ実行していない。
 5. [ ] 「Build for Windows」の成果物`windows-build`を自分のPCで試す。起動、画像1枚、動画1本、設定の引き継ぎ。
    2.1.2のダウンローダー版があれば、ZIPを上書き展開して起動し、設定が残ることを確認する。
-6. [x] 5625UのPCで速さを測る（900コマの動画と、720pの画像1枚）。動画は達成。画像は標準とイラスト向けが10秒に届かないが、そのまま出すと決めた。リリースノートに実測値を載せた。
+6. [ ] 5625UのPCで速さを測る（900コマの動画と、720pの画像1枚）。動画は達成。画像は標準とイラスト向けが10秒に届かないが、そのまま出すと決めた。リリースノートに実測値を載せた。
+   Effortを入れる前の値なので、Mediumをもう一度測る。
 7. [ ] mainに統合する。mainのREADMEは3.0.0の名前を指すので、統合から公開までを空けない。
 8. [ ] タグ`v3.0.0`をpushする。ワークフローがテストして、**下書き**のリリースを作る。
 9. [ ] 下書きを確認する。

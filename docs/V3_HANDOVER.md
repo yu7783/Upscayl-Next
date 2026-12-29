@@ -1,6 +1,6 @@
 # V3.0.0 引継書
 
-2026-12-29 16時時点。計画の全体は[V3_PLAN.md](V3_PLAN.md)、この文書は「今どこにいて、次に何をするか」。
+2026-12-29 夜の時点。計画の全体は[V3_PLAN.md](V3_PLAN.md)、この文書は「今どこにいて、次に何をするか」。
 **作業ブランチは`claude/loving-newton-y1apug`**（mainには未統合）。
 
 ## 決まっていること（ユーザーの指示）
@@ -11,7 +11,9 @@
 - 目標に届かないときは、実測値を見せて相談してから進める
 - プルリクエストは頼まれるまで作らない。mainへの統合、タグ、公開はユーザーが行う
 - 画像の標準モデルとイラスト向けモデルが10秒を超える件は、**今の速度のままでよい**（2026-12-29、実測値を見せて確認済み）
-- **「Orca Auto」にEffortを追加する**。複数のモデルを回し、混ぜるところまで自動にする（2026-12-29の依頼。未着手）
+- 「Orca Auto」にEffortを追加する（2026-12-29の依頼。実装済み）。段階はLow / Medium / High / XHighの4つ、画像と動画の両方。選択欄の名前は日本語でも「Effort」
+- XHighは時間度外視。変化が少なくてもよい。選んだときは「時間は数倍程度に伸びるが、完成度はそこまで上がらない」という注意だけを出す
+- **今はpush、タグ、リリースをしない**（下の「GitHubは保留中」）
 
 ## 今の状態
 
@@ -26,7 +28,12 @@
 | 配布 | `scripts/package-windows.ps1`とワークフロー「Build for Windows」。3.0のダウンローダーは作らない |
 | 版の番号 | `3.0.0`（未公開。タグなし） |
 | `cab7a5f`のGitHub上の試験 | 「Engine」（run 52402988771）と「Build for Windows」（run 52402987338）が全部合格。Setupの更新・巻き戻し・削除・新規導入を含む。成果物は`windows-build` |
-| Orca AutoのEffort | 未着手。コードは1行も書いていない。下の「次にやること」の1 |
+| Orca AutoのEffort | 実装済み（画像、動画、コマンドライン、画面）。中身と根拠は[V3_EFFORT.md](V3_EFFORT.md) |
+| Effortを入れたコミットのCI | 「Engine」「Build for Windows」は**未実行**（push保留のため） |
+| 最後のコミットでの全テストと画面の確認 | 未確認 |
+
+### GitHubは保留中
+GitHub Supportが、このリポジトリをフォークのネットワークから切り離す作業をする。終わるまで、push、タグ、リリースをしないよう利用者にお願いしている。
 
 ## 計測結果（5625U、720p → 1440p、拡大処理のみ）
 
@@ -55,6 +62,17 @@
 - 届かない2つは内部で4倍に拡大してから縮めるため、x2でも速くならない
 - 画像の「自動」は、写真で`upscayl-standard-4x`、イラストで`digital-art-4x`、文字で`upscayl-lite-4x`を選ぶ
 
+### Effortの段階ごとの時間（5625U、720p → 1440p）
+
+| 段階 | 写真1枚 | イラスト1枚 | 文字1枚 | 動画 30秒（実写） | 動画 30秒（アニメ調） |
+| --- | --- | --- | --- | --- | --- |
+| Low | 測定中 | 測定中 | 測定中 | Mediumと同じ | Mediumと同じ |
+| Medium | 測定中 | 測定中 | 測定中 | 測定中 | 測定中 |
+| High | 測定中 | 測定中 | 測定中 | 測定中 | 測定中 |
+| XHigh | 測定中 | 測定中 | 測定中 | 測定中 | 測定中 |
+
+速度の目標（画像10秒、動画300秒）は、Effortの前の動き（Medium）で確かめたもの。
+
 ## 動画用x2モデルの画質
 `orca-sr-core-x2`は、仕上げ学習の結果を元のモデルに50%混ぜたもの。未使用の映像16本で今の`animevideov3-x2`と比べた（圧縮はH.264 crf 23、強い圧縮はcrf 32）。`sharp`は元の映像の輪郭の強さを1.0とした値。
 
@@ -72,41 +90,24 @@
 
 ## 次にやること
 
-### 1. Orca AutoにEffortを追加する（ユーザーの依頼）
-
-依頼の言葉は「Orca AutoにEffort追加して 複数モデル回してミキシングとかも自動で」。以下の段階と混ぜ方は**設計案で、ユーザーには未確認、画質も未検証**。
-
-| 段階 | 画像 | 動画 |
-| --- | --- | --- |
-| 低 | `upscayl-lite-4x`だけ | `orca-sr-core-x2`だけ |
-| 中（初期値。今と同じ動き） | 内容に合う1つ | `orca-sr-core-x2`だけ |
-| 高 | 内容に合う2つを混ぜる | アニメ調の場面だけ`realesr-animevideov3-x2`を混ぜる |
-| 最高 | 3つを混ぜる | 高に加えて、左右反転の結果とも平均する |
-
-- 画像の混ぜ方の案: 部分ごとに内容（`content::look`と同じ考え方）で重みを決め、各結果を縮小して元画像とのずれが大きいモデルの重みを下げる。単純な平均はぼけやすい
-- 動画の重みは場面ごとに一定にする。画素ごとに変えると、ちらつくおそれがある。実写の場面ではCoreだけを回せば遅くならない。アニメ調の場面は5625Uで1コマ約1.3秒の見込み（0.2＋1.06秒）
-- 圧縮の強いアニメ調は`animevideov3`のほうがきれいという結果（上の表）が、動画で混ぜる根拠。実写で混ぜる根拠はまだない
-- 混ぜるモデルは、出力の大きさ（x2とx4）をそろえてから混ぜる
-
-進め方:
-1. 先に混ぜ方を実験する。各モデルの結果をコマンドラインで作り、Pythonで混ぜて、1つだけの場合とPSNR、輪郭の強さ、見た目を比べる。**よくならない段階は作らず、結果をユーザーに見せる**
-2. 段階の型と「内容→回すモデルと重み」を決める部分を、`crates/upn-core/src/effort.rs`（新規の案）にまとめてから、画像・動画・画面に分けて実装する
-3. 720pで実測し、時間予測、日英の説明、全言語の文言、テストを足す
-4. アプリが変わるので、「Engine」と「Build for Windows」をもう一度合格させる
-
-関係するコード:
-- 選択と混合: `crates/upn-core/src/family.rs`（`AUTO_ID`、`Mix`は重みの混合で、同じ形のモデル専用）、`models.rs`の`resolve_picture_model`、`content.rs`、`content_request.rs`
-- 実行: `upscale.rs`（`Upscalers::picture`、`Frames`）、`gpu.rs`（読み込んだまま保つモデルは3つまで）、`images/render.rs`、`images/pipeline.rs`、`preview.rs`の`model`、`images/blend.rs`（2枚を混ぜる既存の機能）
-- 動画: `video/run.rs`（`auto`と`members`）、`video/direct.rs`の`judge`（場面ごとの判定）、`video/work.rs`、`video/files.rs`、`video/session.rs`（再開する作業にもEffortを保存する）
-- 時間予測: `estimate.rs`。コマンドライン: `crates/upn-cli/src/parser.rs`、`commands.rs`の`picture_model`
-- 画面: `common/orca.ts`（`videoAutoOffered`は専用モデルがあるときだけ動画のAutoを出す。Effortを入れるなら常に出す）、`renderer/components/sidebar/index.tsx`の`pictureModel`、`renderer/components/hooks/use-image-estimate.ts`、`renderer/components/orca/`、`common/recipe-helpers.ts`（レシピ）、`renderer/locales/`の全言語。作る前に[DESIGN.md](../DESIGN.md)を読む
+### 1. GitHubの作業の完了を待つ
+GitHub Supportの切り離しが終わったら、ブランチをpushして「Engine」と「Build for Windows」を通す。
 
 ### 2. リリースまで
-[V3_RELEASE_CHECKLIST.md](V3_RELEASE_CHECKLIST.md)の順に進める。Effortを入れたら、4番の試験をやり直す。
+[V3_RELEASE_CHECKLIST.md](V3_RELEASE_CHECKLIST.md)の順に進める。Effortを入れたので、4番と5番の試験はやり直し。
+リリースノートの文は[V3_EFFORT.md](V3_EFFORT.md)の最後にある（未反映。ブランチ`docs/nc-models`の変更と合わせる）。
 
 ### 3. 測っていないもの
 - 5625Uで、ハードウェア符号化を使った動画の時間
 - IntelのGPU
+- Effortの段階ごとの時間（上の表）
+
+## 分かっている限界（Effort）
+- 画質の試験の入力はバイキュービック縮小とJPEG q60などで作っていて、色の補正に有利。ほかの縮め方では効果が小さい
+- 描かれた動画の素材は試験用の2本と漫画のパンだけ。本物の2Dアニメでは未確認
+- 人の目での比較はしていない
+- 写真はXHighでもHighと同じ処理
+- 実験のスクリプトは`target/effort`にあるだけで、Gitに入っていない
 
 ### 4. リリースのあとの候補
 - エンジンの最適化: 3x3のWinograd、最近傍2倍と直後の畳み込みの統合
@@ -143,6 +144,7 @@ cargo run --release --example upscale -p upn-engine -- resources/models upscayl-
 ### 開発用PCでの注意
 - 本物のV2が入っている。Setup、アンインストーラー、レジストリや本物の`%APPDATA%\Upscayl-Next`への書き込みは試さない。試験は`UPN_DATA_DIR`を指定して行い、Setupの試験はGitHubのランナーで行う
 - GPUに20秒を超える連続負荷をかけない
+- 2026-12-29はGPUの試験中にドライバーのリセットが3回以上起きた。1回は試験を142秒続けて流したあと。**動画の試験は分けて流す**
 - 2026-12-29の早朝からPowerShellが応答しないことがあった（原因不明）。再起動をすすめる予定
 - `media/`は以前からある未追跡のフォルダー。コミットしない
 

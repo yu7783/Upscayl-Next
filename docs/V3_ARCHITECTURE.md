@@ -70,10 +70,31 @@ picks a model by name always gets exactly that model.
   The mixture changes only at a scene cut, never within a scene, which would
   flicker. It depends only on the decoded frames, so that a resumed video gets
   the same mixtures. Without the member files the general model is used alone.
-- **Pictures** choose one of the bundled models, because their weights have
-  different origins and cannot be mixed.
+- **Pictures** choose one of the bundled models. Their weights have different
+  origins and cannot be mixed; at the higher efforts their results are.
 - The page shows which models were used. A member is only bundled if it beats the
   general model in its own field without more flicker (`training/README.md`).
+
+#### Effort
+
+How much "Automatic" may do: low, medium (default), high, xhigh. It never
+touches a model that was chosen by name. Recipes and measurements are in
+[V3_EFFORT.md](V3_EFFORT.md).
+
+- `effort` holds the recipes and is the only place that says what runs. Low and
+  medium are one model; medium is what "Automatic" did before, with the same
+  file names and session hashes.
+- **Pictures** (`mix`): at high and xhigh the job keeps the id of "Automatic"
+  and each picture is judged on its own. The results of the parts are summed by
+  weight (16 bits, weights add up to 256), so only one result is held besides
+  the sums. Then half of the blurred difference to the input is given back.
+  Picture jobs and both previews use the same function.
+- **Videos** (`video::mixer`): every model, and every mirrored run, has its own
+  `Frames`, so that each still computes only what changed. Drawn scenes, decided
+  at the scene start, get a quarter of `realesr-animevideov3-x2`; other scenes
+  run the general model and get the difference back without blur. XHigh also
+  runs the mirrored frame. A session stores its effort.
+- Results of high and xhigh carry the level in their name.
 
 ### Files
 
@@ -106,6 +127,6 @@ its LevelDB; the original stays.
 | --- | --- | --- |
 | `UI_SETTINGS_GET` / `UI_SETTINGS_SET` | invoke | -> `{key: string}` / `{key, value: string or null}`; key null clears |
 | `PREVIEW_REGION` | invoke | `{token, imagePath, rect, model, scale, tileSize, ttaMode, gpuId}` -> `{token, path, rect}` or null when a newer token replaced it |
-| `ANALYZE_MEDIA` | invoke | `{path}` -> `{kind: "photo"/"anime"/"text", confidence, suggestedModel, reason}` |
-| `ESTIMATE_TIME` | invoke | `{kind: "image"/"video", width, height, count, model, scale, double, tta, gpuId}` -> `{seconds, measured}` or null |
+| `ANALYZE_MEDIA` | invoke | `{path, effort}` -> `{kind: "photo"/"anime"/"text", confidence, suggestedModel, models, reason}`; `models` are the ids that will run |
+| `ESTIMATE_TIME` | invoke | `{kind: "image"/"video", width, height, count, model, scale, double, tta, gpuId, effort, shares}` -> `{seconds, measured}` or null |
 | `VIDEO_SEGMENT` | event | `{sessionId, index, path, startSeconds, durationSeconds, playable}` |
