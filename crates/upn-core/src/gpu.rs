@@ -232,6 +232,25 @@ impl State {
         }
     }
 
+    /// Free the work buffers of all other models, which stay loaded. Each
+    /// model of a mixture would else keep its own, several GB together.
+    pub(crate) fn release_others(&mut self, model: &ModelSpec) {
+        let name = model.ncnn_name();
+        for (key, upscaler, _) in &mut self.models {
+            if key.dir != model.dir || key.name != name {
+                upscaler.release();
+            }
+        }
+    }
+
+    /// The loaded models, the latest last, and whether each holds work buffers.
+    pub(crate) fn allocated(&self) -> Vec<(String, bool)> {
+        self.models
+            .iter()
+            .map(|(key, upscaler, _)| (key.name.clone(), upscaler.allocated()))
+            .collect()
+    }
+
     /// Free the other models, after the GPU ran out of memory.
     pub(crate) fn keep_only_last(&mut self) -> bool {
         let others = self.models.len().saturating_sub(1);

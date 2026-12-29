@@ -23,6 +23,7 @@ const EffortSelect = ({
   const t = useTranslation();
   const [chosen, setEffort] = useAtom(video ? videoEffortAtom : effortAtom);
   const effort = keptGif ? DEFAULT_EFFORT : chosen;
+  const off = disabled || keptGif;
   const name = video ? "video-effort" : "effort";
   const levels: readonly Effort[] = video ? VIDEO_EFFORT_LEVELS : EFFORT_LEVELS;
   // XHigh only cautions: much more time for little gain. A kept GIF says why
@@ -36,7 +37,7 @@ const EffortSelect = ({
   return (
     <fieldset
       className="mt-2 flex flex-col gap-1.5 text-xs"
-      disabled={disabled || keptGif}
+      disabled={off}
       aria-describedby={`${name}-help`}
     >
       <legend className="mb-1 text-base-content/80">{t("EFFORT.TITLE")}</legend>
@@ -54,11 +55,20 @@ const EffortSelect = ({
               type="radio"
               name={name}
               value={level}
-              className="radio-primary radio radio-xs"
+              className="radio-primary radio radio-xs disabled:checked:opacity-70"
               checked={effort === level}
               onChange={() => setEffort(level)}
             />
-            <span className="font-medium">
+            {/* While off, the chosen level stays readable and stands out. */}
+            <span
+              className={
+                !off
+                  ? "font-medium"
+                  : effort === level
+                    ? "font-bold"
+                    : "font-medium opacity-50"
+              }
+            >
               {t(`EFFORT.${EFFORT_KEYS[level]}`)}
             </span>
           </label>

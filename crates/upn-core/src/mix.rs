@@ -77,6 +77,7 @@ pub fn picture(
     for (n, part) in recipe.parts.iter().enumerate() {
         job.check()?;
         let spec = locate(&part.model)?;
+        app.upscalers.release_others(job, &spec, &options.gpu)?;
         let own = Options {
             tta: options.tta || part.tta,
             ..options.clone()

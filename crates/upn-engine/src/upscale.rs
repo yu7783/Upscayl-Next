@@ -215,12 +215,18 @@ impl Upscaler {
         Ok(())
     }
 
-    /// Free what can be made again.
-    fn release(&mut self) {
+    /// Free what can be made again: the work buffers and plans, not the weights
+    /// or the pipelines. The next run makes them anew.
+    pub fn release(&mut self) {
         self.plan = None;
         self.part_plans.clear();
         self.input = None;
         self.output = None;
+    }
+
+    /// Whether there is anything that `release` would free.
+    pub fn allocated(&self) -> bool {
+        self.plan.is_some() || !self.part_plans.is_empty() || self.input.is_some()
     }
 
     fn upscale(

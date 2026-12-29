@@ -3,8 +3,10 @@
 
 use std::sync::Arc;
 
+use upn_core::effort::{Part, Recipe, WHOLE};
 use upn_core::fallback::Tools;
 use upn_core::jobs::{JobContext, JobKind};
+use upn_core::mix;
 use upn_core::models::{locate, ModelSpec, Runtime};
 use upn_core::testing::{self, RecordingHost, TempFolder};
 use upn_core::upscale::{Options, Progress, Size};
@@ -145,6 +147,72 @@ fn frames_are_the_same_as_pictures_and_a_stopped_job_gets_none() {
     );
     let after = upscalers.picture(&setup.job, &image, &setup.model, &options, &mut |_| {});
     assert_eq!(after, Err(Error::Stopped));
+}
+
+#[test]
+fn a_mixture_keeps_buffers_for_one_model_at_a_time() {
+    let setup = setup("buffers");
+    let (core, anime) = ("orca-sr-core-x2", "realesr-animevideov3-x2");
+    let image = picture(40, 24, 255);
+    let options = Options::default();
+    let alone = |id: &str| {
+        let model = locate(id, None, &setup.app.paths).unwrap();
+        setup
+            .app
+            .upscalers
+            .picture(&setup.job, &image, &model, &options, &mut |_| {})
+            .unwrap()
+    };
+    let loaded = || {
+        let models = setup.app.upscalers.allocated(&setup.job, "").unwrap();
+        models
+            .iter()
+            .map(|(name, held)| (name.clone(), *held))
+            .collect::<Vec<_>>()
+    };
+    let part = |model: &str| Part {
+        model: model.to_string(),
+        weight: WHOLE / 2,
+        tta: false,
+    };
+    let recipe = Recipe {
+        parts: vec![part(core), part(anime)],
+        restore: false,
+    };
+    let mixture = || {
+        mix::picture(
+            &setup.app,
+            &setup.job,
+            &image,
+            &recipe,
+            None,
+            &options,
+            &mut |_| {},
+        )
+        .unwrap()
+    };
+    let first = mixture();
+    assert_eq!(
+        loaded(),
+        [(core.to_string(), false), (anime.to_string(), true)]
+    );
+
+    // Models on their own keep their buffers, for the next picture.
+    let (a, b) = (alone(core), alone(anime));
+    assert_eq!(
+        loaded(),
+        [(core.to_string(), true), (anime.to_string(), true)]
+    );
+
+    // Buffers made anew give the same mixture.
+    let half: Vec<u8> = a
+        .rgba
+        .iter()
+        .zip(&b.rgba)
+        .map(|(&a, &b)| (u16::from(a) + u16::from(b)).div_ceil(2) as u8)
+        .collect();
+    assert!(first.rgba == half);
+    assert!(mixture().rgba == half);
 }
 
 #[test]

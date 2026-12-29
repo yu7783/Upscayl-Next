@@ -274,6 +274,34 @@ impl Upscalers {
         self.sized(image, result, options.size, Some(model), progress)
     }
 
+    /// Before a part of a mixture: free the work buffers of the other models.
+    pub(crate) fn release_others(
+        &self,
+        job: &Arc<JobContext>,
+        model: &ModelSpec,
+        gpu: &str,
+    ) -> Result<()> {
+        // What the engine does not run leaves its models alone.
+        if model.runtime != Runtime::Ncnn || model.graph_scale().is_err() {
+            return Ok(());
+        }
+        let index = gpu::indices(gpu)?[0];
+        let model = model.clone();
+        let work = move |state: &mut State, _: &mut dyn FnMut(()) -> bool| {
+            state.release_others(&model);
+            Ok(())
+        };
+        self.threads.run(index, job, work, &mut |()| {})
+    }
+
+    /// For tests: the models loaded on a GPU and whether each holds buffers.
+    #[doc(hidden)]
+    pub fn allocated(&self, job: &Arc<JobContext>, gpu: &str) -> Result<Vec<(String, bool)>> {
+        let index = gpu::indices(gpu)?[0];
+        let work = |state: &mut State, _: &mut dyn FnMut(()) -> bool| Ok(state.allocated());
+        self.threads.run(index, job, work, &mut |()| {})
+    }
+
     /// Resize to the requested size where the runtime did not already.
     fn sized(
         &self,
