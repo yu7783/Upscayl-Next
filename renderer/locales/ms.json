@@ -340,7 +340,14 @@
     "TITLE": "Tahap usaha",
     "LOW": "Rendah",
     "MEDIUM": "Sederhana",
+    "HIGH": "Tinggi",
+    "XHIGH": "Sangat tinggi",
     "LOW_HELP": "Pantas: sentiasa menggunakan model ringan.",
-    "MEDIUM_HELP": "Menggunakan model yang sesuai dengan kandungan."
+    "MEDIUM_HELP": "Menggunakan model yang sesuai dengan kandungan.",
+    "HIGH_HELP": "Menggabungkan dua model untuk lukisan dan teks serta membetulkan warna. Lebih lama.",
+    "XHIGH_HELP": "Menyasarkan hasil terbaik. Sangat lama.",
+    "VIDEO_MEDIUM_HELP": "Pemprosesan biasa, dan yang terpantas.",
+    "VIDEO_HIGH_HELP": "Menggabungkan model kedua pada babak lukisan (anime 2D). Babak itu beberapa kali lebih lama.",
+    "VIDEO_XHIGH_HELP": "Turut memuratakan setiap bingkai dengan salinan cerminnya. Sangat lama."
   }
 }

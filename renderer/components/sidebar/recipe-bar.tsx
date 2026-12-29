@@ -21,6 +21,7 @@ import {
   videoScaleAtom,
   videoDifferentialAtom,
   effortAtom,
+  videoEffortAtom,
   threadsAtom,
   tileSizeAtom,
   ttaModeAtom,
@@ -42,7 +43,7 @@ import {
   serializeRecipes,
   UpscaylRecipe,
 } from "@common/recipe-helpers";
-import { toEffort } from "@common/orca";
+import { toEffort, toVideoEffort } from "@common/orca";
 import { useToast } from "@/components/ui/use-toast";
 import useTranslation from "../hooks/use-translation";
 
@@ -58,6 +59,7 @@ const RecipeBar = () => {
   const [videoScale, setVideoScale] = useAtom(videoScaleAtom);
   const [differential, setDifferential] = useAtom(videoDifferentialAtom);
   const [effort, setEffort] = useAtom(effortAtom);
+  const [videoEffort, setVideoEffort] = useAtom(videoEffortAtom);
   const [multiModelMode, setMultiModelMode] = useAtom(multiModelModeAtom);
   const [selectedCompareModels, setSelectedCompareModels] = useAtom(
     selectedCompareModelsAtom,
@@ -121,6 +123,7 @@ const RecipeBar = () => {
     setVideoScale(s.videoScale ?? s.scale);
     setDifferential(s.differential ?? "exact");
     setEffort(toEffort(s.effort));
+    setVideoEffort(toVideoEffort(s.videoEffort));
     setDoubleUpscayl(s.doubleUpscayl);
     setSaveImageAs(s.saveImageAs);
     setCompression(s.compression);
@@ -181,6 +184,7 @@ const RecipeBar = () => {
         videoScale,
         differential,
         effort,
+        videoEffort,
         blendAlpha,
         blendSecondModel,
         faceRestore,

@@ -340,7 +340,7 @@
     "GROUP_TITLE": "Orca SR",
     "AUTO_PICTURE": "Automatycznie",
     "AUTO_PICTURE_DESCRIPTION": "Sprawdza każdy plik i wybiera odpowiedni model.",
-    "AUTO_DESCRIPTION": "Miesza modele Orca SR zależnie od każdej części filmu.",
+    "AUTO_DESCRIPTION": "Automatyczne powiększanie filmów 2x. Nakład pracy określa, ile obliczeń wykonać.",
     "CORE_DESCRIPTION": "Nasz ogólny model 2x.",
     "REAL_DESCRIPTION": "Do prawdziwych, sfilmowanych materiałów (2x).",
     "ANIME_DESCRIPTION": "Do anime i rysunków (2x).",
@@ -358,6 +358,7 @@
     "MIXED": "Treść mieszana lub trudna do rozpoznania.",
     "MODEL": "Sugerowany model: {model}",
     "AUTO_WILL_USE": "Tryb automatyczny użyje: {model}",
+    "WILL_USE": "Zostanie użyte: {model}",
     "USE": "Użyj tego modelu",
     "IN_USE": "Ten model jest już wybrany."
   },
@@ -401,7 +402,14 @@
     "TITLE": "Nakład pracy",
     "LOW": "Niski",
     "MEDIUM": "Średni",
+    "HIGH": "Wysoki",
+    "XHIGH": "Bardzo wysoki",
     "LOW_HELP": "Szybko: zawsze używa lekkiego modelu.",
-    "MEDIUM_HELP": "Używa modelu pasującego do treści."
+    "MEDIUM_HELP": "Używa modelu pasującego do treści.",
+    "HIGH_HELP": "Dla rysunków i tekstu łączy dwa modele i koryguje kolory. Trwa dłużej.",
+    "XHIGH_HELP": "Dąży do najlepszego wyniku. Trwa bardzo długo.",
+    "VIDEO_MEDIUM_HELP": "Zwykłe przetwarzanie, najszybsze.",
+    "VIDEO_HIGH_HELP": "W scenach rysowanych (anime 2D) dodaje drugi model. Trwają one kilka razy dłużej.",
+    "VIDEO_XHIGH_HELP": "Dodatkowo uśrednia każdą klatkę z jej lustrzanym odbiciem. Trwa bardzo długo."
   }
 }

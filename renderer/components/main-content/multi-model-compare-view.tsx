@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { ELECTRON_COMMANDS } from "@common/electron-commands";
-import { ModelId, MODELS } from "@common/models-list";
 import {
   ORIGINAL_COMPARE_ID,
   resolveDefaultComparePair,
@@ -17,6 +16,7 @@ import {
 import getFilenameFromPath from "@common/get-file-name";
 import { useToast } from "@/components/ui/use-toast";
 import useTranslation from "../hooks/use-translation";
+import useModelName from "../hooks/use-model-name";
 import LensViewer from "./lens-view";
 import SliderView from "./slider-view";
 import BlendPanel from "./blend-panel";
@@ -59,6 +59,7 @@ const MultiModelCompareView = ({
   onUpscaleFullFromRoi,
 }: MultiModelCompareViewProps) => {
   const t = useTranslation();
+  const modelName = useModelName();
   const { toast } = useToast();
 
   const effectiveSourcePath = roiPreview?.cropInputPath || imagePath;
@@ -94,10 +95,7 @@ const MultiModelCompareView = ({
     if (id === ORIGINAL_COMPARE_ID) {
       return t("MULTI_MODEL.ORIGINAL_OPTION");
     }
-    if (id in MODELS) {
-      return t(`APP.MODEL_SELECTION.MODELS.${MODELS[id as ModelId].id}.NAME` as any);
-    }
-    return id;
+    return modelName(id);
   };
 
   const options = useMemo(() => {

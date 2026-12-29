@@ -341,7 +341,7 @@
     "GROUP_TITLE": "Orca SR",
     "AUTO_PICTURE": "Automàtic",
     "AUTO_PICTURE_DESCRIPTION": "Examina cada fitxer i tria un model adequat.",
-    "AUTO_DESCRIPTION": "Mescla els models Orca SR segons cada part del vídeo.",
+    "AUTO_DESCRIPTION": "Ampliació 2x automàtica per a vídeos. L'esforç determina quanta faena fa.",
     "CORE_DESCRIPTION": "El nostre model general 2x.",
     "REAL_DESCRIPTION": "Per a imatges reals gravades (2x).",
     "ANIME_DESCRIPTION": "Per a anime i dibuixos (2x).",
@@ -359,6 +359,7 @@
     "MIXED": "És una mescla, o costa de distingir.",
     "MODEL": "Model suggerit: {model}",
     "AUTO_WILL_USE": "El mode automàtic usarà: {model}",
+    "WILL_USE": "Usarà: {model}",
     "USE": "Usar este model",
     "IN_USE": "Este model ja està triat."
   },
@@ -402,7 +403,14 @@
     "TITLE": "Esforç",
     "LOW": "Baix",
     "MEDIUM": "Mitjà",
+    "HIGH": "Alt",
+    "XHIGH": "Molt alt",
     "LOW_HELP": "Ràpid: sempre usa el model lleuger.",
-    "MEDIUM_HELP": "Usa el model adequat al contingut."
+    "MEDIUM_HELP": "Usa el model adequat al contingut.",
+    "HIGH_HELP": "Barreja dos models per a dibuixos i text, i corregix els colors. Tarda més.",
+    "XHIGH_HELP": "Busca el millor resultat. Tarda moltíssim.",
+    "VIDEO_MEDIUM_HELP": "El processament habitual, i el més ràpid.",
+    "VIDEO_HIGH_HELP": "Barreja un segon model en les escenes dibuixades (anime 2D). Estes tarden unes quantes vegades més.",
+    "VIDEO_XHIGH_HELP": "A més, fa la mitjana de cada fotograma amb la seua còpia en espill. Tarda moltíssim."
   }
 }

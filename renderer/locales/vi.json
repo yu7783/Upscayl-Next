@@ -340,7 +340,7 @@
     "GROUP_TITLE": "Orca SR",
     "AUTO_PICTURE": "Tự động",
     "AUTO_PICTURE_DESCRIPTION": "Xem từng tệp và chọn mô hình phù hợp.",
-    "AUTO_DESCRIPTION": "Pha trộn các mô hình Orca SR theo từng phần của video.",
+    "AUTO_DESCRIPTION": "Tự động phóng to video 2x. Mức xử lý quyết định khối lượng công việc.",
     "CORE_DESCRIPTION": "Mô hình 2x đa dụng của chúng tôi.",
     "REAL_DESCRIPTION": "Dành cho cảnh quay thật (2x).",
     "ANIME_DESCRIPTION": "Dành cho anime và tranh vẽ (2x).",
@@ -358,6 +358,7 @@
     "MIXED": "Nội dung pha trộn hoặc khó phân biệt.",
     "MODEL": "Mô hình đề xuất: {model}",
     "AUTO_WILL_USE": "Chế độ tự động sẽ dùng: {model}",
+    "WILL_USE": "Sẽ dùng: {model}",
     "USE": "Dùng mô hình này",
     "IN_USE": "Mô hình này đã được chọn."
   },
@@ -401,7 +402,14 @@
     "TITLE": "Mức xử lý",
     "LOW": "Thấp",
     "MEDIUM": "Trung bình",
+    "HIGH": "Cao",
+    "XHIGH": "Rất cao",
     "LOW_HELP": "Nhanh: luôn dùng mô hình nhẹ.",
-    "MEDIUM_HELP": "Dùng mô hình phù hợp với nội dung."
+    "MEDIUM_HELP": "Dùng mô hình phù hợp với nội dung.",
+    "HIGH_HELP": "Trộn hai mô hình cho tranh vẽ và chữ, đồng thời chỉnh màu. Lâu hơn.",
+    "XHIGH_HELP": "Hướng tới kết quả tốt nhất. Rất lâu.",
+    "VIDEO_MEDIUM_HELP": "Cách xử lý thông thường và nhanh nhất.",
+    "VIDEO_HIGH_HELP": "Trộn thêm mô hình thứ hai ở cảnh vẽ (anime 2D). Các cảnh đó lâu hơn nhiều lần.",
+    "VIDEO_XHIGH_HELP": "Còn lấy trung bình mỗi khung hình với bản lật ngang của nó. Rất lâu."
   }
 }

@@ -33,13 +33,20 @@ test("video settings of a recipe are kept apart from the picture ones", () => {
   assert.equal(settings.differential, "noise");
 });
 
-test("the effort of a recipe is kept; missing or unknown is medium", () => {
-  const effort = (value) =>
-    recipes.sanitizeRecipe({ name: "E", settings: { effort: value } }).settings
-      .effort;
-  assert.equal(effort("low"), "low");
-  assert.equal(effort("medium"), "medium");
-  for (const other of [undefined, null, "", "high", "max", "LOW", 1]) {
-    assert.equal(effort(other), "medium");
+test("the efforts of a recipe are kept; missing or unknown is medium", () => {
+  const settings = (values) =>
+    recipes.sanitizeRecipe({ name: "E", settings: values }).settings;
+  for (const level of ["low", "medium", "high", "xhigh"]) {
+    assert.equal(settings({ effort: level }).effort, level);
   }
+  for (const level of ["medium", "high", "xhigh"]) {
+    assert.equal(settings({ videoEffort: level }).videoEffort, level);
+  }
+  assert.equal(settings({ videoEffort: "low" }).videoEffort, "medium");
+  for (const other of [undefined, null, "", "max", "LOW", 1]) {
+    assert.equal(settings({ effort: other }).effort, "medium");
+    assert.equal(settings({ videoEffort: other }).videoEffort, "medium");
+  }
+  // The video tab has its own: the one of pictures does not set it.
+  assert.equal(settings({ effort: "xhigh" }).videoEffort, "medium");
 });

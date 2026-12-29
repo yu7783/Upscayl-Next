@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
 import { ELECTRON_COMMANDS } from "@common/electron-commands";
-import { EstimateRequest, VideoMediaInfo } from "@common/types/types";
+import {
+  EstimateRequest,
+  MediaAnalysis,
+  VideoMediaInfo,
+} from "@common/types/types";
 import { parseTimeInput } from "@common/video-upscayl-helpers";
+import { Effort, effortMixes, ORCA_AUTO_ID } from "@common/orca";
+import { analyze } from "./use-analysis";
 
 /** Frames of the chosen range of a video. */
 const frames = (
@@ -33,6 +39,7 @@ const useVideoEstimate = ({
   scale,
   tta,
   gpuId,
+  effort,
 }: {
   paths: string[];
   info: VideoMediaInfo | null;
@@ -42,6 +49,7 @@ const useVideoEstimate = ({
   scale: string;
   tta: boolean;
   gpuId: string;
+  effort: Effort;
 }): EstimateRequest[] => {
   const [looked, setLooked] = useState<Record<string, VideoMediaInfo>>({});
   const missing = info ? "" : JSON.stringify(paths.filter((p) => !looked[p]));
@@ -63,10 +71,36 @@ const useVideoEstimate = ({
     };
   }, [missing]);
 
+  // A mixture depends on what the videos show. A failed look counts too: the
+  // app then takes the content as unknown.
+  const mixes = model === ORCA_AUTO_ID && effortMixes(effort);
+  const wanted = mixes ? JSON.stringify([effort, paths]) : "";
+  const [shares, setShares] = useState<{
+    wanted: string;
+    of: MediaAnalysis["shares"][];
+  }>({ wanted: "", of: [] });
+  useEffect(() => {
+    if (!wanted) return;
+    let gone = false;
+    const [effort, paths] = JSON.parse(wanted) as [Effort, string[]];
+    (async () => {
+      const of: MediaAnalysis["shares"][] = [];
+      for (const path of paths) {
+        of.push((await analyze(path, effort))?.shares);
+        if (gone) return;
+      }
+      setShares({ wanted, of });
+    })();
+    return () => {
+      gone = true;
+    };
+  }, [wanted]);
+
   const infos = info ? [info] : paths.map((path) => looked[path]);
   // A part of a batch would be a wrong total.
   if (paths.length === 0 || infos.some((i) => !i?.estimatedFrames)) return [];
-  return infos.map((video) => ({
+  if (mixes && shares.wanted !== wanted) return [];
+  return infos.map((video, index) => ({
     kind: "video" as const,
     width: video.width,
     height: video.height,
@@ -76,6 +110,7 @@ const useVideoEstimate = ({
     double: false,
     tta,
     gpuId: gpuId || null,
+    ...(mixes ? { effort, shares: shares.of[index] } : {}),
   }));
 };
 

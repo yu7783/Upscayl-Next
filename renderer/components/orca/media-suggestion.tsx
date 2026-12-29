@@ -1,9 +1,15 @@
 import { useAtomValue } from "jotai";
-import { effortAtom } from "@/atoms/user-settings-atom";
+import { effortAtom, videoEffortAtom } from "@/atoms/user-settings-atom";
 import useAnalysis from "../hooks/use-analysis";
 import useModelName from "../hooks/use-model-name";
 import useTranslation from "../hooks/use-translation";
-import { DEFAULT_EFFORT, ORCA_AUTO_ID, shownVideoModel } from "@common/orca";
+import {
+  DEFAULT_EFFORT,
+  effortMixes,
+  ORCA_AUTO_ID,
+  runningModels,
+  shownVideoModel,
+} from "@common/orca";
 import useOrcaFamily from "../hooks/use-orca-family";
 
 const KINDS = { photo: "PHOTO", anime: "ANIME", text: "TEXT" } as const;
@@ -27,8 +33,10 @@ const MediaSuggestion = ({
 }) => {
   const t = useTranslation();
   const modelName = useModelName();
-  const effort = useAtomValue(effortAtom);
-  const automatic = !video && selected === ORCA_AUTO_ID;
+  const effort = useAtomValue(video ? videoEffortAtom : effortAtom);
+  // For a video, "Auto" only does something else than usual when it mixes.
+  const automatic =
+    selected === ORCA_AUTO_ID && (!video || effortMixes(effort));
   // The effort only limits "Automatic"; other choices hear what fits.
   const analysis = useAnalysis(path, automatic ? effort : DEFAULT_EFFORT);
   const family = useOrcaFamily();
@@ -47,9 +55,15 @@ const MediaSuggestion = ({
           : t(`SUGGEST.${KINDS[analysis.kind]}`)}
       </p>
       <p className="text-base-content/70">
-        {t(automatic ? "SUGGEST.AUTO_WILL_USE" : "SUGGEST.MODEL", {
-          model: modelName(shown(suggested), !video),
-        })}
+        {automatic
+          ? t(video ? "SUGGEST.WILL_USE" : "SUGGEST.AUTO_WILL_USE", {
+              model: runningModels(analysis)
+                .map((id) => modelName(id, !video))
+                .join(" + "),
+            })
+          : t("SUGGEST.MODEL", {
+              model: modelName(shown(suggested), !video),
+            })}
       </p>
       {!automatic &&
         (shown(selected) === shown(suggested) ? (

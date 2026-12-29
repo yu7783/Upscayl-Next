@@ -340,7 +340,7 @@
     "GROUP_TITLE": "Orca SR",
     "AUTO_PICTURE": "Automatikus",
     "AUTO_PICTURE_DESCRIPTION": "Megvizsgálja az egyes fájlokat, és megfelelő modellt választ.",
-    "AUTO_DESCRIPTION": "A videó egyes részeihez igazítva keveri az Orca SR modelleket.",
+    "AUTO_DESCRIPTION": "Videók automatikus 2x felskálázása. A ráfordítás dönti el, mennyi munkát végez.",
     "CORE_DESCRIPTION": "Saját általános 2x modellünk.",
     "REAL_DESCRIPTION": "Valódi, kamerával rögzített felvételekhez (2x).",
     "ANIME_DESCRIPTION": "Animékhez és rajzokhoz (2x).",
@@ -358,6 +358,7 @@
     "MIXED": "Vegyes tartalom, vagy nehéz eldönteni.",
     "MODEL": "Javasolt modell: {model}",
     "AUTO_WILL_USE": "Az automatikus mód ezt fogja használni: {model}",
+    "WILL_USE": "Ezt használja: {model}",
     "USE": "Modell használata",
     "IN_USE": "Ez a modell már ki van választva."
   },
@@ -401,7 +402,14 @@
     "TITLE": "Ráfordítás",
     "LOW": "Alacsony",
     "MEDIUM": "Közepes",
+    "HIGH": "Magas",
+    "XHIGH": "Nagyon magas",
     "LOW_HELP": "Gyors: mindig a könnyű modellt használja.",
-    "MEDIUM_HELP": "A tartalomhoz illő modellt használja."
+    "MEDIUM_HELP": "A tartalomhoz illő modellt használja.",
+    "HIGH_HELP": "Rajzoknál és szövegnél két modellt kever, és javítja a színeket. Tovább tart.",
+    "XHIGH_HELP": "A legjobb eredményre törekszik. Nagyon sokáig tart.",
+    "VIDEO_MEDIUM_HELP": "A szokásos feldolgozás, és a leggyorsabb.",
+    "VIDEO_HIGH_HELP": "A rajzolt (2D anime) jelenetekhez egy második modellt is kever. Ezek többszörös ideig tartanak.",
+    "VIDEO_XHIGH_HELP": "Minden képkockát a tükrözött másával is átlagol. Nagyon sokáig tart."
   }
 }

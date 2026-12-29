@@ -559,7 +559,7 @@
     "GROUP_TITLE": "Orca SR",
     "AUTO_PICTURE": "自動",
     "AUTO_PICTURE_DESCRIPTION": "ファイルごとに中身を調べて、合うモデルを選びます。",
-    "AUTO_DESCRIPTION": "映像の部分ごとに合わせて Orca SR の各モデルを混ぜます。",
+    "AUTO_DESCRIPTION": "動画を自動で2倍にします。どこまで手間をかけるかは Effort で選びます。",
     "CORE_DESCRIPTION": "独自の汎用2倍モデルです。",
     "REAL_DESCRIPTION": "実写映像向けです（2倍）。",
     "ANIME_DESCRIPTION": "アニメやイラスト向けです（2倍）。",
@@ -577,6 +577,7 @@
     "MIXED": "混在しているか、判別が難しい内容です。",
     "MODEL": "おすすめのモデル: {model}",
     "AUTO_WILL_USE": "自動で使うモデル: {model}",
+    "WILL_USE": "使うモデル: {model}",
     "USE": "このモデルを使う",
     "IN_USE": "このモデルは選択済みです。"
   },
@@ -618,9 +619,16 @@
   },
   "EFFORT": {
     "TITLE": "Effort",
-    "LOW": "低",
-    "MEDIUM": "中",
+    "LOW": "Low",
+    "MEDIUM": "Medium",
+    "HIGH": "High",
+    "XHIGH": "XHigh",
     "LOW_HELP": "速さ優先で、いつも軽いモデルを使います。",
-    "MEDIUM_HELP": "内容に合ったモデルを使います。"
+    "MEDIUM_HELP": "内容に合ったモデルを使います。",
+    "HIGH_HELP": "イラストや文字は2つのモデルを混ぜ、色も補正します。時間がかかります。",
+    "XHIGH_HELP": "できるだけ良い結果を目指します。非常に時間がかかります。",
+    "VIDEO_MEDIUM_HELP": "いつもの処理で、いちばん速い方法です。",
+    "VIDEO_HIGH_HELP": "絵（2Dアニメ）の場面には別のモデルも混ぜます。その場面は数倍の時間がかかります。",
+    "VIDEO_XHIGH_HELP": "さらに左右反転した映像の結果と平均します。非常に時間がかかります。"
   }
 }

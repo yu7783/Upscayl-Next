@@ -340,7 +340,7 @@
     "GROUP_TITLE": "Orca SR",
     "AUTO_PICTURE": "Otomatis",
     "AUTO_PICTURE_DESCRIPTION": "Memeriksa tiap file dan memilih model yang cocok.",
-    "AUTO_DESCRIPTION": "Mencampur model Orca SR sesuai tiap bagian video.",
+    "AUTO_DESCRIPTION": "Peningkatan 2x otomatis untuk video. Tingkat usaha menentukan banyaknya pekerjaan.",
     "CORE_DESCRIPTION": "Model 2x serbaguna kami.",
     "REAL_DESCRIPTION": "Untuk rekaman nyata (2x).",
     "ANIME_DESCRIPTION": "Untuk anime dan gambar (2x).",
@@ -358,6 +358,7 @@
     "MIXED": "Isinya campuran atau sulit dibedakan.",
     "MODEL": "Model yang disarankan: {model}",
     "AUTO_WILL_USE": "Mode otomatis akan memakai: {model}",
+    "WILL_USE": "Akan memakai: {model}",
     "USE": "Pakai model ini",
     "IN_USE": "Model ini sudah dipilih."
   },
@@ -401,7 +402,14 @@
     "TITLE": "Tingkat usaha",
     "LOW": "Rendah",
     "MEDIUM": "Sedang",
+    "HIGH": "Tinggi",
+    "XHIGH": "Sangat tinggi",
     "LOW_HELP": "Cepat: selalu memakai model ringan.",
-    "MEDIUM_HELP": "Memakai model yang cocok dengan isinya."
+    "MEDIUM_HELP": "Memakai model yang cocok dengan isinya.",
+    "HIGH_HELP": "Memadukan dua model untuk gambar dan teks, serta mengoreksi warna. Lebih lama.",
+    "XHIGH_HELP": "Mengejar hasil terbaik. Sangat lama.",
+    "VIDEO_MEDIUM_HELP": "Pemrosesan biasa, dan yang tercepat.",
+    "VIDEO_HIGH_HELP": "Memadukan model kedua pada adegan gambar (anime 2D). Adegan itu beberapa kali lebih lama.",
+    "VIDEO_XHIGH_HELP": "Juga merata-ratakan tiap bingkai dengan salinan cerminnya. Sangat lama."
   }
 }

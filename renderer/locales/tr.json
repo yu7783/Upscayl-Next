@@ -340,7 +340,7 @@
     "GROUP_TITLE": "Orca SR",
     "AUTO_PICTURE": "Otomatik",
     "AUTO_PICTURE_DESCRIPTION": "Her dosyaya bakıp uygun bir model seçer.",
-    "AUTO_DESCRIPTION": "Videonun her bölümüne göre Orca SR modellerini karıştırır.",
+    "AUTO_DESCRIPTION": "Videolar için otomatik 2x büyütme. Ne kadar işlem yapılacağını çaba düzeyi belirler.",
     "CORE_DESCRIPTION": "Genel amaçlı 2x modelimiz.",
     "REAL_DESCRIPTION": "Gerçek çekim görüntüler için (2x).",
     "ANIME_DESCRIPTION": "Anime ve çizimler için (2x).",
@@ -358,6 +358,7 @@
     "MIXED": "Karışık ya da ayırt etmesi zor.",
     "MODEL": "Önerilen model: {model}",
     "AUTO_WILL_USE": "Otomatik mod şunu kullanacak: {model}",
+    "WILL_USE": "Kullanılacak: {model}",
     "USE": "Bu modeli kullan",
     "IN_USE": "Bu model zaten seçili."
   },
@@ -401,7 +402,14 @@
     "TITLE": "Çaba düzeyi",
     "LOW": "Düşük",
     "MEDIUM": "Orta",
+    "HIGH": "Yüksek",
+    "XHIGH": "Çok yüksek",
     "LOW_HELP": "Hızlı: her zaman hafif modeli kullanır.",
-    "MEDIUM_HELP": "İçeriğe uygun modeli kullanır."
+    "MEDIUM_HELP": "İçeriğe uygun modeli kullanır.",
+    "HIGH_HELP": "Çizim ve metinde iki modeli karıştırır ve renkleri düzeltir. Daha uzun sürer.",
+    "XHIGH_HELP": "En iyi sonucu hedefler. Çok uzun sürer.",
+    "VIDEO_MEDIUM_HELP": "Her zamanki işlem; en hızlısı.",
+    "VIDEO_HIGH_HELP": "Çizim (2D anime) sahnelerine ikinci bir model katar. Bu sahneler birkaç kat uzun sürer.",
+    "VIDEO_XHIGH_HELP": "Her kareyi ayna görüntüsüyle de ortalar. Çok uzun sürer."
   }
 }

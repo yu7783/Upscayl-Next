@@ -559,7 +559,7 @@
     "GROUP_TITLE": "Orca SR",
     "AUTO_PICTURE": "Automatic",
     "AUTO_PICTURE_DESCRIPTION": "Looks at each file and picks a suitable model.",
-    "AUTO_DESCRIPTION": "Mixes the Orca SR models to match each part of the video.",
+    "AUTO_DESCRIPTION": "Automatic 2x upscaling for videos. Effort sets how much work it does.",
     "CORE_DESCRIPTION": "Our general 2x model.",
     "REAL_DESCRIPTION": "For filmed, real footage (2x).",
     "ANIME_DESCRIPTION": "For anime and drawings (2x).",
@@ -577,6 +577,7 @@
     "MIXED": "This is a mix, or hard to tell.",
     "MODEL": "Suggested model: {model}",
     "AUTO_WILL_USE": "Automatic will use: {model}",
+    "WILL_USE": "Will use: {model}",
     "USE": "Use this model",
     "IN_USE": "This model is already chosen."
   },
@@ -620,7 +621,14 @@
     "TITLE": "Effort",
     "LOW": "Low",
     "MEDIUM": "Medium",
+    "HIGH": "High",
+    "XHIGH": "XHigh",
     "LOW_HELP": "Fast: always uses the light model.",
-    "MEDIUM_HELP": "Uses the model that fits the content."
+    "MEDIUM_HELP": "Uses the model that fits the content.",
+    "HIGH_HELP": "Mixes two models for drawings and text, and corrects colors. Takes longer.",
+    "XHIGH_HELP": "Aims for the best result. Takes very long.",
+    "VIDEO_MEDIUM_HELP": "The usual processing, and the fastest.",
+    "VIDEO_HIGH_HELP": "Mixes a second model into drawn (2D anime) scenes. Those take several times longer.",
+    "VIDEO_XHIGH_HELP": "Also averages each frame with its mirrored copy. Takes very long."
   }
 }

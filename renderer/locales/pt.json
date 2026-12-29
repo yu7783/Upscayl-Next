@@ -341,7 +341,7 @@
     "GROUP_TITLE": "Orca SR",
     "AUTO_PICTURE": "Automático",
     "AUTO_PICTURE_DESCRIPTION": "Analisa cada ficheiro e escolhe um modelo adequado.",
-    "AUTO_DESCRIPTION": "Mistura os modelos Orca SR conforme cada parte do vídeo.",
+    "AUTO_DESCRIPTION": "Ampliação 2x automática para vídeos. O esforço define quanto trabalho é feito.",
     "CORE_DESCRIPTION": "O nosso modelo geral 2x.",
     "REAL_DESCRIPTION": "Para imagens reais filmadas (2x).",
     "ANIME_DESCRIPTION": "Para anime e desenhos (2x).",
@@ -359,6 +359,7 @@
     "MIXED": "É uma mistura, ou difícil de dizer.",
     "MODEL": "Modelo sugerido: {model}",
     "AUTO_WILL_USE": "O modo automático vai usar: {model}",
+    "WILL_USE": "Vai usar: {model}",
     "USE": "Usar este modelo",
     "IN_USE": "Este modelo já está escolhido."
   },
@@ -402,7 +403,14 @@
     "TITLE": "Esforço",
     "LOW": "Baixo",
     "MEDIUM": "Médio",
+    "HIGH": "Alto",
+    "XHIGH": "Muito alto",
     "LOW_HELP": "Rápido: usa sempre o modelo leve.",
-    "MEDIUM_HELP": "Usa o modelo adequado ao conteúdo."
+    "MEDIUM_HELP": "Usa o modelo adequado ao conteúdo.",
+    "HIGH_HELP": "Mistura dois modelos para desenhos e texto e corrige as cores. Demora mais.",
+    "XHIGH_HELP": "Procura o melhor resultado. Demora muito.",
+    "VIDEO_MEDIUM_HELP": "O processamento habitual, e o mais rápido.",
+    "VIDEO_HIGH_HELP": "Mistura um segundo modelo nas cenas desenhadas (anime 2D). Essas demoram várias vezes mais.",
+    "VIDEO_XHIGH_HELP": "Também faz a média de cada fotograma com a cópia espelhada. Demora muito."
   }
 }

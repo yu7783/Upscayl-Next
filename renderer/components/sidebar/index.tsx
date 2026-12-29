@@ -50,13 +50,16 @@ import {
   videoScaleAtom,
   videoDifferentialAtom,
   effortAtom,
+  videoEffortAtom,
   autoPickAtom,
   videoSegmentsAtom,
   videoWatchSourceAtom,
 } from "../../atoms/user-settings-atom";
 import {
-  AUTO_FALLBACK_MODEL,
+  effortMixes,
+  fallbackModel,
   ORCA_AUTO_ID,
+  runningModels,
   shownVideoModel,
 } from "@common/orca";
 import useOrcaFamily from "../hooks/use-orca-family";
@@ -230,6 +233,7 @@ const Sidebar = ({
   const differential = useAtomValue(videoDifferentialAtom);
   const setAutoPick = useSetAtom(autoPickAtom);
   const effort = useAtomValue(effortAtom);
+  const videoEffort = useAtomValue(videoEffortAtom);
   const setVideoSegments = useSetAtom(videoSegmentsAtom);
   const setWatchSource = useSetAtom(videoWatchSourceAtom);
   const modelName = useModelName();
@@ -243,14 +247,20 @@ const Sidebar = ({
   const pictureModel = async (path: string): Promise<string> => {
     if (selectedModelId !== ORCA_AUTO_ID) return String(selectedModelId);
     const analysis = await analyze(path, effort);
-    const model = analysis?.suggestedModel ?? AUTO_FALLBACK_MODEL;
-    setAutoPick({ model, effort });
-    toast({
-      description: t(analysis ? "ORCA.TOOK" : "ORCA.ANALYZE_FAILED", {
-        model: modelName(model),
-      }),
-    });
-    logit("🧭 Automatic model: ", model);
+    const model = analysis?.suggestedModel ?? fallbackModel(effort);
+    const models = analysis ? runningModels(analysis) : [model];
+    // When it mixes, the app looks at each picture itself: a failed look here
+    // names no model.
+    const known = Boolean(analysis) || !effortMixes(effort);
+    setAutoPick(known ? { models, effort } : null);
+    if (known) {
+      toast({
+        description: t(analysis ? "ORCA.TOOK" : "ORCA.ANALYZE_FAILED", {
+          model: models.map((id) => modelName(id)).join(" + "),
+        }),
+      });
+    }
+    logit("🧭 Automatic model: ", models.join(", "));
     return model;
   };
 
@@ -326,6 +336,7 @@ const Sidebar = ({
           threads: threads ?? undefined,
           faceRestore,
           faceRestoreStrength,
+          effort,
         },
       );
       setUserStats((prev) => ({
@@ -393,6 +404,7 @@ const Sidebar = ({
           threads: threads ?? undefined,
           faceRestore,
           faceRestoreStrength,
+          effort,
         },
       );
       setUserStats((prev) => ({
@@ -425,6 +437,7 @@ const Sidebar = ({
       threads: threads ?? undefined,
       faceRestore,
       faceRestoreStrength,
+      effort,
     });
     setUserStats((prev) => ({
       ...prev,
@@ -476,6 +489,8 @@ const Sidebar = ({
       threads: threads ?? undefined,
       faceRestore,
       faceRestoreStrength,
+      // Compared models run without it; no selector is shown for them.
+      effort: multiModelMode ? undefined : effort,
     });
     logit("✂️ ROI_UPSCAYL", JSON.stringify({ roiRect, targetModels }));
   };
@@ -578,6 +593,7 @@ const Sidebar = ({
       frameInterpolation: videoInterpolation,
       interpolationEngine: "auto",
       differential,
+      effort: videoEffort,
       trimStartSeconds: parsedTrimStart,
       trimEndSeconds: parsedTrimEnd,
       resumable: useResumable,
@@ -657,6 +673,7 @@ const Sidebar = ({
         frameInterpolation: videoInterpolation,
         interpolationEngine: "auto",
         differential,
+        effort: videoEffort,
         resumable: videoResumable,
       },
     );
@@ -716,6 +733,7 @@ const Sidebar = ({
       return;
     }
 
+    const jobModel = (id: string) => modelName(id, true, effort);
     const model =
       mode === "multi-model"
         ? String(selectedModelId)
@@ -727,7 +745,7 @@ const Sidebar = ({
 
     if (mode === "batch") {
       label = getFilenameFromPath(batchFolderPath) || batchFolderPath;
-      detail = `${model} · ${scale}x · ${saveImageAs.toUpperCase()}`;
+      detail = `${jobModel(model)} · ${scale}x · ${saveImageAs.toUpperCase()}`;
       payload = {
         batchFolderPath,
         files: batchFiles.length > 0 ? batchFiles : undefined,
@@ -748,6 +766,7 @@ const Sidebar = ({
         threads: threads ?? undefined,
         faceRestore,
         faceRestoreStrength,
+        effort,
       } as BatchUpscaylPayload;
     } else if (mode === "multi-model") {
       label = getFilenameFromPath(imagePath);
@@ -774,7 +793,7 @@ const Sidebar = ({
       } as MultiModelUpscaylPayload;
     } else {
       label = getFilenameFromPath(imagePath);
-      detail = `${model} · ${scale}x${mode === "double" ? " (×2)" : ""}`;
+      detail = `${jobModel(model)} · ${scale}x${mode === "double" ? " (×2)" : ""}`;
       payload = {
         imagePath,
         outputPath,
@@ -793,6 +812,7 @@ const Sidebar = ({
         threads: threads ?? undefined,
         faceRestore,
         faceRestoreStrength,
+        effort,
       };
     }
 
@@ -822,7 +842,7 @@ const Sidebar = ({
     }
     if (hasInvalidTrim()) return;
     const label = getFilenameFromPath(videoPath);
-    const detail = `${shownVideoModel(videoModelId, family)} · ${videoScale}x · ${videoContainer.toUpperCase()}${
+    const detail = `${modelName(shownVideoModel(videoModelId, family), false, videoEffort)} · ${videoScale}x · ${videoContainer.toUpperCase()}${
       videoInterpolation > 1 ? ` · ${videoInterpolation}x FPS` : ""
     }`;
     const payload: VideoUpscaylPayload = {
@@ -849,6 +869,7 @@ const Sidebar = ({
       frameInterpolation: videoInterpolation,
       interpolationEngine: "auto",
       differential,
+      effort: videoEffort,
       trimStartSeconds: parseTimeInput(videoTrimStart),
       trimEndSeconds: parseTimeInput(videoTrimEnd),
       resumable: videoResumable,

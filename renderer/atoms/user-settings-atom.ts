@@ -1,6 +1,11 @@
 import { ImageFormat } from "@/lib/valid-formats";
 import { ModelId } from "@common/models-list";
-import { DEFAULT_EFFORT, Effort, toEffort } from "@common/orca";
+import {
+  DEFAULT_EFFORT,
+  Effort,
+  toEffort,
+  toVideoEffort,
+} from "@common/orca";
 import { EMPTY_STATS, fillStats, UserStats } from "@common/user-stats";
 import {
   MultiModelProgressInfo,
@@ -175,7 +180,7 @@ export const videoDifferentialAtom = atomWithStorage<VideoDifferential>(
 
 /** What "Automatic" took for the last picture job. */
 export const autoPickAtom = atom(
-  null as { model: string; effort: Effort } | null,
+  null as { models: string[]; effort: Effort } | null,
 );
 
 const storedEffortAtom = atomWithStorage<unknown>("effort", DEFAULT_EFFORT);
@@ -184,6 +189,18 @@ const storedEffortAtom = atomWithStorage<unknown>("effort", DEFAULT_EFFORT);
 export const effortAtom = atom(
   (get) => toEffort(get(storedEffortAtom)),
   (_get, set, effort: Effort) => set(storedEffortAtom, toEffort(effort)),
+);
+
+const storedVideoEffortAtom = atomWithStorage<unknown>(
+  "videoEffort",
+  DEFAULT_EFFORT,
+);
+
+/** The same for videos, which the video tab keeps apart. */
+export const videoEffortAtom = atom(
+  (get) => toVideoEffort(get(storedVideoEffortAtom)),
+  (_get, set, effort: Effort) =>
+    set(storedVideoEffortAtom, toVideoEffort(effort)),
 );
 
 /** Show a preview of the visible part while settings are changed. */

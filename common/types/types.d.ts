@@ -25,6 +25,8 @@ export type ImageUpscaylPayload = {
   threads?: string;
   faceRestore?: boolean;
   faceRestoreStrength?: number;
+  /** How much work "Auto" may do. Missing is medium. */
+  effort?: import("../orca").Effort;
 };
 
 export type DoubleUpscaylPayload = {
@@ -50,6 +52,8 @@ export type DoubleUpscaylPayload = {
   threads?: string;
   faceRestore?: boolean;
   faceRestoreStrength?: number;
+  /** How much work "Auto" may do. Missing is medium. */
+  effort?: import("../orca").Effort;
 };
 
 export type VideoCodec = "h264" | "h265" | "vp9";
@@ -101,6 +105,8 @@ export type VideoUpscaylPayload = {
   interpolationEngine?: VideoInterpolationEngine;
   /** Compute only what changed since the frame before. Default "exact". */
   differential?: VideoDifferential;
+  /** How much work "Auto" may do. Missing is medium. */
+  effort?: import("../orca").Effort;
 };
 
 export type VideoDifferential = "off" | "exact" | "noise";
@@ -122,6 +128,8 @@ export type MediaAnalysis = {
   suggestedModel: string;
   reason: "clear" | "mixed";
   shares: [number, number, number];
+  /** The models that will run. */
+  models?: string[];
 };
 
 export type OrcaFamily = {
@@ -145,6 +153,9 @@ export type EstimateRequest = {
   path?: string;
   files?: string[];
   includeSubfolders?: boolean;
+  /** For an "Auto" that mixes, with what the analysis found. */
+  effort?: import("../orca").Effort;
+  shares?: [number, number, number];
 };
 
 export type TimeEstimate = { seconds: number; measured: boolean };
@@ -310,6 +321,8 @@ export type VideoSessionManifest = {
   sourceMtimeMs?: number;
   /** Encoder of the finished segments. All segments must use the same one. */
   usedEncoder?: string;
+  /** Missing is medium. A resumed job keeps it. */
+  effort?: string;
   /** 1 = explicit BT.709 conversion. Missing in sessions of older versions. */
   colorPipeline?: number;
   /** Made by version 2: it can only be started again from the beginning. */
@@ -362,6 +375,8 @@ export type MultiModelUpscaylPayload = {
   threads?: string;
   faceRestore?: boolean;
   faceRestoreStrength?: number;
+  /** How much work "Auto" may do. Missing is medium. */
+  effort?: import("../orca").Effort;
 };
 
 export type MultiModelResult = {
@@ -423,6 +438,8 @@ export type RoiUpscaylPayload = {
   threads?: string;
   faceRestore?: boolean;
   faceRestoreStrength?: number;
+  /** How much work "Auto" may do. Missing is medium. */
+  effort?: import("../orca").Effort;
 };
 
 export type RoiUpscaylDonePayload = {
@@ -491,6 +508,8 @@ export type BatchUpscaylPayload = {
   threads?: string;
   faceRestore?: boolean;
   faceRestoreStrength?: number;
+  /** How much work "Auto" may do. Missing is medium. */
+  effort?: import("../orca").Effort;
 };
 
 export type ModelManagerProgressInfo = {

@@ -11,6 +11,7 @@ import {
   gpuIdAtom,
   selectedVideoModelIdAtom,
   videoDifferentialAtom,
+  videoEffortAtom,
   videoScaleAtom,
   ttaModeAtom,
   useCustomWidthAtom,
@@ -53,6 +54,10 @@ import { isGifPath } from "@common/gif-helpers";
 import RecipeBar from "../recipe-bar";
 import DifferentialSelect from "@/components/orca/differential-select";
 import MediaSuggestion from "@/components/orca/media-suggestion";
+import EffortSelect from "@/components/orca/effort-select";
+import useModelName from "@/components/hooks/use-model-name";
+import useOrcaFamily from "@/components/hooks/use-orca-family";
+import { ORCA_AUTO_ID, shownVideoModel, toEffort } from "@common/orca";
 import TimeEstimateLine from "@/components/orca/time-estimate";
 import useVideoEstimate from "@/components/hooks/use-video-estimate";
 
@@ -117,6 +122,9 @@ const VideoTab = ({
   const { toast } = useToast();
   const [scale, setScale] = useAtom(videoScaleAtom);
   const [model, setModel] = useAtom(selectedVideoModelIdAtom);
+  const effort = useAtomValue(videoEffortAtom);
+  const family = useOrcaFamily();
+  const modelName = useModelName();
   const gpuId = useAtomValue(gpuIdAtom);
   const [outputPath, setOutputPath] = useAtom(savedOutputPathAtom);
   const progress = useAtomValue(progressAtom);
@@ -175,6 +183,7 @@ const VideoTab = ({
     scale,
     tta: ttaMode,
     gpuId,
+    effort,
   });
 
   const outputHandler = async () => {
@@ -306,7 +315,8 @@ const VideoTab = ({
                   {session.legacy
                     ? t("VIDEO_UPSCAYL.LEGACY_SESSION")
                     : `${session.completedChunks.length}/${session.totalChunks}`}{" "}
-                  · {session.model} · {session.scale}x
+                  · {modelName(session.model, false, toEffort(session.effort))} ·{" "}
+                  {session.scale}x
                 </p>
                 <div className="flex gap-1.5">
                   <button
@@ -494,6 +504,9 @@ const VideoTab = ({
         <div>
           <p className="step-heading">{t("VIDEO_UPSCAYL.MODEL_TITLE")}</p>
           <SelectModelDialog video />
+          {shownVideoModel(model, family) === ORCA_AUTO_ID && (
+            <EffortSelect video disabled={isRunning} />
+          )}
         </div>
         {!videoBatchMode && (
           <MediaSuggestion

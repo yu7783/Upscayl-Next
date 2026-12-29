@@ -34,7 +34,11 @@ import TimeEstimateLine from "@/components/orca/time-estimate";
 import useImageEstimate from "@/components/hooks/use-image-estimate";
 import useModelName from "@/components/hooks/use-model-name";
 import useAnalysis from "@/components/hooks/use-analysis";
-import { DEFAULT_EFFORT, ORCA_AUTO_ID } from "@common/orca";
+import {
+  DEFAULT_EFFORT,
+  ORCA_AUTO_ID,
+  runningModels,
+} from "@common/orca";
 import { resolveModelSettings } from "@common/model-profiles";
 import { FEATURE_FLAGS } from "@common/feature-flags";
 import { ELECTRON_COMMANDS } from "@common/electron-commands";
@@ -126,8 +130,10 @@ function UpscaylSteps({
     autoPick && autoPick.effort !== effort ? suggestionPath : "",
     effort,
   );
-  const usedModel =
-    autoPick?.effort === effort ? autoPick.model : repick?.suggestedModel;
+  const usedModels =
+    autoPick?.effort === effort
+      ? autoPick.models
+      : repick && runningModels(repick);
   const estimates = useImageEstimate({
     batch: batchMode,
     folder: batchFolderPath,
@@ -396,9 +402,11 @@ function UpscaylSteps({
           {model === ORCA_AUTO_ID && !comparing && (
             <>
               <EffortSelect disabled={isProcessing} />
-              {usedModel && (
+              {usedModels && (
                 <p role="status" className="mt-2 text-xs text-base-content/70">
-                  {t("ORCA.TOOK", { model: modelName(usedModel) })}
+                  {t("ORCA.TOOK", {
+                    model: usedModels.map((id) => modelName(id)).join(" + "),
+                  })}
                 </p>
               )}
             </>

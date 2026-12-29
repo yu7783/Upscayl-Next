@@ -33,7 +33,6 @@ import {
   ORCA_KEYS,
   OrcaId,
   shownVideoModel,
-  videoAutoOffered,
 } from "@common/orca";
 import useModelName from "@/components/hooks/use-model-name";
 import useOrcaFamily from "@/components/hooks/use-orca-family";
@@ -78,7 +77,7 @@ const SelectModelDialog = ({
   const modelName = useModelName();
   // Only those whose files are there. "Auto" cannot be compared with others.
   const orcaIds = [
-    multiSelect || (video && !videoAutoOffered(family)) ? null : family?.auto,
+    multiSelect ? null : family?.auto,
     family?.core,
     family?.real,
     family?.anime,

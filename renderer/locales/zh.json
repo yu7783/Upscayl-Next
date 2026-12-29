@@ -340,7 +340,7 @@
     "GROUP_TITLE": "Orca SR",
     "AUTO_PICTURE": "自动",
     "AUTO_PICTURE_DESCRIPTION": "查看每个文件并选择合适的模型。",
-    "AUTO_DESCRIPTION": "根据视频的各个部分混合使用 Orca SR 模型。",
+    "AUTO_DESCRIPTION": "自动将视频放大 2 倍。处理强度决定计算量。",
     "CORE_DESCRIPTION": "我们的通用 2 倍模型。",
     "REAL_DESCRIPTION": "适用于实拍影像（2 倍）。",
     "ANIME_DESCRIPTION": "适用于动漫和插画（2 倍）。",
@@ -358,6 +358,7 @@
     "MIXED": "内容混合，或难以判断。",
     "MODEL": "建议的模型：{model}",
     "AUTO_WILL_USE": "自动模式将使用：{model}",
+    "WILL_USE": "将使用：{model}",
     "USE": "使用此模型",
     "IN_USE": "已选择此模型。"
   },
@@ -401,7 +402,14 @@
     "TITLE": "处理强度",
     "LOW": "低",
     "MEDIUM": "中",
+    "HIGH": "高",
+    "XHIGH": "极高",
     "LOW_HELP": "速度优先：始终使用轻量模型。",
-    "MEDIUM_HELP": "使用适合内容的模型。"
+    "MEDIUM_HELP": "使用适合内容的模型。",
+    "HIGH_HELP": "绘画和文字会混合两个模型，并校正颜色。耗时更长。",
+    "XHIGH_HELP": "力求最佳结果。耗时非常长。",
+    "VIDEO_MEDIUM_HELP": "常规处理，速度最快。",
+    "VIDEO_HIGH_HELP": "在手绘（2D 动画）场景中混入第二个模型。这些场景耗时为数倍。",
+    "VIDEO_XHIGH_HELP": "还会与左右镜像画面的结果取平均。耗时非常长。"
   }
 }

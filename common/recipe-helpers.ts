@@ -6,7 +6,7 @@ import {
   VideoInterpolationFactor,
   VideoQualityPreset,
 } from "./types/types";
-import { Effort, toEffort } from "./orca";
+import { Effort, toEffort, toVideoEffort } from "./orca";
 
 export type UpscaylRecipeSettings = {
   model: string;
@@ -36,6 +36,7 @@ export type UpscaylRecipeSettings = {
   differential?: "off" | "exact" | "noise";
   /** Missing in older recipes: medium. */
   effort?: Effort;
+  videoEffort?: Effort;
   blendAlpha: number;
   blendSecondModel: string | null;
   faceRestore: boolean;
@@ -84,6 +85,7 @@ export const BUILTIN_RECIPES: UpscaylRecipe[] = [
       videoScale: "2",
       differential: "exact",
       effort: "medium",
+      videoEffort: "medium",
       blendAlpha: 80,
       blendSecondModel: null,
       faceRestore: true,
@@ -122,6 +124,7 @@ export const BUILTIN_RECIPES: UpscaylRecipe[] = [
       videoScale: "2",
       differential: "exact",
       effort: "medium",
+      videoEffort: "medium",
       blendAlpha: 100,
       blendSecondModel: null,
       faceRestore: false,
@@ -160,6 +163,7 @@ export const BUILTIN_RECIPES: UpscaylRecipe[] = [
       videoScale: "2",
       differential: "exact",
       effort: "medium",
+      videoEffort: "medium",
       blendAlpha: 100,
       blendSecondModel: null,
       faceRestore: false,
@@ -285,6 +289,7 @@ export function sanitizeRecipe(raw: any): UpscaylRecipe | null {
           ? s.differential
           : "exact",
       effort: toEffort(s.effort),
+      videoEffort: toVideoEffort(s.videoEffort),
       blendAlpha:
         typeof s.blendAlpha === "number" && Number.isFinite(s.blendAlpha)
           ? Math.max(0, Math.min(100, Math.round(s.blendAlpha)))

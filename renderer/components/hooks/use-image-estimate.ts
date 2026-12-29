@@ -1,5 +1,5 @@
 import { EstimateRequest } from "@common/types/types";
-import { Effort, ORCA_AUTO_ID } from "@common/orca";
+import { Effort, effortMixes, ORCA_AUTO_ID } from "@common/orca";
 import useAnalysis from "./use-analysis";
 
 /** What to ask for the time of the picture job as it is set up now. */
@@ -43,7 +43,12 @@ const useImageEstimate = ({
     width: batch ? 0 : dimensions.width,
     height: batch ? 0 : dimensions.height,
     count: 1,
-    model: model === ORCA_AUTO_ID ? analysis.suggestedModel : model,
+    // A mixture is one request: the app adds up the time of its parts.
+    ...(model !== ORCA_AUTO_ID
+      ? { model }
+      : effortMixes(effort)
+        ? { model, effort, shares: analysis.shares }
+        : { model: analysis.suggestedModel }),
     scale,
     double,
     tta,
