@@ -1,6 +1,6 @@
 # V3.0.0 引継書
 
-2026-12-29時点。計画の全体は[V3_PLAN.md](V3_PLAN.md)、この文書は「今どこにいて、次に何をするか」。
+2026-12-29 16時時点。計画の全体は[V3_PLAN.md](V3_PLAN.md)、この文書は「今どこにいて、次に何をするか」。
 **作業ブランチは`claude/loving-newton-y1apug`**（mainには未統合）。
 
 ## 決まっていること（ユーザーの指示）
@@ -9,7 +9,9 @@
 - 新機能は即時プレビュー、自動モデル選択と時間予測、動画の差分処理、再生しながら確認の4つ
 - 学習は**Google Colab**。有料枠の使用は許可済み。長い学習の前に、時間の見込みを伝える
 - 目標に届かないときは、実測値を見せて相談してから進める
-- プルリクエストは頼まれるまで作らない
+- プルリクエストは頼まれるまで作らない。mainへの統合、タグ、公開はユーザーが行う
+- 画像の標準モデルとイラスト向けモデルが10秒を超える件は、**今の速度のままでよい**（2026-12-29、実測値を見せて確認済み）
+- **「Orca Auto」にEffortを追加する**。複数のモデルを回し、混ぜるところまで自動にする（2026-12-29の依頼。未着手）
 
 ## 今の状態
 
@@ -23,6 +25,8 @@
 | 画像用x2モデル | 同梱していない |
 | 配布 | `scripts/package-windows.ps1`とワークフロー「Build for Windows」。3.0のダウンローダーは作らない |
 | 版の番号 | `3.0.0`（未公開。タグなし） |
+| `cab7a5f`のGitHub上の試験 | 「Engine」（run 52402988771）と「Build for Windows」（run 52402987338）が全部合格。Setupの更新・巻き戻し・削除・新規導入を含む。成果物は`windows-build` |
+| Orca AutoのEffort | 未着手。コードは1行も書いていない。下の「次にやること」の1 |
 
 ## 計測結果（5625U、720p → 1440p、拡大処理のみ）
 
@@ -34,8 +38,22 @@
 | 画像 23段（x2plus型） | 起動直後6.9秒 | 9秒以下 |
 
 - 採用モデルの速さは、同じ形の仕上げ前のモデルで測った値
-- 復号・符号化・PNG保存を同時に行ったときの速さは未測定
 - 操作がないとノートPCが自動でスリープし、計測が止まる。計測中は`SetThreadExecutionState(0x80000003)`で防ぐ
+
+### アプリ全体の時間（5625U、ファイル完成まで、2026-12-29）
+
+3.0.0-alpha.0のexe（`cab7a5f`より前のビルド）のコマンドラインで測定。動画の符号化はソフトウェア（libx264）。
+
+| 内容 | 時間 | 目標 |
+| --- | --- | --- |
+| 720p・900コマ・音声付きの動画 x2（`orca-sr-core-x2`） | **231.5秒**。先に測った1回は204.5秒（待機状態と一部重なった） | 300秒以内。達成 |
+| 720p画像 x2: `orca-sr-core-x2` | 1.0秒 | 10秒以内。達成 |
+| 720p画像 x2: `upscayl-lite-4x` | 1回目4.1秒、2回目3.0秒 | 達成 |
+| 720p画像 x2: `digital-art-4x` | 21.2秒（2回とも） | 届かない。了承済み |
+| 720p画像 x2: `upscayl-standard-4x` | 1回目65.5秒、2回目58.4秒 | 届かない。了承済み |
+
+- 届かない2つは内部で4倍に拡大してから縮めるため、x2でも速くならない
+- 画像の「自動」は、写真で`upscayl-standard-4x`、イラストで`digital-art-4x`、文字で`upscayl-lite-4x`を選ぶ
 
 ## 動画用x2モデルの画質
 `orca-sr-core-x2`は、仕上げ学習の結果を元のモデルに50%混ぜたもの。未使用の映像16本で今の`animevideov3-x2`と比べた（圧縮はH.264 crf 23、強い圧縮はcrf 32）。`sharp`は元の映像の輪郭の強さを1.0とした値。
@@ -54,15 +72,43 @@
 
 ## 次にやること
 
-### 1. リリースまで
-[V3_RELEASE_CHECKLIST.md](V3_RELEASE_CHECKLIST.md)の順に進める。
+### 1. Orca AutoにEffortを追加する（ユーザーの依頼）
 
-### 2. 測っていないもの
-- 5625Uで、720p 900コマの動画がファイル完成まで300秒以内か（拡大処理だけは1コマ約0.2秒）
-- 5625Uで、画像1枚が10秒以内か（アプリ全体として）
+依頼の言葉は「Orca AutoにEffort追加して 複数モデル回してミキシングとかも自動で」。以下の段階と混ぜ方は**設計案で、ユーザーには未確認、画質も未検証**。
+
+| 段階 | 画像 | 動画 |
+| --- | --- | --- |
+| 低 | `upscayl-lite-4x`だけ | `orca-sr-core-x2`だけ |
+| 中（初期値。今と同じ動き） | 内容に合う1つ | `orca-sr-core-x2`だけ |
+| 高 | 内容に合う2つを混ぜる | アニメ調の場面だけ`realesr-animevideov3-x2`を混ぜる |
+| 最高 | 3つを混ぜる | 高に加えて、左右反転の結果とも平均する |
+
+- 画像の混ぜ方の案: 部分ごとに内容（`content::look`と同じ考え方）で重みを決め、各結果を縮小して元画像とのずれが大きいモデルの重みを下げる。単純な平均はぼけやすい
+- 動画の重みは場面ごとに一定にする。画素ごとに変えると、ちらつくおそれがある。実写の場面ではCoreだけを回せば遅くならない。アニメ調の場面は5625Uで1コマ約1.3秒の見込み（0.2＋1.06秒）
+- 圧縮の強いアニメ調は`animevideov3`のほうがきれいという結果（上の表）が、動画で混ぜる根拠。実写で混ぜる根拠はまだない
+- 混ぜるモデルは、出力の大きさ（x2とx4）をそろえてから混ぜる
+
+進め方:
+1. 先に混ぜ方を実験する。各モデルの結果をコマンドラインで作り、Pythonで混ぜて、1つだけの場合とPSNR、輪郭の強さ、見た目を比べる。**よくならない段階は作らず、結果をユーザーに見せる**
+2. 段階の型と「内容→回すモデルと重み」を決める部分を、`crates/upn-core/src/effort.rs`（新規の案）にまとめてから、画像・動画・画面に分けて実装する
+3. 720pで実測し、時間予測、日英の説明、全言語の文言、テストを足す
+4. アプリが変わるので、「Engine」と「Build for Windows」をもう一度合格させる
+
+関係するコード:
+- 選択と混合: `crates/upn-core/src/family.rs`（`AUTO_ID`、`Mix`は重みの混合で、同じ形のモデル専用）、`models.rs`の`resolve_picture_model`、`content.rs`、`content_request.rs`
+- 実行: `upscale.rs`（`Upscalers::picture`、`Frames`）、`gpu.rs`（読み込んだまま保つモデルは3つまで）、`images/render.rs`、`images/pipeline.rs`、`preview.rs`の`model`、`images/blend.rs`（2枚を混ぜる既存の機能）
+- 動画: `video/run.rs`（`auto`と`members`）、`video/direct.rs`の`judge`（場面ごとの判定）、`video/work.rs`、`video/files.rs`、`video/session.rs`（再開する作業にもEffortを保存する）
+- 時間予測: `estimate.rs`。コマンドライン: `crates/upn-cli/src/parser.rs`、`commands.rs`の`picture_model`
+- 画面: `common/orca.ts`（`videoAutoOffered`は専用モデルがあるときだけ動画のAutoを出す。Effortを入れるなら常に出す）、`renderer/components/sidebar/index.tsx`の`pictureModel`、`renderer/components/hooks/use-image-estimate.ts`、`renderer/components/orca/`、`common/recipe-helpers.ts`（レシピ）、`renderer/locales/`の全言語。作る前に[DESIGN.md](../DESIGN.md)を読む
+
+### 2. リリースまで
+[V3_RELEASE_CHECKLIST.md](V3_RELEASE_CHECKLIST.md)の順に進める。Effortを入れたら、4番の試験をやり直す。
+
+### 3. 測っていないもの
+- 5625Uで、ハードウェア符号化を使った動画の時間
 - IntelのGPU
 
-### 3. リリースのあとの候補
+### 4. リリースのあとの候補
 - エンジンの最適化: 3x3のWinograd、最近傍2倍と直後の畳み込みの統合
 - 専用モデルの学習し直し（`training/README.md`の「1回目の結果」）
 - 画像用x2モデル。RealESRGAN_x2plusは重みがBSD-3だが研究用途限定のデータで学習されているため、同梱はユーザーの判断
@@ -87,6 +133,18 @@ cargo run --release --example upscale -p upn-engine -- resources/models upscayl-
 - シェーダーを変えたら`crates/upn-engine/shaders/compile.sh`を実行し、`spv/`も一緒にコミットする（bash、`glslang-tools`、`spirv-tools`が必要）。忘れると`shaders_are_up_to_date`が失敗する
 - `scripts/package-bench.sh`はLinux用。Windowsでは`cargo build --release`でexeを作るか、CIの成果物を使う
 - `UPN_FP32=1`、`UPN_PADDING=10`は`upscale`の例だけで使える調査用の環境変数
+
+### ノートPC（5625U）での測り方
+- `ssh my-laptop`。無線が切れやすいので、測定は向こう側で切り離して動かし、記録を後から取る。例は`target/lap/go3.sh`、`go2.ps1`、`again.ps1`（Gitの対象外）
+- ユーザー名に空白がある。コマンドに絶対パスを書くと途中で切れるので、相対パスと作業フォルダーの指定を使う
+- 電源接続中も5分でスリープする設定。測定の間だけ`powercfg /change standby-timeout-ac 0`にし、終わったら5に戻す（ユーザーの許可済み。今は5に戻してある）
+- ノートPCの`upn-bench-v3\video\`に、測定用のアプリ`app3`、`clip.mp4`、FFmpegがある
+
+### 開発用PCでの注意
+- 本物のV2が入っている。Setup、アンインストーラー、レジストリや本物の`%APPDATA%\Upscayl-Next`への書き込みは試さない。試験は`UPN_DATA_DIR`を指定して行い、Setupの試験はGitHubのランナーで行う
+- GPUに20秒を超える連続負荷をかけない
+- 2026-12-29の早朝からPowerShellが応答しないことがあった（原因不明）。再起動をすすめる予定
+- `media/`は以前からある未追跡のフォルダー。コミットしない
 
 ## 分かったこと
 - 今の`animevideov3-x2`は内部でx4を計算し、半分に縮小している。x2でも速くならない

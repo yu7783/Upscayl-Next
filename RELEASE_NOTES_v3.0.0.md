@@ -39,7 +39,7 @@ A new app and a new upscaling engine. アプリと拡大エンジンを作り直
 ### 分かっている制限
 
 - Windows 専用です。コード署名はしていません。
-- 目標の「Ryzen 5 5625U の内蔵 GPU で、720p・30 秒の映像を 300 秒以内」は、ファイル完成までの時間を測っていません。測ったのは拡大処理だけです（720p の 1 コマが約 0.2 秒。これまでの動画モデルは約 1.06 秒）。
+- 内蔵 GPU では、画像の時間がモデルで大きく変わります。Ryzen 5 5625U で 720p の画像を 2 倍にすると、`upscayl-lite-4x` は約 3 秒、`digital-art-4x` は約 21 秒、`upscayl-standard-4x` は約 58 秒でした。30 秒の 720p 映像を Orca SR Core で 2 倍にすると、完成まで約 230 秒でした。
 - 強く圧縮されたアニメ調の映像は、これまでの `realesr-animevideov3-x2` のほうがきれいなことがあります。モデルは引き続き選べます。
 - 「処理中に視聴」は、H.264 の MP4 と VP9 の WebM だけです。
 - 手で展開した ZIP 版は、自分では更新しません。
@@ -74,7 +74,7 @@ A new app and a new upscaling engine. アプリと拡大エンジンを作り直
 ### Known limits
 
 - Windows only. The files are not code-signed.
-- The goal "a 30 second 720p video in 300 seconds on the integrated GPU of a Ryzen 5 5625U" has not been measured up to the finished file. Only the upscaling itself was measured: about 0.2 s per 720p frame (about 1.06 s with the previous video model).
+- On an integrated GPU the time for a picture depends a lot on the model. On a Ryzen 5 5625U, a 720p picture at 2x took about 3 s with `upscayl-lite-4x`, 21 s with `digital-art-4x` and 58 s with `upscayl-standard-4x`. A 30 second 720p video at 2x with Orca SR Core took about 230 s up to the finished file.
 - On strongly compressed anime the previous `realesr-animevideov3-x2` can look cleaner. It can still be chosen.
 - "Watch while processing" works for H.264 MP4 and VP9 WebM.
 - A ZIP unpacked by hand does not update itself.
