@@ -45,6 +45,8 @@ pub struct Plan {
     pub members: Option<Arc<Members>>,
     /// The weight of the anime model in drawn scenes; 0 when it takes no part.
     pub anime: u16,
+    /// Scenes that are not drawn are restored.
+    pub restore: bool,
     /// Source frames per segment; `u64::MAX` for one encoder for everything.
     pub per: u64,
     /// Where segments go.
@@ -220,6 +222,7 @@ impl Work<'_, '_> {
             reach: reach.unwrap_or(0),
             members: self.plan.members.clone(),
             anime: self.plan.anime,
+            restore: self.plan.restore,
         };
         let request = SourceRequest {
             ffmpeg: self.plan.ffmpeg.clone(),

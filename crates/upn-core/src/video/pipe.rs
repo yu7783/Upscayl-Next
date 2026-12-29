@@ -379,6 +379,7 @@ mod tests {
             reach: 0,
             members: None,
             anime: 0,
+            restore: false,
         };
         let request = SourceRequest {
             ffmpeg,

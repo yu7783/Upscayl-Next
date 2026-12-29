@@ -1278,9 +1278,14 @@ fn only_drawn_scenes_get_the_anime_model_also_after_a_resume() {
     let found = t.colours(&done.output_path);
     assert_eq!(found.len(), 230);
     assert_mixed(&found[..170], &t.colours(&core), &t.colours(&anime));
-    // The other scene is the core model alone, byte for byte.
+    // The other scene is the core model alone, restored (see the mixer), which
+    // moves the colours only a little.
     let expected = t.frames(&done.output_path);
-    assert_eq!(expected[170..], t.frames(&core)[170..]);
+    for (found, plain) in found[170..].iter().zip(&t.colours(&core)[170..]) {
+        for c in 0..3 {
+            assert!((found[c] - plain[c]).abs() < 3.0, "{found:?} {plain:?}");
+        }
+    }
     let used = done.models_used.unwrap();
     assert!((used.anime - 0.25 * 170.0 / 230.0).abs() < 1e-9, "{used:?}");
     assert_eq!(used.real, 0.0);
@@ -1434,6 +1439,20 @@ fn exact_differential_processing_changes_no_byte_of_a_mixture() {
         assert!(done.reused_share.unwrap() > 0.6, "{:?}", done.reused_share);
         assert_eq!(t.frames(&done.output_path), expected, "{effort:?}");
     }
+
+    // A film alone, which is restored in every frame.
+    let film: Vec<_> = (0..24).map(|n| scenes::little_motion(size, n)).collect();
+    let input = t.raw_clip("film.mkv", size, &film);
+    let mut payload = t.auto(&input, Effort::High);
+    payload.resumable = false;
+    payload.differential = "off".into();
+    let full = t.run(&payload, None).0.unwrap();
+    assert_eq!(full.models_used.unwrap().anime, 0.0);
+    let expected = t.frames(&full.output_path);
+    payload.differential = "exact".into();
+    let done = t.run(&payload, None).0.unwrap();
+    assert!(done.reused_share.unwrap() > 0.6, "{:?}", done.reused_share);
+    assert_eq!(t.frames(&done.output_path), expected);
 }
 
 /// Not a test: times one job. Set UPN_MEASURE_INPUT, and if wanted _MODEL,

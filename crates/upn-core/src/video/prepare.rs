@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 use crate::effort::{Effort, VideoPlan};
 use crate::family::{self, Members};
 use crate::jobs::{lock, JobContext};
+use crate::mix::RESTORE_VERSION;
 use crate::models::ModelSpec;
 use crate::output::{self, mtime_ms, unique_path};
 use crate::types::{VideoSessionManifest, VideoUpscaylPayload};
@@ -135,7 +136,8 @@ pub(super) fn model_hash(
     let mut all = files(model).to_vec();
     all.extend(members.map(family::files).unwrap_or_default());
     if let Some((effort, plan, second)) = level {
-        let text = format!("{} {} {}", effort.id(), plan.anime, plan.mirror);
+        let restore = if plan.restore { RESTORE_VERSION } else { 0 };
+        let text = format!("{} {} {} {restore}", effort.id(), plan.anime, plan.mirror);
         hash.update(text.as_bytes());
         all.extend(second.into_iter().flat_map(files));
     }

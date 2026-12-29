@@ -1,7 +1,9 @@
 //! The frames of a video through more than one run of the engine: the model of
 //! the job, in drawn scenes mixed with the anime model, and for the highest
 //! effort each also on the mirrored frame. Every run has its own `Frames`, so
-//! that each one still computes only what changed in its own picture.
+//! that each one still computes only what changed in its own picture. Scenes
+//! that are not drawn are restored at the end, always from the whole frame, so
+//! the results in the `Frames` stay as the engine made them.
 
 use std::sync::Arc;
 
@@ -10,6 +12,7 @@ use upn_engine::upscale::Rect;
 use crate::effort::{VideoPlan, ANIME_VIDEO_ID, WHOLE};
 use crate::family::{Members, Mix};
 use crate::jobs::JobContext;
+use crate::mix::Restore;
 use crate::models::{self, ModelSpec};
 use crate::upscale::{Frames, Options};
 use crate::{App, Error, Result};
@@ -61,7 +64,11 @@ pub struct Mixed<'a> {
     core: Turns<'a>,
     /// The anime model, its weight of `WHOLE` in drawn scenes and its files.
     anime: Option<(Turns<'a>, u16, ModelSpec)>,
+    /// For the scenes that are not drawn.
+    restore: Option<Restore>,
+    job: Arc<JobContext>,
     width: u32,
+    height: u32,
     mirror: Mirror,
 }
 
@@ -109,7 +116,10 @@ impl<'a> Mixed<'a> {
         Ok(Mixed {
             core,
             anime,
+            restore: plan.restore.then(Restore::frames),
+            job: job.clone(),
             width,
+            height,
             mirror: Mirror::default(),
         })
     }
@@ -149,6 +159,25 @@ impl<'a> Mixed<'a> {
     /// Upscale one frame into `output`. `changed` is as for
     /// `Frames::process_parts`, none for all of the frame.
     pub fn process(
+        &mut self,
+        input: &[u8],
+        changed: Option<&[Rect]>,
+        drawn: bool,
+        output: &mut [u8],
+    ) -> Result<()> {
+        self.upscale(input, changed, drawn, output)?;
+        let size = self.output_size();
+        match &mut self.restore {
+            Some(restore) if !drawn => {
+                let from = (self.width, self.height);
+                restore.apply(&self.job, output, size, input, from)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// The results of the models, mixed.
+    fn upscale(
         &mut self,
         input: &[u8],
         changed: Option<&[Rect]>,

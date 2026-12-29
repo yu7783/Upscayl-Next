@@ -98,3 +98,46 @@ fn a_model_that_sat_out_a_frame_computes_all_of_the_next() {
     mixed.process(&second, Some(&[]), true, &mut out).unwrap();
     assert!(out == whole);
 }
+
+#[test]
+fn scenes_that_are_not_drawn_are_the_core_result_restored_by_hand() {
+    let folder = TempFolder::new("mixer-restore");
+    let (app, _host) = testing::app(folder.path());
+    app.upscalers.set_tuning(false);
+    let model = models::locate("orca-sr-core-x2", None, &app.paths).unwrap();
+    let job = app.jobs.start(JobKind::Queue);
+    let options = Options {
+        size: Size::Native,
+        ..Default::default()
+    };
+    let load = |effort| {
+        let plan = video_plan(effort, crate::family::AUTO_ID);
+        let mut warn = |text: &str| panic!("{text}");
+        Mixed::load(&app, &job, &model, &options, (40, 24), plan, &mut warn).unwrap()
+    };
+    let (first, second) = (picture(40, 24, 0), picture(40, 24, 5));
+    let mut core = vec![0; 80 * 48 * 4];
+    let mut out = core.clone();
+    let mut high = load(Effort::High);
+    let mut medium = load(Effort::Medium);
+    // The second frame with nothing marked as changed: the raw result of the
+    // first is kept, and restored from the whole second frame.
+    for (input, changed) in [(&first, None), (&second, Some(&[][..]))] {
+        medium.process(input, changed, false, &mut core).unwrap();
+        high.process(input, changed, false, &mut out).unwrap();
+        let mut wanted = core.clone();
+        Restore::frames()
+            .apply(&job, &mut wanted, (80, 48), input, (40, 24))
+            .unwrap();
+        assert!(wanted != core, "the test needs something to restore");
+        assert!(out == wanted);
+    }
+
+    // A drawn scene is the mixture alone.
+    let mut drawn = vec![0; out.len()];
+    high.process(&first, None, true, &mut drawn).unwrap();
+    let mut mixture = load(Effort::High);
+    mixture.restore = None;
+    mixture.process(&first, None, true, &mut out).unwrap();
+    assert!(drawn == out);
+}

@@ -13,8 +13,13 @@ use crate::pixels::bleed_transparent_pixels;
 use crate::upscale::{Options, Progress};
 use crate::{App, Error, Pixels, Result};
 
-/// The blur of the difference in `restore`, in input pixels.
+/// The blur of the difference of pictures in `Restore`, in input pixels.
 const RESTORE_SIGMA: f32 = 1.0;
+/// How much of the difference is given back. All of it brings noise back.
+const RESTORE_STRENGTH: f32 = 0.5;
+/// Goes up when `Restore` changes what video frames look like, so that a
+/// session is not finished with another method.
+pub(crate) const RESTORE_VERSION: u32 = 1;
 /// Steps per grey level of the stored difference.
 const FINE: f32 = 64.0;
 
@@ -168,9 +173,7 @@ fn finish(sums: &[u16], rgba: &mut [u8], weight: u16) {
     }
 }
 
-/// Give colour and brightness of `result` those of `input` again: the difference
-/// between the input and the result shrunk to its size is blurred, so that no
-/// edges and no grain come back, and added enlarged. Alpha is not touched.
+/// `Restore` for a picture, with the blur.
 ///
 /// A result that is smaller than the input (custom width) is compared with the
 /// input shrunk to its size: it cannot have the fine detail of the input, which
@@ -183,98 +186,188 @@ fn restore(job: &JobContext, result: &mut Pixels, input: &Pixels) -> Result<()> 
     } else {
         input
     };
-    let (width, height) = (input.width as usize, input.height as usize);
-    let (large, tall) = (result.width as usize, result.height as usize);
-    let row = width * 3;
-    let columns = areas(large, width);
-    let lines = areas(tall, height);
-    let kernel = gaussian(RESTORE_SIGMA);
-    let radius = (kernel.len() / 2) as isize;
+    let size = (result.width, result.height);
+    let from = (input.width, input.height);
+    Restore::pictures().apply(job, &mut result.rgba, size, &input.rgba, from)
+}
 
-    // The difference at the size of the input, blurred along the rows ...
-    let mut across = vec![0i16; row * height];
-    each_row(job, &mut across, row, |y, out| {
-        let mut shrunk = vec![0f32; row];
-        let (top, weights) = &lines[y];
-        for (line, &down) in (*top..).zip(weights) {
-            let from = &result.rgba[line * large * 4..][..large * 4];
-            for ((left, weights), to) in columns.iter().zip(shrunk.chunks_exact_mut(3)) {
-                for (pixel, &along) in from[left * 4..].chunks_exact(4).zip(weights) {
-                    for (to, &value) in to.iter_mut().zip(pixel) {
-                        *to += down * along * f32::from(value);
+/// Bring colour and brightness of a result closer to those of its input: the
+/// difference between the input and the result shrunk to its size is added,
+/// enlarged, at `RESTORE_STRENGTH`. Alpha is not touched.
+///
+/// Pictures blur the difference first, so that no edges and no grain come back.
+/// The frames of videos do without, which the measurements found better.
+///
+/// The tables and buffers are kept for the next call, so that the frames of a
+/// video need no new ones.
+pub(crate) struct Restore {
+    /// Of the Gaussian over the difference; none for no blur.
+    kernel: Option<Vec<f32>>,
+    /// The sizes of input and result that the tables are for.
+    sizes: [usize; 4],
+    /// Area average from the result to the input, ...
+    columns: Vec<(usize, Vec<f32>)>,
+    lines: Vec<(usize, Vec<f32>)>,
+    /// ... and bicubic back.
+    wider: Vec<[(usize, f32); 4]>,
+    taller: Vec<[(usize, f32); 4]>,
+    /// The difference at the size of the input, in steps of 1 / `FINE`.
+    difference: Vec<i16>,
+    /// Blurred along the rows only, before it is blurred down the columns.
+    across: Vec<i16>,
+}
+
+impl Restore {
+    pub(crate) fn pictures() -> Restore {
+        Restore::new(Some(gaussian(RESTORE_SIGMA)))
+    }
+
+    pub(crate) fn frames() -> Restore {
+        Restore::new(None)
+    }
+
+    fn new(kernel: Option<Vec<f32>>) -> Restore {
+        Restore {
+            kernel,
+            sizes: [0; 4],
+            columns: Vec::new(),
+            lines: Vec::new(),
+            wider: Vec::new(),
+            taller: Vec::new(),
+            difference: Vec::new(),
+            across: Vec::new(),
+        }
+    }
+
+    /// Change `result` (RGBA of size `large` x `tall`), made from `input`
+    /// (RGBA of size `width` x `height`, not larger in either direction for
+    /// pictures). Runs on all processors.
+    pub(crate) fn apply(
+        &mut self,
+        job: &JobContext,
+        result: &mut [u8],
+        (large, tall): (u32, u32),
+        input: &[u8],
+        (width, height): (u32, u32),
+    ) -> Result<()> {
+        let (large, tall) = (large as usize, tall as usize);
+        let (width, height) = (width as usize, height as usize);
+        let row = width * 3;
+        if self.sizes != [width, height, large, tall] {
+            self.sizes = [width, height, large, tall];
+            self.columns = areas(large, width);
+            self.lines = areas(tall, height);
+            self.wider = cubic(width, large);
+            self.taller = cubic(height, tall);
+            self.difference.resize(row * height, 0);
+            if self.kernel.is_some() {
+                self.across.resize(row * height, 0);
+            }
+        }
+        let (columns, lines) = (&self.columns, &self.lines);
+
+        // The difference of one row at the size of the input.
+        let differ = |y: usize, shrunk: &mut [f32]| {
+            shrunk.fill(0.0);
+            let (top, weights) = &lines[y];
+            for (line, &down) in (*top..).zip(weights) {
+                let from = &result[line * large * 4..][..large * 4];
+                for ((left, weights), to) in columns.iter().zip(shrunk.chunks_exact_mut(3)) {
+                    for (pixel, &along) in from[left * 4..].chunks_exact(4).zip(weights) {
+                        for (to, &value) in to.iter_mut().zip(pixel) {
+                            *to += down * along * f32::from(value);
+                        }
                     }
                 }
             }
-        }
-        let pixels = input.rgba[y * width * 4..][..width * 4].chunks_exact(4);
-        for (difference, pixel) in shrunk.chunks_exact_mut(3).zip(pixels) {
-            for (difference, &value) in difference.iter_mut().zip(pixel) {
-                *difference = f32::from(value) - *difference;
+            let pixels = input[y * width * 4..][..width * 4].chunks_exact(4);
+            for (difference, pixel) in shrunk.chunks_exact_mut(3).zip(pixels) {
+                for (difference, &value) in difference.iter_mut().zip(pixel) {
+                    *difference = f32::from(value) - *difference;
+                }
+            }
+        };
+        let line = || vec![0f32; row];
+        match &self.kernel {
+            None => each_row(job, &mut self.difference, row, line, |y, shrunk, out| {
+                differ(y, shrunk);
+                for (to, &value) in out.iter_mut().zip(shrunk.iter()) {
+                    *to = (value * FINE).round() as i16;
+                }
+            })?,
+            Some(kernel) => {
+                let radius = (kernel.len() / 2) as isize;
+                // Blurred along the rows ...
+                each_row(job, &mut self.across, row, line, |y, shrunk, out| {
+                    differ(y, shrunk);
+                    for (i, to) in out.iter_mut().enumerate() {
+                        let (x, c) = ((i / 3) as isize, i % 3);
+                        let sum: f32 = (-radius..=radius)
+                            .zip(kernel)
+                            .map(|(at, weight)| shrunk[reflect(x + at, width) * 3 + c] * weight)
+                            .sum();
+                        *to = (sum * FINE).round() as i16;
+                    }
+                })?;
+                // ... and down the columns.
+                let across = &self.across;
+                each_row(job, &mut self.difference, row, line, |y, sum, out| {
+                    sum.fill(0.0);
+                    for (at, &weight) in (-radius..=radius).zip(kernel) {
+                        let from = &across[reflect(y as isize + at, height) * row..][..row];
+                        for (sum, &value) in sum.iter_mut().zip(from) {
+                            *sum += f32::from(value) * weight;
+                        }
+                    }
+                    for (to, sum) in out.iter_mut().zip(sum.iter()) {
+                        *to = sum.round() as i16;
+                    }
+                })?;
             }
         }
-        for (i, to) in out.iter_mut().enumerate() {
-            let (x, c) = ((i / 3) as isize, i % 3);
-            let sum: f32 = (-radius..=radius)
-                .zip(&kernel)
-                .map(|(at, weight)| shrunk[reflect(x + at, width) * 3 + c] * weight)
-                .sum();
-            *to = (sum * FINE).round() as i16;
-        }
-    })?;
-    // ... and down the columns.
-    let mut blurred = vec![0i16; row * height];
-    each_row(job, &mut blurred, row, |y, out| {
-        let mut sum = vec![0f32; row];
-        for (at, &weight) in (-radius..=radius).zip(&kernel) {
-            let from = &across[reflect(y as isize + at, height) * row..][..row];
-            for (sum, &value) in sum.iter_mut().zip(from) {
-                *sum += f32::from(value) * weight;
-            }
-        }
-        for (to, sum) in out.iter_mut().zip(sum) {
-            *to = sum.round() as i16;
-        }
-    })?;
-    drop(across);
 
-    let columns = cubic(width, large);
-    let lines = cubic(height, tall);
-    each_row(job, &mut result.rgba, large * 4, |y, out| {
-        let mut line = vec![0f32; row];
-        for &(from, weight) in &lines[y] {
-            for (to, &value) in line.iter_mut().zip(&blurred[from * row..][..row]) {
-                *to += f32::from(value) * weight / FINE;
+        let (wider, taller, difference) = (&self.wider, &self.taller, &self.difference);
+        each_row(job, result, large * 4, line, |y, line, out| {
+            line.fill(0.0);
+            for &(from, weight) in &taller[y] {
+                let weight = weight * RESTORE_STRENGTH / FINE;
+                for (to, &value) in line.iter_mut().zip(&difference[from * row..][..row]) {
+                    *to += f32::from(value) * weight;
+                }
             }
-        }
-        for (pixel, taps) in out.chunks_exact_mut(4).zip(&columns) {
-            for (c, value) in pixel.iter_mut().take(3).enumerate() {
-                let add: f32 = taps.iter().map(|&(x, w)| line[x * 3 + c] * w).sum();
-                // The cast clamps to 0..255.
-                *value = (f32::from(*value) + add).round() as u8;
+            for (pixel, taps) in out.chunks_exact_mut(4).zip(wider) {
+                for (c, value) in pixel.iter_mut().take(3).enumerate() {
+                    let add: f32 = taps.iter().map(|&(x, w)| line[x * 3 + c] * w).sum();
+                    // The cast clamps to 0..255.
+                    *value = (f32::from(*value) + add).round() as u8;
+                }
             }
-        }
-    })
+        })
+    }
 }
 
-/// Call `work` for every row of `data`, on all processors.
-fn each_row<T: Send>(
+/// Call `work` for every row of `data`, on all processors. Each thread has its
+/// own `scratch`.
+fn each_row<T: Send, S>(
     job: &JobContext,
     data: &mut [T],
     row: usize,
-    work: impl Fn(usize, &mut [T]) + Sync,
+    scratch: impl Fn() -> S + Sync,
+    work: impl Fn(usize, &mut S, &mut [T]) + Sync,
 ) -> Result<()> {
     let rows = data.len() / row;
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
     let band = rows.div_ceil(threads).max(1);
     std::thread::scope(|scope| {
         for (n, part) in data.chunks_mut(band * row).enumerate() {
-            let work = &work;
+            let (scratch, work) = (&scratch, &work);
             scope.spawn(move || {
+                let mut own = scratch();
                 for (y, line) in part.chunks_mut(row).enumerate() {
                     if job.stopped() {
                         return;
                     }
-                    work(n * band + y, line);
+                    work(n * band + y, &mut own, line);
                 }
             });
         }

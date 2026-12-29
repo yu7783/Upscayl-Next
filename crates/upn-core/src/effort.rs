@@ -88,12 +88,10 @@ impl Recipe {
         }
     }
 
-    fn mean(models: &[&str], tta: bool) -> Recipe {
-        let count = models.len() as u16;
-        let parts = models.iter().enumerate().map(|(n, model)| Part {
+    fn mix(parts: &[(&str, u16, bool)]) -> Recipe {
+        let parts = parts.iter().map(|&(model, weight, tta)| Part {
             model: model.to_string(),
-            // The first takes what the division leaves.
-            weight: WHOLE / count + if n == 0 { WHOLE % count } else { 0 },
+            weight,
             tta,
         });
         Recipe {
@@ -111,22 +109,18 @@ pub fn picture_recipe(effort: Effort, id: &str, shares: &Shares) -> Recipe {
     }
     // The first model is the one that medium takes.
     let first = models::resolve_picture_model(id, shares);
-    match effort {
-        Effort::Low => Recipe::single(LIGHT),
-        Effort::Medium => Recipe::single(&first),
-        Effort::High if first == STANDARD => Recipe::mean(&[STANDARD], false),
-        Effort::High => Recipe::mean(&[&first, STANDARD], false),
-        Effort::XHigh if first == STANDARD => Recipe::mean(&[STANDARD], false),
-        Effort::XHigh => Recipe::mean(&[&first, STANDARD, other(&first)], false),
-    }
-}
-
-/// The third model next to `first` and the standard one.
-fn other(first: &str) -> &'static str {
-    if first == LIGHT {
-        DRAWING
-    } else {
-        LIGHT
+    match (effort, first.as_str()) {
+        (Effort::Low, _) => Recipe::single(LIGHT),
+        (Effort::Medium, _) => Recipe::single(&first),
+        // Every mixture that was tried makes photos softer.
+        (_, STANDARD) => Recipe::mix(&[(STANDARD, 256, false)]),
+        (Effort::High, _) => Recipe::mix(&[(&first, 128, false), (STANDARD, 128, false)]),
+        (Effort::XHigh, LIGHT) => Recipe::mix(&[
+            (LIGHT, 102, true),
+            (STANDARD, 102, false),
+            (DRAWING, 52, false),
+        ]),
+        (Effort::XHigh, _) => Recipe::mix(&[(&first, 128, true), (STANDARD, 128, false)]),
     }
 }
 
@@ -156,17 +150,19 @@ pub struct VideoPlan {
     pub anime: u16,
     /// Average with the result of the mirrored frame.
     pub mirror: bool,
+    /// Bring the scenes that are not drawn closer to the input. Drawn scenes
+    /// would get the noise of the compression back.
+    pub restore: bool,
 }
 
 /// Low and medium are the general model alone, which is the fastest there is.
 pub fn video_plan(effort: Effort, id: &str) -> VideoPlan {
-    let (anime, mirror) = match effort {
-        _ if id != AUTO_ID => (0, false),
-        Effort::Low | Effort::Medium => (0, false),
-        Effort::High => (WHOLE / 4, false),
-        Effort::XHigh => (WHOLE / 4, true),
-    };
-    VideoPlan { anime, mirror }
+    let mixes = id == AUTO_ID && effort.mixes();
+    VideoPlan {
+        anime: if mixes { WHOLE / 4 } else { 0 },
+        mirror: mixes && effort == Effort::XHigh,
+        restore: mixes,
+    }
 }
 
 #[cfg(test)]

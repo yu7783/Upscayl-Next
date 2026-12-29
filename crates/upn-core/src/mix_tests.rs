@@ -31,7 +31,7 @@ fn restored(result: &Pixels, input: &Pixels) -> Pixels {
 }
 
 #[test]
-fn a_colour_shift_is_removed_and_a_perfect_result_stays() {
+fn a_colour_shift_is_halved_and_a_perfect_result_stays() {
     // Smooth colours and hard edges.
     let input = picture_of(24, 18, |x, y| {
         let edge = if (x / 5 + y / 4) % 2 == 0 { 40 } else { 180 };
@@ -40,7 +40,37 @@ fn a_colour_shift_is_removed_and_a_perfect_result_stays() {
     let perfect = blocks(&input, 4, [0; 3]);
     assert_eq!(restored(&perfect, &input), perfect);
     // Alpha (77) stays too.
-    assert_eq!(restored(&blocks(&input, 4, [12, -9, 5]), &input), perfect);
+    // Half of the shift is left; a half rounds up.
+    let halved = blocks(&input, 4, [6, -4, 3]);
+    assert_eq!(restored(&blocks(&input, 4, [12, -9, 5]), &input), halved);
+}
+
+/// Without the blur a change of single input pixels comes back where it was,
+/// with the blur of pictures it is spread and weak.
+#[test]
+fn only_pictures_blur_the_difference() {
+    let dot = |v: u8| {
+        picture_of(9, 9, move |x, y| {
+            let v = if (x, y) == (4, 4) { v } else { 100 };
+            [v, v, v, 255]
+        })
+    };
+    let (input, result) = (dot(180), dot(100));
+    let job = Jobs::default().start(JobKind::Interactive);
+    let at = |mut restore: Restore| {
+        let mut out = result.rgba.clone();
+        // Twice: the buffers of the first call serve the second.
+        for _ in 0..2 {
+            out.copy_from_slice(&result.rgba);
+            restore
+                .apply(&job, &mut out, (9, 9), &input.rgba, (9, 9))
+                .unwrap();
+        }
+        out[(4 * 9 + 4) * 4]
+    };
+    assert_eq!(at(Restore::frames()), 140);
+    let blurred = at(Restore::pictures());
+    assert!((101..115).contains(&blurred), "{blurred}");
 }
 
 #[test]
@@ -56,7 +86,7 @@ fn sizes_that_do_not_divide_and_single_pixels_are_restored() {
     ] {
         let input = flat(from.0, from.1, 100);
         let result = restored(&flat(to.0, to.1, 130), &input);
-        assert_eq!(result, flat(to.0, to.1, 100), "{from:?} to {to:?}");
+        assert_eq!(result, flat(to.0, to.1, 115), "{from:?} to {to:?}");
     }
     // A shift in one corner is corrected there and not on the far side.
     let input = picture_of(32, 32, |_, _| [100, 100, 100, 255]);
@@ -65,12 +95,12 @@ fn sizes_that_do_not_divide_and_single_pixels_are_restored() {
         [v, v, v, 255]
     });
     let result = restored(&off, &input);
-    assert!(result.rgba[0] <= 101, "{}", result.rgba[0]);
+    assert!(result.rgba[0].abs_diff(120) <= 1, "{}", result.rgba[0]);
     assert_eq!(result.rgba[result.rgba.len() - 4], 100);
 }
 
 #[test]
-fn a_narrower_result_gets_no_moire_and_loses_a_colour_shift() {
+fn a_narrower_result_gets_no_moire_and_half_a_colour_shift_less() {
     // Stripes that are too fine for the result.
     let input = picture_of(96, 96, |x, _| {
         let v = if x % 4 < 2 { 60 } else { 180 };
@@ -78,9 +108,10 @@ fn a_narrower_result_gets_no_moire_and_loses_a_colour_shift() {
     });
     let plain = blocks(&input, 4, [0; 3]).resize(40, 40).unwrap();
     let shifted = blocks(&input, 4, [12, -9, 5]).resize(40, 40).unwrap();
-    for result in [&plain, &shifted] {
+    let halved = blocks(&input, 4, [6, -4, 3]).resize(40, 40).unwrap();
+    for (result, wanted) in [(&plain, &plain), (&shifted, &halved)] {
         let restored = restored(result, &input);
-        let far = restored.rgba.iter().zip(&plain.rgba);
+        let far = restored.rgba.iter().zip(&wanted.rgba);
         let far = far.map(|(a, b)| a.abs_diff(*b)).max().unwrap();
         assert!(far <= 3, "{far}");
     }

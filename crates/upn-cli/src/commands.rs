@@ -287,12 +287,15 @@ fn say_mixture(app: &Arc<App>, effort: Effort, input: &Path) {
 /// The same for a video, where the drawn scenes are only found while it runs.
 fn say_video_mixture(effort: Effort, model: &str) {
     let plan = effort::video_plan(effort, model);
-    if plan.anime == 0 && !plan.mirror {
+    if plan.anime == 0 && !plan.mirror && !plan.restore {
         return;
     }
     let mut line = format!("Automatic model: {}", family::CORE_ID);
     if plan.anime > 0 {
         line += &format!(", drawn scenes mixed with {}", effort::ANIME_VIDEO_ID);
+    }
+    if plan.restore {
+        line += ", other scenes with colours brought closer to the input";
     }
     if plan.mirror {
         line += ", each frame also mirrored";

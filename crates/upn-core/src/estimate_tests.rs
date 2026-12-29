@@ -85,6 +85,9 @@ fn a_picture_mixture_is_the_sum_of_its_parts_and_saved_once() {
     let recipe = effort::picture_recipe(Effort::XHigh, family::AUTO_ID, &drawn);
     let of = |effort: &str, shares| estimate_with(&app, &auto("image", effort, shares), GPU);
     let shares = Some([0.0, 1.0, 0.0]);
+    // Drawings at xhigh: one model turned eight times, one as it is.
+    let turned: Vec<bool> = recipe.parts.iter().map(|part| part.tta).collect();
+    assert_eq!(turned, [true, false]);
 
     // A part whose speed nothing says makes the whole unknown.
     for part in &recipe.parts[1..] {
@@ -113,6 +116,9 @@ fn a_picture_mixture_is_the_sum_of_its_parts_and_saved_once() {
     let sum: f64 = photo.parts.iter().map(|_| 2.0).sum();
     let unknown = of("xhigh", None).unwrap();
     assert!((unknown.seconds - sum - SAVED).abs() < 1e-9, "{unknown:?}");
+    // For photos nothing is better than high.
+    assert_eq!(photo.parts.len(), 1);
+    assert_eq!(of("high", None), Some(unknown));
 
     // Medium is what it was: the general model stands for "Auto".
     took(&data, family::CORE_ID, false, 7);

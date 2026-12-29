@@ -60,8 +60,23 @@ exist is wrong usage too.
 | --- | --- | --- |
 | `low` | always `upscayl-lite-4x` | the general model |
 | `medium` (default) | one model chosen by the content | the general model |
-| `high` | a mixture of models chosen for each picture | drawn scenes mixed with `realesr-animevideov3-x2` |
-| `xhigh` | the best result, however long it takes | as `high`, each frame also mirrored |
+| `high` | a recipe chosen for each picture (below) | drawn scenes: the general model mixed with `realesr-animevideov3-x2` (a quarter); other scenes: the general model, colours brought closer to the input |
+| `xhigh` | photos as `high`; drawings and text get more work | as `high`, and each frame is also upscaled mirrored and the two results averaged |
+
+The picture recipes of `high` and `xhigh` start from the model that `medium`
+takes. "TTA" averages over the eight turned and mirrored inputs.
+
+| Content | `high` | `xhigh` |
+| --- | --- | --- |
+| photos | `upscayl-standard-4x` | the same as `high` |
+| drawings | half `digital-art-4x`, half `upscayl-standard-4x` | the same, `digital-art-4x` with TTA |
+| text | half `upscayl-lite-4x`, half `upscayl-standard-4x` | 40% `upscayl-lite-4x` with TTA, 40% `upscayl-standard-4x`, 20% `digital-art-4x` |
+
+All of these, photos too, then get half of their difference in colour and
+brightness to the input back (blurred for pictures, not blurred for video
+frames). Drawn video scenes do not, because the noise of the compression would
+come back with it. Videos that only the external upscaler programs can run get
+neither mixture nor this correction.
 
 `high` and `xhigh` name the results of `image`, `compare` and `video` after the
 level (`..._orca-sr-auto-x2-high.png`), so that the levels do not take each

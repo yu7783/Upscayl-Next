@@ -95,6 +95,9 @@ pub struct Setup {
     pub members: Option<Arc<Members>>,
     /// The weight of the anime model in drawn scenes, of `WHOLE`; 0 = none.
     pub anime: u16,
+    /// The other scenes are restored, so drawn ones are told apart even
+    /// without the anime model.
+    pub restore: bool,
 }
 
 /// A small copy of a frame: the mean colour of 32x18 areas.
@@ -415,6 +418,7 @@ impl Director {
             reach: 0,
             members: None,
             anime: 0,
+            restore: false,
         };
         Director::new(setup, Arc::default())
     }
@@ -434,10 +438,15 @@ impl Director {
         }
     }
 
+    /// Whether drawn scenes are treated in their own way.
+    fn tells_drawn(&self) -> bool {
+        self.setup.anime > 0 || self.setup.restore
+    }
+
     /// Whether anything needs to know the scenes.
     fn watches_scenes(&self) -> bool {
         self.setup.members.is_some()
-            || self.setup.anime > 0
+            || self.tells_drawn()
             || self.setup.differential == Differential::Noise
     }
 
@@ -491,7 +500,7 @@ impl Director {
     /// The mixture of the scene that starts with `first`, and whether it is
     /// drawn.
     fn judge(&mut self, first: &[u8], thumb: &Thumb) {
-        if self.setup.members.is_none() && self.setup.anime == 0 {
+        if self.setup.members.is_none() && !self.tells_drawn() {
             return;
         }
         let (width, height) = self.setup.size;
@@ -526,7 +535,7 @@ impl Director {
             if let Some(members) = &self.setup.members {
                 self.mix = Mix::from_shares(&sum, members);
             }
-            self.drawn = self.setup.anime > 0 && sum.anime >= DRAWN_SCENE;
+            self.drawn = self.tells_drawn() && sum.anime >= DRAWN_SCENE;
         }
     }
 

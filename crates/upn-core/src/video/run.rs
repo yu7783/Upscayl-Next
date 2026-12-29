@@ -340,6 +340,7 @@ pub fn run(
             != VideoPlan {
                 anime: 0,
                 mirror: false,
+                restore: false,
             };
         model_hash(
             &model,
@@ -378,7 +379,9 @@ pub fn run(
         }
     }
     let anime = frames.as_ref().map_or(0, Mixed::anime_weight);
+    // The external programs neither mix nor restore.
     let mirrored = frames.is_some() && mixing.mirror;
+    let restored = frames.is_some() && mixing.restore;
     let mut plan = Plan {
         ffmpeg: ffmpeg.clone(),
         decode_hardware: None,
@@ -396,6 +399,7 @@ pub fn run(
         differential,
         members,
         anime,
+        restore: restored,
         per: segment_frames,
         segments: segments.clone(),
         single: (!segmented).then(|| (partial.clone(), stream_input.clone())),
@@ -614,7 +618,7 @@ pub fn run(
     let reused_share = (tally.pixels > 0 && plan.differential != Differential::Off)
         .then(|| tally.reused as f64 / tally.pixels as f64);
     // Only the speed of a single model says something about another job.
-    if tally.pixels > 0 && anime == 0 && !mirrored {
+    if tally.pixels > 0 && anime == 0 && !mirrored && !restored {
         // For the estimate of the next job; the whole of it, reading and writing too.
         crate::estimate::record_video(
             &app.paths.data,

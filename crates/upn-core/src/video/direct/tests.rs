@@ -83,6 +83,7 @@ fn director(differential: Differential, per: u64, done: &[u64]) -> Director {
         reach: 10,
         members: None,
         anime: 0,
+        restore: false,
     };
     Director::new(setup, Arc::default())
 }
