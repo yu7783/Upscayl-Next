@@ -40,6 +40,15 @@ pub fn u32<'de, D: Deserializer<'de>>(from: D) -> Result<u32, D::Error> {
     )
 }
 
+/// The level of "Auto"; everything unknown is the default.
+pub fn effort<'de, D: Deserializer<'de>>(from: D) -> Result<crate::effort::Effort, D::Error> {
+    let level = Value::deserialize(from)?;
+    Ok(level
+        .as_str()
+        .and_then(crate::effort::Effort::parse)
+        .unwrap_or_default())
+}
+
 /// The scale of a command; null or 0 is the usual 4.
 pub fn scale<'de, D: Deserializer<'de>>(from: D) -> Result<u32, D::Error> {
     Ok(positive(from)?.unwrap_or(4))

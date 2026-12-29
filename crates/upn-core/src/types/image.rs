@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::de;
+use crate::effort::Effort;
 
 /// The strength of face restoration when the page sends none.
 pub const FACE_STRENGTH: u32 = 70;
@@ -47,6 +48,9 @@ pub struct ImageUpscaylPayload {
     pub face_restore: bool,
     #[serde(deserialize_with = "de::strength")]
     pub face_restore_strength: u32,
+    /// How much work "Auto" may do; nothing for other models.
+    #[serde(deserialize_with = "de::effort")]
+    pub effort: Effort,
 }
 
 impl Default for ImageUpscaylPayload {
@@ -68,6 +72,7 @@ impl Default for ImageUpscaylPayload {
             threads: None,
             face_restore: false,
             face_restore_strength: FACE_STRENGTH,
+            effort: Effort::default(),
         }
     }
 }

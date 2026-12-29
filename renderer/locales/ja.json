@@ -617,7 +617,7 @@
     "REUSED": "再利用: {percent}%"
   },
   "EFFORT": {
-    "TITLE": "処理の手間",
+    "TITLE": "Effort",
     "LOW": "低",
     "MEDIUM": "中",
     "LOW_HELP": "速さ優先で、いつも軽いモデルを使います。",

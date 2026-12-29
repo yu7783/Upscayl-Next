@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{de, ItemStatus, FACE_STRENGTH};
+use crate::effort::Effort;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -73,6 +74,9 @@ pub struct VideoUpscaylPayload {
     /// result as computing all) or "noise" (small differences count as none).
     #[serde(deserialize_with = "de::string")]
     pub differential: String,
+    /// How much work "Auto" may do; nothing for other models.
+    #[serde(deserialize_with = "de::effort")]
+    pub effort: Effort,
 }
 
 impl Default for VideoUpscaylPayload {
@@ -107,6 +111,7 @@ impl Default for VideoUpscaylPayload {
             face_restore: false,
             face_restore_strength: FACE_STRENGTH,
             differential: "exact".into(),
+            effort: Effort::default(),
         }
     }
 }
@@ -309,6 +314,10 @@ pub struct VideoSessionManifest {
     /// As the request's, so that a resumed job does the same.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub differential: Option<String>,
+    /// As the request's; none is medium, also in sessions from before there were
+    /// levels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
     /// Source frames in each finished segment.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub segment_frames: std::collections::BTreeMap<u64, u64>,
