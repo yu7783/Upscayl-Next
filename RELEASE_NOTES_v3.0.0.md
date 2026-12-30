@@ -21,6 +21,7 @@ A new app and a new upscaling engine. アプリと拡大エンジンを作り直
 - **ライブプレビュー**: 画像の見えている部分を、設定を変えながら確認できます。
 - **画像の「自動」と Effort**: ファイルを見て同梱モデルを選びます。Effort（Low・Medium・High・XHigh）を上げると、複数のモデルを混ぜて元の絵に近づけます。そのぶん遅くなり、輪郭は少しやわらかくなります。名前で選んだモデルは変えません。
 - **所要時間の目安**を開始前に表示します。
+- **処理中は、PC が自動でスリープしません。** 画面は消えることがあります。
 - **処理中に視聴**: できた部分から、元の映像と並べて再生できます。
 - **差分処理**: 動画の変わらない部分の結果を再利用します。初期設定の「完全一致のみ」は、オフと同じ結果になります。
 
@@ -56,6 +57,7 @@ A new app and a new upscaling engine. アプリと拡大エンジンを作り直
 - **Live preview** of the visible part of a picture while you change settings.
 - **"Automatic" for pictures, with Effort**: it looks at each file and picks bundled models. A higher effort (Low, Medium, High, XHigh) mixes more models, which comes closer to the original but takes longer and gives slightly softer edges. A model you pick by name is never changed.
 - **Time estimate** before a job starts.
+- **The PC does not go to sleep on its own** while a job runs. The screen may still turn off.
 - **Watch while processing**: play finished parts next to the source.
 - **Differential processing**: unchanged parts of a video are reused. The default, "Exact changes only", gives the same result as Off.
 

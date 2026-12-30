@@ -30,6 +30,7 @@
 //!   `App::temp`).
 //! * Tests: `testing::app` and `testing::RecordingHost`.
 
+mod awake;
 pub mod channels;
 pub mod content;
 pub mod dispatch;

@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
+use crate::awake::Awake;
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -43,6 +44,8 @@ pub struct JobContext {
     children: Mutex<Vec<(u64, Kill)>>,
     /// None once they ran: the job ended.
     callbacks: Mutex<Option<Vec<Finish>>>,
+    /// None for previews and once the job ended.
+    awake: Mutex<Option<Awake>>,
 }
 
 /// Keeps a child registered with its job until it is dropped.
@@ -111,6 +114,7 @@ impl JobContext {
     }
 
     fn finish(&self) {
+        lock(&self.awake).take();
         let callbacks = lock(&self.callbacks).take();
         for callback in callbacks.into_iter().flatten() {
             // One failing clean up must not skip the others.
@@ -168,6 +172,8 @@ impl Jobs {
             .get()
             .is_some_and(|sent| sent[kind as usize] < state.stops[kind as usize]);
         let stopped = state.closed || late;
+        // Nobody waits for a preview.
+        let awake = (!stopped && kind != JobKind::Preview).then(Awake::new);
         let job = Arc::new(JobContext {
             kind,
             id: state.next,
@@ -175,6 +181,7 @@ impl Jobs {
             latest: self.latest.clone(),
             children: Mutex::default(),
             callbacks: Mutex::new(Some(Vec::new())),
+            awake: Mutex::new(awake.flatten()),
         });
         self.latest[kind as usize].store(job.id, Ordering::SeqCst);
         state.started.retain(|job| job.strong_count() > 0);
@@ -276,6 +283,19 @@ mod tests {
         let (late, kill) = counter();
         let _child = interactive.track(kill);
         assert_eq!(late.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn the_computer_stays_awake_until_a_job_ends() {
+        let jobs = Jobs::default();
+        let awake = |job: &JobContext| lock(&job.awake).is_some();
+        let (done, stopped) = (jobs.start(JobKind::Interactive), jobs.start(JobKind::Queue));
+        assert!(awake(&done) && awake(&stopped));
+        assert!(!awake(&jobs.start(JobKind::Preview)));
+        jobs.finish(&done);
+        assert!(!awake(&done) && awake(&stopped));
+        jobs.stop(JobKind::Queue);
+        assert!(!awake(&stopped));
     }
 
     #[test]

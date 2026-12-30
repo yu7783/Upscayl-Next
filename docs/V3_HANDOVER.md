@@ -27,6 +27,7 @@
 | 版の番号 | `3.0.0`（未公開。タグなし） |
 | `cab7a5f`のGitHub上の試験 | 「Engine」（run 52402988771）と「Build for Windows」（run 52402987338）が全部合格。Setupの更新・巻き戻し・削除・新規導入を含む。成果物は`windows-build` |
 | Orca AutoのEffort | 画像に実装。実機での時間と見た目は未確認 |
+| 処理中のスリープ防止 | 実装（`crates/upn-core/src/awake.rs`）。プレビュー以外の全部の処理が対象で、画面は消えてよい。Windowsの実機では未確認。処理中に管理者で`powercfg /requests`を実行すると、SYSTEMの欄に「Upscayl-Next is working」が出るはず |
 
 ## 計測結果（5625U、720p → 1440p、拡大処理のみ）
 

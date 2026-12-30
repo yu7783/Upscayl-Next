@@ -10,7 +10,7 @@
 - コミット`cab7a5f`で、「Engine」と、Setupの試験を含む「Build for Windows」（2.1.1と2.1.2からの更新、使用中のファイルがあるときの巻き戻し、削除、新規導入）
 
 確認できていないこと:
-- [ ] Orca AutoのEffort（追加の依頼、未着手）を入れたあとの、全部の試験
+- [ ] Orca AutoのEffortとスリープ防止を入れたあとの、GitHub上の「Build for Windows」と、5625Uでの動作
 - [ ] 公開した版からの、実際のアプリ内更新（公開するまで試せません。2.1.2は下書きとプレリリースを見ません）
 - [ ] IntelのGPU、複数GPU
 - [ ] 本物のGFPGAN、Pythonモデル、FFmpegの導入、モデルのダウンロード
@@ -23,7 +23,7 @@
    コミットの前に `cargo test --release --workspace` を実行する。2.1.2の更新テスト（`scripts/test-update.cjs`）はタグ`v2.1.2`のコードを読むので、そのまま動く。
 3. [x] 版を`3.0.0`にする: `Cargo.toml`（`[workspace.package]`）、`package.json`、`package-lock.json`。
    `cargo update --workspace`で`Cargo.lock`も合わせる。`node scripts/list-licenses.cjs --check`が通ることを確認する。
-4. [ ] ブランチ`claude/loving-newton-y1apug`で、GitHubのActionsの「Engine」と「Build for Windows」（Run workflow）が成功することを確認する。
+4. [ ] ブランチ`claude/gracious-franklin-6i34xa`で、GitHubのActionsの「Engine」と「Build for Windows」（Run workflow）が成功することを確認する。
    `cab7a5f`では成功。アプリのコードを変えたら、やり直す。
 5. [ ] 「Build for Windows」の成果物`windows-build`を自分のPCで試す。起動、画像1枚、動画1本、設定の引き継ぎ。
    2.1.2のダウンローダー版があれば、ZIPを上書き展開して起動し、設定が残ることを確認する。
