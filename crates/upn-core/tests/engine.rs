@@ -117,6 +117,49 @@ fn pictures_have_the_requested_size_and_keep_transparency() {
     assert!(result.rgba.chunks(4).all(|p| p[3] == 255));
 }
 
+/// "Auto" with all its models for a small drawing, and with the model that has
+/// to run twice.
+#[test]
+fn auto_runs_every_model_of_its_plan() {
+    let setup = setup("auto");
+    let image = picture(24, 16, 100);
+    let fits = |result: &Pixels, image: &Pixels| {
+        distance(&result.resize(image.width, image.height).unwrap(), image)
+    };
+    for (id, scale) in [
+        ("orca-auto-xhigh-anime", 2),
+        ("orca-auto-low-photo", 4),
+        ("orca-auto-low-photo", 3),
+    ] {
+        let plan = locate(id, None, &setup.app.paths).unwrap();
+        assert_eq!((plan.id.as_str(), plan.runtime), (id, Runtime::Ncnn));
+        let options = Options {
+            size: Size::Scale(scale),
+            keep_alpha: true,
+            ..Options::default()
+        };
+        let mut fractions = Vec::new();
+        let result = setup
+            .app
+            .upscalers
+            .picture(&setup.job, &image, &plan, &options, &mut |p| {
+                if let Progress::Fraction(f) = p {
+                    fractions.push(f);
+                }
+            })
+            .unwrap();
+        assert_eq!((result.width, result.height), (24 * scale, 16 * scale));
+        assert!(result.rgba.chunks(4).all(|p| p[3].abs_diff(100) <= 1));
+        assert!(fits(&result, &image) < 6.0, "{id}");
+        assert!(fractions.windows(2).all(|w| w[0] <= w[1] + 1e-5));
+        let last = fractions.last().unwrap();
+        assert!((last - 1.0).abs() < 1e-4, "{id} {last}");
+    }
+    // Every model was timed for the estimate of later jobs, unless the picture
+    // is too small to say anything, as here.
+    assert!(!setup.app.paths.data.join("speeds.json").exists());
+}
+
 #[test]
 fn frames_are_the_same_as_pictures_and_a_stopped_job_gets_none() {
     let setup = setup("frames");

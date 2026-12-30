@@ -9,6 +9,7 @@ import { useAtomValue } from "jotai";
 import {
   customWidthAtom,
   doubleUpscaylAtom,
+  effortAtom,
   gpuIdAtom,
   saveImageAsAtom,
   scaleAtom,
@@ -49,6 +50,7 @@ const LivePreview = ({
   const t = useTranslation();
   const modelName = useModelName();
   const model = useAtomValue(selectedModelIdAtom);
+  const effort = useAtomValue(effortAtom);
   const scale = useAtomValue(scaleAtom);
   const useCustomWidth = useAtomValue(useCustomWidthAtom);
   const customWidth = useAtomValue(customWidthAtom);
@@ -136,6 +138,7 @@ const LivePreview = ({
     imagePath,
     rect,
     model,
+    effort,
     scale: shownScale,
     tileSize,
     ttaMode,
@@ -178,6 +181,7 @@ const LivePreview = ({
   const settings = JSON.stringify([
     imagePath,
     model,
+    effort,
     shownScale,
     ttaMode,
     double,

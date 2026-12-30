@@ -52,6 +52,35 @@ fn measured_times_win_over_the_tuning_and_nothing_known_is_null() {
 }
 
 #[test]
+fn the_time_of_auto_is_that_of_all_its_models() {
+    let folder = TempFolder::new("estimate-effort");
+    let (app, _host) = testing::app(folder.path());
+    let data = app.paths.data.clone();
+    let time = |model: &str, scale: &str| {
+        let value = json!({"kind": "image", "width": 1000, "height": 1000,
+            "model": model, "scale": scale});
+        estimate_with(&app, &request(value), GPU)
+    };
+    assert_eq!(time("orca-auto-high-anime", "2"), None);
+    for (model, seconds) in [("digital-art-4x", 20), ("orca-sr-core-x2", 1)] {
+        let spent = Duration::from_secs(seconds);
+        note(&data, &key(GPU, model, false), 1_000_000, spent);
+    }
+    let seconds = |model: &str, scale: &str| {
+        let found = time(model, scale).unwrap();
+        assert!(found.measured);
+        let pixels = f64::from(scale.parse::<u32>().unwrap().pow(2));
+        found.seconds - pixels * SAVE_SECONDS - 0.02
+    };
+    assert!((seconds("orca-auto-medium-anime", "4") - 20.0).abs() < 1e-6);
+    assert!((seconds("orca-auto-high-anime", "2") - 21.0).abs() < 1e-6);
+    // For 4x the 2x model runs again on its own result.
+    assert!((seconds("orca-auto-high-anime", "4") - 25.0).abs() < 1e-6);
+    // The third model was never measured, and nothing else is known.
+    assert_eq!(time("orca-auto-xhigh-anime", "4"), None);
+}
+
+#[test]
 fn a_folder_is_counted_by_the_headers_of_its_pictures() {
     let folder = TempFolder::new("estimate-folder");
     std::fs::create_dir(folder.path().join("sub")).unwrap();

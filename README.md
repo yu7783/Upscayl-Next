@@ -48,7 +48,8 @@ These are real, unedited results from the models in this app: Upscayl-Next Stand
 - **Videos without image files.** Frames go from FFmpeg to the GPU and back in memory.
 - **Our own 2x video model, Orca SR Core.**
 - **Live preview** of the visible part of a picture while you change settings.
-- **"Automatic" for pictures**: the app looks at each file and picks a bundled model.
+- **"Automatic" for pictures**: the app looks at each file and picks bundled models.
+  **Effort** (Low, Medium, High, XHigh) sets how many it runs and mixes.
   A model you pick by name is never changed.
 - **Time estimate** before a job starts. It improves after a few jobs.
 - **Watch while processing**: play finished parts of a video next to the source.
@@ -133,7 +134,7 @@ cannot be resumed; the app offers to start them again.
 ## Quick start
 
 1. Choose an image, a folder (batch mode) or a CBZ comic.
-2. Select a model, or **Automatic**.
+2. Select a model, or **Automatic** and an **Effort**.
 3. Select the output folder and scale.
 4. Click **Upscale 🚀**.
 

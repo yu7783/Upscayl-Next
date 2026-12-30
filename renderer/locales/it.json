@@ -335,5 +335,12 @@
     "MODEL_TITLE": "Model",
     "START_BUTTON": "Upscale Video",
     "SUCCESS_TITLE": "Video upscaled successfully"
+  },
+  "EFFORT": {
+    "TITLE": "Impegno",
+    "LOW_HELP": "Il più veloce. Un solo modello piccolo; un po' morbido.",
+    "MEDIUM_HELP": "Un modello adatto al contenuto, con i colori corretti. I bordi più nitidi.",
+    "HIGH_HELP": "Combina due modelli. Più vicino all'originale, con bordi un po' più morbidi.",
+    "XHIGH_HELP": "Combina tre modelli. Il più vicino all'originale, ma il più lento e morbido."
   }
 }

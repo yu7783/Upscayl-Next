@@ -14,8 +14,8 @@ use serde_json::{Map, Value};
 use crate::dispatch::{self, Handler};
 use crate::jobs::{lock, JobKind};
 use crate::models::{self, ModelSpec};
-use crate::upscale::Options;
-use crate::{channels, family, gpu, App};
+use crate::upscale::{Options, Size};
+use crate::{channels, effort, family, gpu, App};
 
 /// Seconds of one input megapixel for one model on one GPU.
 const FILE: &str = "speeds.json";
@@ -160,10 +160,29 @@ fn folder_pixels(folder: &Path, files: Option<&[String]>, subfolders: bool) -> (
 /// second against those of the model.
 fn tuned(data: &Path, gpu: &str, model: &ModelSpec, tta: bool) -> Option<f64> {
     let per_submit = load(data, TUNING_FILE).get(gpu)?["macsPerSubmit"].as_f64()?;
-    let layers = upn_engine::ncnn::load(&model.dir, model.ncnn_name()).ok()?;
-    let graph = upn_engine::graph::Graph::new(&layers).ok()?;
     let turns = if tta { 8.0 } else { 1.0 };
-    Some(graph.macs_per_pixel() * 1e6 * turns * SUBMISSION_SECONDS / per_submit)
+    Some(model.work().ok()?.macs * 1e6 * turns * SUBMISSION_SECONDS / per_submit)
+}
+
+/// Seconds per input megapixel of "Auto" with all its models, and whether every
+/// one of them was measured.
+fn planned(
+    app: &App,
+    speeds: &Map<String, Value>,
+    gpu: &str,
+    plan: effort::Plan,
+    scale: u32,
+    tta: bool,
+) -> Option<(f64, bool)> {
+    let mut sum = (0.0, true);
+    for id in plan.models() {
+        let model = models::locate(id, None, &app.paths).ok()?;
+        let known = speeds.get(&key(gpu, id, tta)).and_then(Value::as_f64);
+        let speed = known.or_else(|| tuned(&app.paths.data, gpu, &model, tta))?;
+        sum.0 += speed * f64::from(effort::reads(models::name_scale(id), scale));
+        sum.1 &= known.is_some();
+    }
+    Some(sum)
 }
 
 fn estimate_with(app: &App, request: &Request, gpu: &str) -> Option<Estimate> {
@@ -180,6 +199,18 @@ fn estimate_with(app: &App, request: &Request, gpu: &str) -> Option<Estimate> {
     let custom = app.store.custom_models_path();
     let model = models::locate(&request.model, custom.as_deref(), &app.paths).ok()?;
     let speeds = load(&app.paths.data, FILE);
+    let scale = match &request.scale {
+        Value::Number(n) => n.as_u64(),
+        Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    };
+    let scale = scale.map(|s| s.clamp(1, 16) as u32);
+    let plan = effort::Plan::parse(&request.model);
+    let native = match plan {
+        Some(_) => 4,
+        None => models::name_scale(model.ncnn_name()),
+    };
+    let scale = scale.unwrap_or(native);
     // "Auto" mixes models of one shape: the general one stands for it.
     let mut ids = vec![request.model.as_str()];
     if request.model == family::AUTO_ID {
@@ -193,22 +224,20 @@ fn estimate_with(app: &App, request: &Request, gpu: &str) -> Option<Estimate> {
     // Times of video jobs have reading and writing in them already.
     let of_videos = video.then(|| find(video_key)).flatten();
     let known = of_videos.or_else(|| find(str::to_string));
-    let measured = known.is_some();
-    let speed = known.or_else(|| tuned(&app.paths.data, gpu, &model, request.tta))?;
+    let (speed, measured) = if let Some(plan) = plan {
+        let working = effort::working_scale(Size::Scale(scale), 1);
+        planned(app, &speeds, gpu, plan, working, request.tta)?
+    } else {
+        let speed = known.or_else(|| tuned(&app.paths.data, gpu, &model, request.tta))?;
+        (speed, known.is_some())
+    };
     let overhead = if of_videos.is_some() {
         1.0
     } else {
         VIDEO_OVERHEAD
     };
 
-    let native = models::name_scale(model.ncnn_name());
     let mut megapixels = pixels as f64 / 1e6;
-    let scale = match &request.scale {
-        Value::Number(n) => n.as_u64(),
-        Value::String(s) => s.trim().parse().ok(),
-        _ => None,
-    };
-    let scale = scale.map_or(native, |s| s.clamp(1, 16) as u32);
     let mut output = megapixels * f64::from(scale * scale);
     if request.double {
         // The second pass reads what the first made at the requested size.

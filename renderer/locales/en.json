@@ -615,5 +615,12 @@
     "NOISE_HELP": "Very small changes also count as unchanged. Faster, but fine grain may be lost.",
     "MODELS_USED": "Models used: {list}",
     "REUSED": "Reused: {percent}%"
+  },
+  "EFFORT": {
+    "TITLE": "Effort",
+    "LOW_HELP": "Fastest. One small model; a little soft.",
+    "MEDIUM_HELP": "One model that fits the content, with its colours corrected. The crispest edges.",
+    "HIGH_HELP": "Mixes two models. Closer to the original, with slightly softer edges.",
+    "XHIGH_HELP": "Mixes three models. Closest to the original, but the slowest and softest."
   }
 }

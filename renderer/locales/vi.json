@@ -396,5 +396,12 @@
     "NOISE_HELP": "Thay đổi rất nhỏ cũng được coi là không đổi. Nhanh hơn nhưng có thể mất hạt mịn.",
     "MODELS_USED": "Mô hình đã dùng: {list}",
     "REUSED": "Đã dùng lại: {percent}%"
+  },
+  "EFFORT": {
+    "TITLE": "Mức công sức",
+    "LOW_HELP": "Nhanh nhất. Một mô hình nhỏ; hơi mềm.",
+    "MEDIUM_HELP": "Một mô hình phù hợp với nội dung, có chỉnh lại màu. Đường nét sắc nhất.",
+    "HIGH_HELP": "Trộn hai mô hình. Gần với bản gốc hơn, đường nét hơi mềm hơn.",
+    "XHIGH_HELP": "Trộn ba mô hình. Gần với bản gốc nhất, nhưng chậm nhất và mềm nhất."
   }
 }

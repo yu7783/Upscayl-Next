@@ -70,8 +70,25 @@ picks a model by name always gets exactly that model.
   The mixture changes only at a scene cut, never within a scene, which would
   flicker. It depends only on the decoded frames, so that a resumed video gets
   the same mixtures. Without the member files the general model is used alone.
-- **Pictures** choose one of the bundled models, because their weights have
-  different origins and cannot be mixed.
+- **Pictures** run one to three bundled models one after the other
+  (`effort.rs`). Their weights have different origins and cannot be mixed, so
+  the finished pictures are averaged. The effort sets which models run:
+
+  | Effort | Photo | Drawing | Text |
+  | --- | --- | --- | --- |
+  | Low | Orca SR Core | Orca SR Core | `upscayl-lite-4x` |
+  | Medium (default) | `upscayl-standard-4x` | `digital-art-4x` | `upscayl-lite-4x` |
+  | High | + Orca SR Core | + Orca SR Core | + `digital-art-4x` |
+  | XHigh | + `high-fidelity-4x` | + `realesr-animevideov3-x4` | + Orca SR Core |
+
+  Models for non-commercial use are never part of it. The work is done at 2x
+  for results up to 2x and at 4x for all others; Orca SR Core then runs twice.
+  At the end the result is scaled down, compared with the input, and half of the
+  difference is added back. For drawings and text whose JPEG blocks show, small
+  differences are left out, because the noise would come back with them.
+  A plan has an id such as `orca-auto-high-photo`, which takes the place of the
+  model id in requests, file names and the queue. Videos have no effort: mixing
+  took six times as long for a difference that could hardly be seen.
 - The page shows which models were used. A member is only bundled if it beats the
   general model in its own field without more flicker (`training/README.md`).
 

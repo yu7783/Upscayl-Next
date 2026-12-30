@@ -50,11 +50,13 @@ import {
   videoScaleAtom,
   videoDifferentialAtom,
   autoPickAtom,
+  effortAtom,
   videoSegmentsAtom,
   videoWatchSourceAtom,
 } from "../../atoms/user-settings-atom";
 import {
   AUTO_FALLBACK_MODEL,
+  autoPlanId,
   ORCA_AUTO_ID,
   shownVideoModel,
 } from "@common/orca";
@@ -228,6 +230,7 @@ const Sidebar = ({
   const videoScale = useAtomValue(videoScaleAtom);
   const differential = useAtomValue(videoDifferentialAtom);
   const setAutoPick = useSetAtom(autoPickAtom);
+  const effort = useAtomValue(effortAtom);
   const setVideoSegments = useSetAtom(videoSegmentsAtom);
   const setWatchSource = useSetAtom(videoWatchSourceAtom);
   const modelName = useModelName();
@@ -235,17 +238,20 @@ const Sidebar = ({
   const store = useStore();
 
   /**
-   * "Automatic" looks at the file and takes a model; a model chosen by name is
-   * returned as it is.
+   * "Automatic" looks at the file and takes one or more models; a model chosen
+   * by name is returned as it is.
    */
   const pictureModel = async (path: string): Promise<string> => {
     if (selectedModelId !== ORCA_AUTO_ID) return String(selectedModelId);
     const analysis = await analyze(path);
-    const model = analysis?.suggestedModel ?? AUTO_FALLBACK_MODEL;
-    setAutoPick(model);
+    const model = analysis
+      ? autoPlanId(effort, analysis.kind)
+      : AUTO_FALLBACK_MODEL;
+    const models = analysis?.plans[effort] ?? [model];
+    setAutoPick(models);
     toast({
       description: t(analysis ? "ORCA.TOOK" : "ORCA.ANALYZE_FAILED", {
-        model: modelName(model),
+        model: models.map((id) => modelName(id)).join(" + "),
       }),
     });
     logit("🧭 Automatic model: ", model);

@@ -397,5 +397,12 @@
     "NOISE_HELP": "Els canvis molt xicotets també compten com a sense canvis. Més ràpid, però es pot perdre el gra fi.",
     "MODELS_USED": "Models usats: {list}",
     "REUSED": "Reutilitzat: {percent}%"
+  },
+  "EFFORT": {
+    "TITLE": "Esforç",
+    "LOW_HELP": "El més ràpid. Un sol model menut; una mica suau.",
+    "MEDIUM_HELP": "Un model adequat al contingut, amb els colors corregits. Les vores més nítides.",
+    "HIGH_HELP": "Mescla dos models. Més pròxim a l'original, amb vores una mica més suaus.",
+    "XHIGH_HELP": "Mescla tres models. El més pròxim a l'original, però el més lent i suau."
   }
 }

@@ -9,6 +9,7 @@ import {
   customRecipesAtom,
   customWidthAtom,
   doubleUpscaylAtom,
+  effortAtom,
   faceRestoreAtom,
   faceRestoreStrengthAtom,
   isProcessingAtom,
@@ -55,6 +56,7 @@ const RecipeBar = () => {
   const [videoModel, setVideoModel] = useAtom(selectedVideoModelIdAtom);
   const [videoScale, setVideoScale] = useAtom(videoScaleAtom);
   const [differential, setDifferential] = useAtom(videoDifferentialAtom);
+  const [effort, setEffort] = useAtom(effortAtom);
   const [multiModelMode, setMultiModelMode] = useAtom(multiModelModeAtom);
   const [selectedCompareModels, setSelectedCompareModels] = useAtom(
     selectedCompareModelsAtom,
@@ -117,6 +119,7 @@ const RecipeBar = () => {
     setVideoModel(s.videoModel ?? s.model);
     setVideoScale(s.videoScale ?? s.scale);
     setDifferential(s.differential ?? "exact");
+    setEffort(s.effort ?? "medium");
     setDoubleUpscayl(s.doubleUpscayl);
     setSaveImageAs(s.saveImageAs);
     setCompression(s.compression);
@@ -176,6 +179,7 @@ const RecipeBar = () => {
         videoModel,
         videoScale,
         differential,
+        effort,
         blendAlpha,
         blendSecondModel,
         faceRestore,

@@ -1,5 +1,7 @@
 //! The arguments of the command line, as version 2 read them.
 
+use upn_core::effort::Effort;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
     Image,
@@ -34,6 +36,8 @@ pub struct Args {
     pub input: Option<String>,
     pub output: Option<String>,
     pub model: String,
+    /// How much work "Auto" puts into a picture.
+    pub effort: Effort,
     pub models: Vec<String>,
     pub scale: u32,
     /// "png", "jpg" or "webp".
@@ -73,6 +77,7 @@ impl Default for Args {
             input: None,
             output: None,
             model: "upscayl-standard-4x".into(),
+            effort: Effort::default(),
             models: Vec::new(),
             scale: 4,
             format: "png".into(),
@@ -105,13 +110,14 @@ impl Default for Args {
 }
 
 /// Every option that must be followed by a value.
-const VALUE_OPTIONS: [&str; 32] = [
+const VALUE_OPTIONS: [&str; 33] = [
     "-i",
     "--input",
     "-o",
     "--output",
     "-m",
     "--model",
+    "--effort",
     "--models",
     "--models-dir",
     "-s",
@@ -208,6 +214,12 @@ impl Args {
             "-i" | "--input" => self.input = Some(value),
             "-o" | "--output" => self.output = Some(value),
             "-m" | "--model" => self.model = value,
+            "--effort" => match Effort::named(&value.to_lowercase()) {
+                Some(effort) => self.effort = effort,
+                None => self.errors.push(format!(
+                    "Invalid effort \"{value}\". Use low, medium, high, or xhigh."
+                )),
+            },
             "--models" => {
                 self.models = value
                     .split(',')
@@ -415,6 +427,9 @@ Common Options:
   -i, --input <path>        Input image, folder, or video file
   -o, --output <dir>        Output directory
   -m, --model <id>          Model ID (default: upscayl-standard-4x)
+                            orca-sr-auto-x2 picks models by the content
+  --effort <level>          Work of orca-sr-auto-x2 on pictures: low, medium
+                            (default), high, xhigh
   --models <m1,m2,...>      Comma-separated models for 'compare'
   --models-dir <dir>        Custom models directory
   -s, --scale <1-16>        Output scale factor (default: 4)
@@ -534,6 +549,7 @@ mod tests {
             ["--width", "1.5"],
             ["-j", "fast"],
             ["--quality", "best"],
+            ["--effort", "max"],
             ["--fps-mult", "3"],
             ["--start", "abc"],
         ] {

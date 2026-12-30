@@ -1,3 +1,4 @@
+import { Effort } from "../orca";
 import { imageFormats } from "../image-formats";
 import { SourceStreams } from "../media-streams";
 
@@ -120,6 +121,8 @@ export type MediaAnalysis = {
   kind: "photo" | "anime" | "text";
   confidence: number;
   suggestedModel: string;
+  /** The models that "Automatic" runs for a picture like this. */
+  plans: Record<Effort, string[]>;
   reason: "clear" | "mixed";
   shares: [number, number, number];
 };
@@ -161,6 +164,7 @@ export type PreviewRequest = {
   imagePath: string;
   rect: PreviewRect;
   model: string;
+  effort: Effort;
   scale: string;
   tileSize: number | null;
   ttaMode: boolean;

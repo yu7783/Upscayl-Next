@@ -26,7 +26,9 @@ import {
   ttaModeAtom,
   gpuIdAtom,
   autoPickAtom,
+  effortAtom,
 } from "../../../atoms/user-settings-atom";
+import EffortSelect from "@/components/orca/effort-select";
 import MediaSuggestion from "@/components/orca/media-suggestion";
 import TimeEstimateLine from "@/components/orca/time-estimate";
 import useImageEstimate from "@/components/hooks/use-image-estimate";
@@ -106,6 +108,7 @@ function UpscaylSteps({
   const ttaMode = useAtomValue(ttaModeAtom);
   const gpuId = useAtomValue(gpuIdAtom);
   const autoPick = useAtomValue(autoPickAtom);
+  const effort = useAtomValue(effortAtom);
   const autoOptimize = useAtomValue(autoOptimizeAtom);
   const setTileSize = useSetAtom(tileSizeAtom);
   const setTTAMode = useSetAtom(ttaModeAtom);
@@ -125,6 +128,7 @@ function UpscaylSteps({
     dimensions,
     models:
       multiModelMode && !batchMode ? selectedCompareModels : [String(model)],
+    effort,
     scale,
     double: doubleUpscayl,
     tta: ttaMode,
@@ -380,18 +384,25 @@ function UpscaylSteps({
 
           <SelectModelDialog multiSelect={multiModelMode && !batchMode} />
           {model === ORCA_AUTO_ID &&
-            autoPick &&
+            autoPick.length > 0 &&
             !(multiModelMode && !batchMode) && (
               <p role="status" className="mt-2 text-xs text-base-content/70">
-                {t("ORCA.TOOK", { model: modelName(autoPick) })}
+                {t("ORCA.TOOK", {
+                  model: autoPick.map((id) => modelName(id)).join(" + "),
+                })}
               </p>
             )}
         </div>
+
+        {model === ORCA_AUTO_ID && !(multiModelMode && !batchMode) && (
+          <EffortSelect disabled={isProcessing} />
+        )}
 
         {!(multiModelMode && !batchMode) && (
           <MediaSuggestion
             path={suggestionPath}
             selected={String(model)}
+            effort={effort}
             disabled={isProcessing}
             onUse={applySuggestion}
           />

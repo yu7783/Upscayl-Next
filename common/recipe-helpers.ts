@@ -1,3 +1,4 @@
+import { Effort, isEffort } from "./orca";
 import {
   ImageFormat,
   VideoCodec,
@@ -33,6 +34,8 @@ export type UpscaylRecipeSettings = {
   videoModel?: string;
   videoScale?: string;
   differential?: "off" | "exact" | "noise";
+  /** Missing in recipes from before it existed. */
+  effort?: Effort;
   blendAlpha: number;
   blendSecondModel: string | null;
   faceRestore: boolean;
@@ -278,6 +281,7 @@ export function sanitizeRecipe(raw: any): UpscaylRecipe | null {
         s.differential === "off" || s.differential === "noise"
           ? s.differential
           : "exact",
+      effort: isEffort(s.effort) ? s.effort : "medium",
       blendAlpha:
         typeof s.blendAlpha === "number" && Number.isFinite(s.blendAlpha)
           ? Math.max(0, Math.min(100, Math.round(s.blendAlpha)))

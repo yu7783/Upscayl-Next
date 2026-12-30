@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::dispatch::{self, Handler};
+use crate::effort::{self, Effort, Plan};
 use crate::jobs::{lock, JobContext, JobKind};
 use crate::models::{self, ModelSpec, Runtime};
 use crate::output::TempDir;
@@ -55,6 +56,8 @@ struct Request {
     /// In pixels of the picture as it is displayed.
     rect: Rect,
     model: String,
+    /// For "Auto"; medium when it is missing.
+    effort: String,
     /// "" for the scale of the model.
     scale: Value,
     tile_size: Option<u32>,
@@ -195,10 +198,11 @@ fn source(previews: &Previews, path: &Path) -> Result<Arc<Source>> {
 }
 
 /// The model for this request, refused when it would take too long.
-fn model(app: &App, id: &str, source: &Source) -> Result<ModelSpec> {
+fn model(app: &App, id: &str, effort: &str, source: &Source) -> Result<ModelSpec> {
     let id = if id == family::AUTO_ID {
         let p = &source.pixels;
-        models::resolve_picture_model(id, &content::look(&p.rgba, p.width, p.height))
+        let shares = content::look(&p.rgba, p.width, p.height);
+        models::resolve_picture_model(id, &shares, Effort::named(effort).unwrap_or_default())
     } else {
         id.to_string()
     };
@@ -217,7 +221,10 @@ fn render(app: &App, job: &Arc<JobContext>, request: &Request) -> Result<Answer>
     let previews = app.state::<Previews>();
     let source = source(&previews, Path::new(&request.image_path))?;
     job.check()?;
-    let spec = model(app, &request.model, &source)?;
+    let spec = model(app, &request.model, &request.effort, &source)?;
+    let plan = Plan::parse(&spec.id);
+    // The part alone could look different from the whole.
+    let blocks = plan.map(|_| effort::shows_blocks(&source.pixels));
     let (width, height) = (source.pixels.width, source.pixels.height);
     let side = if request.double {
         MAX_SIDE_DOUBLE
@@ -241,12 +248,18 @@ fn render(app: &App, job: &Arc<JobContext>, request: &Request) -> Result<Answer>
     let passes = if request.double { 2 } else { 1 };
     for pass in 1..=passes {
         let options = Options {
-            size: Size::Native,
+            // "Auto" works at another scale for small results.
+            size: match (plan, scale) {
+                (Some(_), Some(scale)) => Size::Scale(scale),
+                _ => Size::Native,
+            },
             tile: request.tile_size.unwrap_or(0),
             tta: request.tta_mode && pass == passes,
             gpu: request.gpu_id.clone().unwrap_or_default(),
             // The alpha is copied below from the pixels before bleeding.
             keep_alpha: false,
+            // The second pass reads what the first made, not the file.
+            blocks: blocks.map(|seen| seen && pass == 1),
         };
         let before = result;
         let from = (before.width, before.height);

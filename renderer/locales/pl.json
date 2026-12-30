@@ -396,5 +396,12 @@
     "NOISE_HELP": "Bardzo małe zmiany też liczą się jako brak zmian. Szybciej, ale drobne ziarno może zniknąć.",
     "MODELS_USED": "Użyte modele: {list}",
     "REUSED": "Użyto ponownie: {percent}%"
+  },
+  "EFFORT": {
+    "TITLE": "Nakład pracy",
+    "LOW_HELP": "Najszybszy. Jeden mały model; nieco miękki obraz.",
+    "MEDIUM_HELP": "Jeden model dobrany do treści, z poprawionymi kolorami. Najostrzejsze krawędzie.",
+    "HIGH_HELP": "Łączy dwa modele. Bliżej oryginału, z nieco bardziej miękkimi krawędziami.",
+    "XHIGH_HELP": "Łączy trzy modele. Najbliżej oryginału, ale najwolniej i najbardziej miękko."
   }
 }

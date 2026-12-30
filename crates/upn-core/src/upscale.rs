@@ -5,11 +5,12 @@ use std::sync::{Arc, Mutex};
 
 use upn_engine::upscale::{Rect, Upscaler};
 
+use crate::effort::{self, Plan};
 use crate::fallback::{self, External, Tools};
 use crate::family::{Members, Mix};
 use crate::gpu::{self, State, Threads};
 use crate::jobs::{lock, JobContext};
-use crate::models::{ModelSpec, Runtime};
+use crate::models::{self, ModelSpec, Runtime};
 use crate::output::TempDirs;
 use crate::paths::Paths;
 use crate::pixels::{self, bleed_transparent_pixels, Pixels, TRANSFORMS};
@@ -56,6 +57,9 @@ pub struct Options {
     /// Keep transparency (PNG and WebP results). Without it the alpha of the
     /// result is opaque or meaningless.
     pub keep_alpha: bool,
+    /// Whether the blocks of a JPEG file show in the whole picture, for a part
+    /// of it that is too small to tell. None looks at the picture itself.
+    pub blocks: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -242,21 +246,16 @@ impl Upscalers {
         if alpha {
             bleed_transparent_pixels(&mut input.rgba, input.width, input.height);
         }
+        if let Some(plan) = Plan::parse(&model.id) {
+            let mut result = self.planned(job, Arc::new(input), plan, options, progress)?;
+            if alpha {
+                image.copy_alpha_to(&mut result)?;
+            }
+            return self.sized(image, result, options.size, None, progress);
+        }
         if model.runtime == Runtime::Ncnn {
-            let started = std::time::Instant::now();
-            match self.on_engine(job, Arc::new(input.clone()), model, options, progress) {
+            match self.timed(job, Arc::new(input.clone()), model, options, progress) {
                 Ok(mut result) => {
-                    // For the estimate of later jobs.
-                    if job.kind() != crate::jobs::JobKind::Preview {
-                        crate::estimate::record(
-                            &self.paths.data,
-                            &model.id,
-                            &options.gpu,
-                            options.tta,
-                            u64::from(image.width) * u64::from(image.height),
-                            started.elapsed(),
-                        );
-                    }
                     if alpha {
                         image.copy_alpha_to(&mut result)?;
                     }
@@ -272,6 +271,89 @@ impl Upscalers {
         }
         let result = self.on_external(job, &input, model, options, progress)?;
         self.sized(image, result, options.size, Some(model), progress)
+    }
+
+    /// The models of "Auto", one after the other, averaged and corrected. The
+    /// result has the working scale of the plan.
+    fn planned(
+        &self,
+        job: &Arc<JobContext>,
+        input: Arc<Pixels>,
+        plan: Plan,
+        options: &Options,
+        progress: &mut dyn FnMut(Progress),
+    ) -> Result<Pixels> {
+        let scale = effort::working_scale(options.size, input.width);
+        let side = |length: u32| length.saturating_mul(scale);
+        let (width, height) = (side(input.width), side(input.height));
+        let mut members = Vec::new();
+        for id in plan.models() {
+            let model = models::locate(id, None, &self.paths)?;
+            let work = model.work()?;
+            members.push((model, work));
+        }
+        let reads = |native: u32| f64::from(effort::reads(native, scale));
+        let whole: f64 = members.iter().map(|(_, w)| w.macs * reads(w.scale)).sum();
+        let mut done = 0.0;
+        let mut average: Option<Pixels> = None;
+        for (count, (model, work)) in members.iter().enumerate() {
+            let mut result = input.clone();
+            for _ in 0..effort::runs(work.scale, scale) {
+                let times = f64::from(result.width) / f64::from(input.width);
+                let part = work.macs * times * times / whole;
+                let next = self.timed(job, result, model, options, &mut |step| {
+                    if let Progress::Fraction(f) = step {
+                        progress(Progress::Fraction((done + part * f64::from(f)) as f32));
+                    }
+                })?;
+                done += part;
+                result = Arc::new(next);
+            }
+            let result = Arc::unwrap_or_clone(result);
+            let result = if (result.width, result.height) == (width, height) {
+                result
+            } else {
+                result.resize(width, height)?
+            };
+            job.check()?;
+            match &mut average {
+                None => average = Some(result),
+                Some(average) => effort::add(average, &result, count as u16),
+            }
+        }
+        let mut result = average.ok_or_else(|| Error::failed("Nothing was upscaled."))?;
+        // The noise of JPEG files is part of photos, and stands out elsewhere.
+        let blocks = plan.kind != effort::Kind::Photo
+            && options
+                .blocks
+                .unwrap_or_else(|| effort::shows_blocks(&input));
+        effort::correct(&mut result, &input, blocks, job)?;
+        Ok(result)
+    }
+
+    /// `on_engine`, and note how long it took for the estimate of later jobs.
+    fn timed(
+        &self,
+        job: &Arc<JobContext>,
+        input: Arc<Pixels>,
+        model: &ModelSpec,
+        options: &Options,
+        progress: &mut dyn FnMut(Progress),
+    ) -> Result<Pixels> {
+        let started = std::time::Instant::now();
+        let pixels = u64::from(input.width) * u64::from(input.height);
+        let result = self.on_engine(job, input, model, options, progress)?;
+        if job.kind() != crate::jobs::JobKind::Preview {
+            crate::estimate::record(
+                &self.paths.data,
+                &model.id,
+                &options.gpu,
+                options.tta,
+                pixels,
+                started.elapsed(),
+            );
+        }
+        Ok(result)
     }
 
     /// Resize to the requested size where the runtime did not already.

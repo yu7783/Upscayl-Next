@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use upn_engine::graph::Graph;
 
 use crate::content::Shares;
+use crate::effort::{Effort, Kind, Plan};
 use crate::family::{AUTO_ID, CORE_ID};
 use crate::paths::Paths;
 use crate::{Error, Result};
@@ -221,11 +222,11 @@ pub struct ModelSpec {
 }
 
 impl ModelSpec {
-    /// The id without ".param" or ".bin". The automatic mixture stands for
-    /// the general model of the family wherever nothing is mixed.
+    /// The id without ".param" or ".bin". What mixes several models has the
+    /// name of its first one wherever nothing is mixed.
     pub fn ncnn_name(&self) -> &str {
-        if self.id == AUTO_ID {
-            return CORE_ID;
+        if let Some(name) = stand_in(&self.id) {
+            return name;
         }
         let ext = extension(&self.id);
         if NCNN_EXTENSIONS.contains(&ext.as_str()) {
@@ -242,32 +243,50 @@ impl ModelSpec {
             .all(|ext| self.dir.join(format!("{name}{ext}")).is_file())
     }
 
-    /// The scale of the network itself. Fails for Python models and for graphs
-    /// that the engine does not understand (`Unsupported`).
-    pub fn graph_scale(&self) -> Result<u32> {
+    /// What the network does for each input pixel. Fails like `graph_scale`.
+    pub(crate) fn work(&self) -> Result<Work> {
         if self.runtime == Runtime::Python {
             return Err(Error::Unsupported("a Python model".into()));
         }
         let layers = upn_engine::ncnn::load(&self.dir, self.ncnn_name())?;
-        Ok(Graph::new(&layers)?.scale)
+        let graph = Graph::new(&layers)?;
+        Ok(Work {
+            scale: graph.scale,
+            macs: graph.macs_per_pixel(),
+        })
+    }
+
+    /// The scale of the network itself. Fails for Python models and for graphs
+    /// that the engine does not understand (`Unsupported`).
+    pub fn graph_scale(&self) -> Result<u32> {
+        Ok(self.work()?.scale)
     }
 }
 
-/// The model that upscales a picture with this content when `id` is "Auto".
-/// Every other id is returned unchanged. The bundled models for pictures have
-/// different origins, so one is chosen instead of mixing them.
-pub fn resolve_picture_model(id: &str, shares: &Shares) -> String {
+/// See `ModelSpec::work`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Work {
+    pub scale: u32,
+    /// Multiply-adds per input pixel.
+    pub macs: f64,
+}
+
+/// The plan for a picture with this content when `id` is "Auto". Every other
+/// id is returned unchanged.
+pub fn resolve_picture_model(id: &str, shares: &Shares, effort: Effort) -> String {
     if id != AUTO_ID {
         return id.to_string();
     }
-    let chosen = if shares.anime > shares.real && shares.anime > shares.text {
-        "digital-art-4x"
-    } else if shares.text > shares.real {
-        "upscayl-lite-4x"
-    } else {
-        "upscayl-standard-4x"
-    };
-    chosen.to_string()
+    let kind = Kind::of(shares);
+    Plan { effort, kind }.id()
+}
+
+/// The bundled model that has the files for an id which is not a model itself.
+fn stand_in(id: &str) -> Option<&'static str> {
+    if id == AUTO_ID {
+        return Some(CORE_ID);
+    }
+    Plan::parse(id).map(|plan| plan.models()[0])
 }
 
 /// Where the files of `id` are. Bundled ids are taken from the app, all others
@@ -278,7 +297,8 @@ pub fn locate(id: &str, custom_dir: Option<&Path>, paths: &Paths) -> Result<Mode
         return Err(Error::Failed(format!("Invalid model name: {id}")));
     }
     let bundled = paths.model_dirs();
-    let file = if id == AUTO_ID { CORE_ID } else { id };
+    let stand_in = stand_in(id);
+    let file = stand_in.unwrap_or(id);
     let has = |dir: &Path| {
         dir.join(format!("{file}.param")).is_file() || dir.join(format!("{file}.bin")).is_file()
     };
@@ -289,7 +309,7 @@ pub fn locate(id: &str, custom_dir: Option<&Path>, paths: &Paths) -> Result<Mode
         .cloned()
         .unwrap_or_else(|| paths.resources.join("models"));
     let dir = match custom_dir {
-        Some(custom) if !BUNDLED.contains(&id) && id != AUTO_ID => custom.to_path_buf(),
+        Some(custom) if !BUNDLED.contains(&id) && stand_in.is_none() => custom.to_path_buf(),
         _ => in_app,
     };
     let mut spec = ModelSpec {

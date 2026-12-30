@@ -1,5 +1,11 @@
 import { MODELS } from "@common/models-list";
-import { isOrcaId, ORCA_AUTO_ID, ORCA_KEYS } from "@common/orca";
+import {
+  EFFORT_NAMES,
+  isOrcaId,
+  ORCA_AUTO_ID,
+  ORCA_KEYS,
+  planEffort,
+} from "@common/orca";
 import useTranslation from "./use-translation";
 
 /**
@@ -10,6 +16,8 @@ const useModelName = () => {
   const t = useTranslation();
   return (id: string, pictures = true): string => {
     if (id === ORCA_AUTO_ID && pictures) return t("ORCA.AUTO_PICTURE");
+    const effort = planEffort(id);
+    if (effort) return `${t("ORCA.AUTO_PICTURE")} (${EFFORT_NAMES[effort]})`;
     if (isOrcaId(id)) return t(`ORCA.${ORCA_KEYS[id]}`);
     if (id in MODELS) return t(`APP.MODEL_SELECTION.MODELS.${id}.NAME` as any);
     return id;

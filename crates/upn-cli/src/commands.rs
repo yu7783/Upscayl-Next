@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::Value;
+use upn_core::effort::{Kind, Plan};
 use upn_core::fallback::Tools;
 use upn_core::images::{self, BlendRule, Report, Run};
 use upn_core::jobs::{JobContext, JobKind};
@@ -228,21 +229,25 @@ pub(crate) fn run(app: &Arc<App>, args: &Args, cwd: &Path) -> Done {
     })
 }
 
-/// Used by the app too when a file cannot be looked at.
-const AUTO_FALLBACK: &str = "upscayl-standard-4x";
-
-/// "Auto" looks at the input and says which bundled model it takes; any other
+/// "Auto" looks at the input and says which bundled models it takes; any other
 /// model is returned as it is.
-fn picture_model(model: &str, input: &Path) -> String {
+fn picture_model(args: &Args, model: &str, input: &Path) -> String {
     if model != family::AUTO_ID {
         return model.to_string();
     }
-    let chosen = content::picture_model(input).unwrap_or_else(|error| {
+    let effort = args.effort;
+    let plan = content::picture_plan(input, effort).unwrap_or_else(|error| {
         complain(format_args!("Warning: {error}"));
-        AUTO_FALLBACK.to_string()
+        // As the app does when a file cannot be looked at.
+        let kind = Kind::Photo;
+        Plan { effort, kind }
     });
-    say(format_args!("Automatic model: {chosen}"));
-    chosen
+    say(format_args!(
+        "Automatic model: {} ({} effort)",
+        plan.models().join(" + "),
+        effort.name()
+    ));
+    plan.id()
 }
 
 /// One picture through one model, and the line about it.
@@ -269,7 +274,7 @@ fn image(app: &App, args: &Args, places: &Places) -> Done {
     )?;
     require_faces(app, args)?;
     std::fs::create_dir_all(&output)?;
-    let model = picture_model(&args.model, &input);
+    let model = picture_model(args, &args.model, &input);
     upscale(app, args, places, (&input, &output), &model)
 }
 
@@ -282,7 +287,7 @@ fn compare(app: &App, args: &Args, places: &Places) -> Done {
     require_faces(app, args)?;
     std::fs::create_dir_all(&output)?;
     for model in &args.models {
-        let model = picture_model(model, &input);
+        let model = picture_model(args, model, &input);
         say(format_args!("Running model: {model}..."));
         upscale(app, args, places, (&input, &output), &model)?;
     }
@@ -300,7 +305,12 @@ fn batch(app: &App, args: &Args, places: &Places) -> Done {
         include_subfolders: args.recursive,
         files: None,
         double_upscale: args.double,
-        image: settings(args, &input, &output, &picture_model(&args.model, &input)),
+        image: settings(
+            args,
+            &input,
+            &output,
+            &picture_model(args, &args.model, &input),
+        ),
     };
     let folder = with_run(app, args, places, |run| {
         images::run_batch_flat(run, &payload)

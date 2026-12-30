@@ -84,10 +84,11 @@ fn a_part_equals_the_same_place_of_the_whole_result() {
     })
     .save(&picture)
     .unwrap();
-    for (model, tta) in [
+    for (token, (model, tta)) in (1..).zip([
         ("realesr-animevideov3-x2", false),
         ("orca-sr-core-x2", true),
-    ] {
+        ("orca-auto-low-photo", false),
+    ]) {
         let spec = models::locate(model, None, &app.paths).unwrap();
         let (pixels, _) = read(&picture).unwrap();
         let job = app.jobs.start(JobKind::Interactive);
@@ -101,7 +102,7 @@ fn a_part_equals_the_same_place_of_the_whole_result() {
             .picture(&job, &pixels, &spec, &options, &mut |_| {})
             .unwrap();
         app.jobs.finish(&job);
-        let request = json!({"token": if tta { 2 } else { 1 }, "imagePath": picture,
+        let request = json!({"token": token, "imagePath": picture,
             "model": model, "scale": "2", "ttaMode": tta,
             "rect": {"x": 60, "y": 40, "width": 70, "height": 50}});
         let answer = app.invoke(channels::PREVIEW_REGION, request).unwrap();

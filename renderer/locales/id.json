@@ -396,5 +396,12 @@
     "NOISE_HELP": "Perubahan yang sangat kecil juga dianggap tidak berubah. Lebih cepat, tetapi butiran halus bisa hilang.",
     "MODELS_USED": "Model yang dipakai: {list}",
     "REUSED": "Dipakai ulang: {percent}%"
+  },
+  "EFFORT": {
+    "TITLE": "Tingkat usaha",
+    "LOW_HELP": "Paling cepat. Satu model kecil; sedikit lembut.",
+    "MEDIUM_HELP": "Satu model yang cocok dengan isinya, dengan warna yang dikoreksi. Tepi paling tajam.",
+    "HIGH_HELP": "Mencampur dua model. Lebih dekat ke aslinya, dengan tepi sedikit lebih lembut.",
+    "XHIGH_HELP": "Mencampur tiga model. Paling dekat ke aslinya, tetapi paling lambat dan paling lembut."
   }
 }

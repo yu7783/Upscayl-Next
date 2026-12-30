@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("fs");
 const path = require("path");
 
 const load = (name) =>
@@ -44,4 +45,26 @@ test("statistics that lack numbers show zero, not NaN", () => {
   assert.equal(filled.batchUpscayls, 0);
   assert.equal(filled.averageUpscaylTime, 0);
   assert.deepEqual(stats.fillStats(null), stats.EMPTY_STATS);
+});
+
+test("the four efforts make ids that are told apart from models", () => {
+  assert.deepEqual([...orca.EFFORTS], ["low", "medium", "high", "xhigh"]);
+  for (const effort of orca.EFFORTS) {
+    assert.ok(orca.EFFORT_NAMES[effort]);
+    for (const kind of ["photo", "anime", "text"]) {
+      assert.equal(orca.planEffort(orca.autoPlanId(effort, kind)), effort);
+    }
+  }
+  for (const id of ["orca-sr-auto-x2", "orca-auto-max-photo", "remacri-4x"]) {
+    assert.equal(orca.planEffort(id), null);
+  }
+});
+
+test("every language has the texts of the effort", () => {
+  const folder = path.join(__dirname, "..", "renderer", "locales");
+  const keys = ["TITLE", "LOW_HELP", "MEDIUM_HELP", "HIGH_HELP", "XHIGH_HELP"];
+  for (const file of fs.readdirSync(folder)) {
+    const texts = JSON.parse(fs.readFileSync(path.join(folder, file), "utf8"));
+    for (const key of keys) assert.ok(texts.EFFORT?.[key], `${file} ${key}`);
+  }
 });

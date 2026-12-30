@@ -169,7 +169,7 @@ pub fn look(rgba: &[u8], width: u32, height: u32) -> Shares {
     measures.shares()
 }
 
-pub use request::{handlers, picture_model};
+pub use request::{handlers, picture_plan};
 
 #[path = "content_request.rs"]
 mod request;

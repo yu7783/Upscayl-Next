@@ -32,3 +32,14 @@ test("video settings of a recipe are kept apart from the picture ones", () => {
   assert.equal(settings.videoScale, "2");
   assert.equal(settings.differential, "noise");
 });
+
+test("the effort of a recipe is kept, and medium when it is missing or wrong", () => {
+  const effort = (value) =>
+    recipes.sanitizeRecipe({
+      name: "Effort",
+      settings: { model: "orca-sr-auto-x2", effort: value },
+    }).settings.effort;
+  assert.equal(effort("xhigh"), "xhigh");
+  assert.equal(effort(undefined), "medium");
+  assert.equal(effort("max"), "medium");
+});

@@ -48,8 +48,21 @@ engine cannot run.
 `-s 2` with it, because the default scale is 4. `models` lists the bundled
 picture models and the catalog.
 
-With `-m orca-sr-auto-x2`, `image`, `batch` and `compare` look at each picture
-and print the bundled model they take as `Automatic model: X`.
+With `-m orca-sr-auto-x2`, `image`, `batch` and `compare` look at the picture (or
+the first pictures of the folder) and print the bundled models they take, such as
+`Automatic model: upscayl-standard-4x + orca-sr-core-x2 (high effort)`.
+`--effort` sets how much work it puts into pictures:
+
+| `--effort` | What runs |
+| --- | --- |
+| `low` | One small model. Fastest, a little soft |
+| `medium` (default) | One model for the content, with its colours corrected. The crispest edges |
+| `high` | Two models, averaged. Closer to the original, slightly softer |
+| `xhigh` | Three models, averaged. Closest to the original, slowest and softest |
+
+```bash
+upscayl-next image -i photo.jpg -o ./out -m orca-sr-auto-x2 --effort high -s 2
+```
 
 ## Commands
 

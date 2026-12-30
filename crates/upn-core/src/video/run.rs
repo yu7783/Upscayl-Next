@@ -178,6 +178,7 @@ pub fn run(
         tta: manifest.tta_mode,
         gpu: manifest.gpu_id.clone(),
         keep_alpha: false,
+        blocks: None,
     };
     let frames = match app.upscalers.frames(job, &model, &options, size.0, size.1) {
         Ok(frames) => Some(frames),

@@ -69,6 +69,7 @@ pub(crate) fn render(
             tta,
             gpu: settings.gpu_id.clone(),
             keep_alpha: format.keeps_transparency(),
+            blocks: (pass > 1).then_some(false),
         };
         let app = run.app;
         let job = run.job;

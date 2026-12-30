@@ -396,5 +396,12 @@
     "NOISE_HELP": "Sehr kleine Änderungen gelten auch als unverändert. Schneller, aber feine Körnung kann verloren gehen.",
     "MODELS_USED": "Verwendete Modelle: {list}",
     "REUSED": "Wiederverwendet: {percent} %"
+  },
+  "EFFORT": {
+    "TITLE": "Aufwand",
+    "LOW_HELP": "Am schnellsten. Ein kleines Modell; etwas weich.",
+    "MEDIUM_HELP": "Ein Modell passend zum Inhalt, mit korrigierten Farben. Die schärfsten Kanten.",
+    "HIGH_HELP": "Mischt zwei Modelle. Näher am Original, mit etwas weicheren Kanten.",
+    "XHIGH_HELP": "Mischt drei Modelle. Am nächsten am Original, aber am langsamsten und weichsten."
   }
 }

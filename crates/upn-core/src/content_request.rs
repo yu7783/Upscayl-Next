@@ -7,11 +7,12 @@ use std::time::Duration;
 
 use image::{DynamicImage, ImageDecoder, ImageReader};
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 use super::{look, Shares};
 use crate::dispatch::{self, Handler};
-use crate::{channels, family, models, process, video, App, Error, Result};
+use crate::effort::{Effort, Kind, Plan};
+use crate::{channels, family, process, video, App, Error, Result};
 
 const VIDEOS: [&str; 10] = [
     "mp4", "mkv", "webm", "mov", "avi", "m4v", "wmv", "flv", "ts", "mpg",
@@ -30,6 +31,8 @@ struct Analysis {
     /// The share of that kind.
     confidence: f32,
     suggested_model: String,
+    /// The models that "Auto" runs for a picture like this, by effort.
+    plans: Map<String, Value>,
     /// "clear" or "mixed".
     reason: &'static str,
     shares: [f32; 3],
@@ -59,8 +62,16 @@ fn analysis(shares: Shares, video: bool) -> Analysis {
         suggested_model: if video {
             family::AUTO_ID.to_string()
         } else {
-            models::resolve_picture_model(family::AUTO_ID, &shares)
+            Kind::of(&shares).model().to_string()
         },
+        plans: Effort::ALL
+            .into_iter()
+            .map(|effort| {
+                let kind = Kind::of(&shares);
+                let models = Plan { effort, kind }.models();
+                (effort.name().to_string(), json!(models))
+            })
+            .collect(),
         reason: if confidence >= 0.65 { "clear" } else { "mixed" },
         shares: [shares.real, shares.anime, shares.text],
     }
@@ -148,15 +159,15 @@ fn analyze(app: &Arc<App>, payload: Value) -> std::result::Result<Value, String>
     dispatch::answer(analysis(shares.map_err(|e| e.to_string())?, video))
 }
 
-/// The bundled model that "Auto" takes for a picture, or for the pictures of a
-/// folder.
-pub fn picture_model(path: &Path) -> Result<String> {
+/// What "Auto" does with a picture, or with the pictures of a folder.
+pub fn picture_plan(path: &Path, effort: Effort) -> Result<Plan> {
     let shares = if path.is_dir() {
         folder(path)
     } else {
         picture(path)
     }?;
-    Ok(models::resolve_picture_model(family::AUTO_ID, &shares))
+    let kind = Kind::of(&shares);
+    Ok(Plan { effort, kind })
 }
 
 /// The models of "Orca SR" that can be chosen: a member only when its files
@@ -218,6 +229,15 @@ mod tests {
         let drawn = analysis(shares(0.1, 0.9, 0.0), false);
         assert_eq!((drawn.kind, drawn.reason), ("anime", "clear"));
         assert_eq!(drawn.suggested_model, "digital-art-4x");
+        assert_eq!(
+            Value::Object(drawn.plans),
+            json!({
+                "low": ["orca-sr-core-x2"],
+                "medium": ["digital-art-4x"],
+                "high": ["digital-art-4x", "orca-sr-core-x2"],
+                "xhigh": ["digital-art-4x", "realesr-animevideov3-x4", "orca-sr-core-x2"],
+            })
+        );
         let unsure = analysis(shares(0.55, 0.45, 0.0), true);
         assert_eq!((unsure.kind, unsure.reason), ("photo", "mixed"));
         assert_eq!(unsure.suggested_model, family::AUTO_ID);

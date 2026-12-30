@@ -396,5 +396,12 @@
     "NOISE_HELP": "Les très petits changements comptent aussi comme inchangés. Plus rapide, mais le grain fin peut être perdu.",
     "MODELS_USED": "Modèles utilisés : {list}",
     "REUSED": "Réutilisé : {percent} %"
+  },
+  "EFFORT": {
+    "TITLE": "Effort",
+    "LOW_HELP": "Le plus rapide. Un seul petit modèle ; un peu doux.",
+    "MEDIUM_HELP": "Un modèle adapté au contenu, avec les couleurs corrigées. Les contours les plus nets.",
+    "HIGH_HELP": "Mélange deux modèles. Plus proche de l'original, avec des contours un peu plus doux.",
+    "XHIGH_HELP": "Mélange trois modèles. Le plus proche de l'original, mais le plus lent et le plus doux."
   }
 }

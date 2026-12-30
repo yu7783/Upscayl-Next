@@ -335,5 +335,12 @@
     "MODEL_TITLE": "Model",
     "START_BUTTON": "Upscale Video",
     "SUCCESS_TITLE": "Video upscaled successfully"
+  },
+  "EFFORT": {
+    "TITLE": "Tahap usaha",
+    "LOW_HELP": "Paling pantas. Satu model kecil; sedikit lembut.",
+    "MEDIUM_HELP": "Satu model yang sesuai dengan kandungan, dengan warna yang dibetulkan. Tepi paling tajam.",
+    "HIGH_HELP": "Mencampurkan dua model. Lebih dekat dengan yang asal, dengan tepi sedikit lebih lembut.",
+    "XHIGH_HELP": "Mencampurkan tiga model. Paling dekat dengan yang asal, tetapi paling perlahan dan paling lembut."
   }
 }

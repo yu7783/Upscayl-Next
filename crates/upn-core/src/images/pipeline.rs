@@ -138,6 +138,7 @@ fn engine(
                 tta,
                 gpu: gpu.to_string(),
                 keep_alpha: work.format.keeps_transparency(),
+                blocks: (pass > 1).then_some(false),
             };
             let result = shared.app.upscalers.picture(
                 shared.job,

@@ -396,5 +396,12 @@
     "NOISE_HELP": "A nagyon apró változások is változatlannak számítanak. Gyorsabb, de a finom szemcsézettség elveszhet.",
     "MODELS_USED": "Használt modellek: {list}",
     "REUSED": "Újrahasznosítva: {percent}%"
+  },
+  "EFFORT": {
+    "TITLE": "Ráfordítás",
+    "LOW_HELP": "A leggyorsabb. Egyetlen kis modell; kissé lágy.",
+    "MEDIUM_HELP": "A tartalomhoz illő modell, javított színekkel. A legélesebb kontúrok.",
+    "HIGH_HELP": "Két modellt kever. Közelebb az eredetihez, kissé lágyabb kontúrokkal.",
+    "XHIGH_HELP": "Három modellt kever. A legközelebb az eredetihez, de a leglassabb és a leglágyabb."
   }
 }

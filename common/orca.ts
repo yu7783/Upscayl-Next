@@ -28,5 +28,36 @@ export const shownVideoModel = (id: string, family: Members): string =>
 export const isOrcaId = (id: string): id is OrcaId =>
   Object.prototype.hasOwnProperty.call(ORCA_KEYS, id);
 
+/** How much work "Automatic" puts into a picture. */
+export const EFFORTS = ["low", "medium", "high", "xhigh"] as const;
+
+export type Effort = (typeof EFFORTS)[number];
+
+/** The same in every language. */
+export const EFFORT_NAMES: Record<Effort, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "XHigh",
+};
+
+export const isEffort = (value: unknown): value is Effort =>
+  (EFFORTS as readonly unknown[]).includes(value);
+
+/**
+ * What "Automatic" does with a picture of this kind, sent and shown in the
+ * place of a model id. See effort.rs.
+ */
+export const autoPlanId = (
+  effort: Effort,
+  kind: "photo" | "anime" | "text",
+): string => `orca-auto-${effort}-${kind}`;
+
+/** The effort in such an id, or null for any other model. */
+export const planEffort = (id: string): Effort | null => {
+  const effort = /^orca-auto-([a-z]+)-(photo|anime|text)$/.exec(id)?.[1];
+  return isEffort(effort) ? effort : null;
+};
+
 /** Used when a file cannot be looked at. */
 export const AUTO_FALLBACK_MODEL = "upscayl-standard-4x";

@@ -396,5 +396,12 @@
     "NOISE_HELP": "Çok küçük değişiklikler de değişmemiş sayılır. Daha hızlıdır ama ince gren kaybolabilir.",
     "MODELS_USED": "Kullanılan modeller: {list}",
     "REUSED": "Yeniden kullanılan: %{percent}"
+  },
+  "EFFORT": {
+    "TITLE": "Çaba",
+    "LOW_HELP": "En hızlısı. Tek bir küçük model; biraz yumuşak.",
+    "MEDIUM_HELP": "İçeriğe uygun tek model, renkleri düzeltilmiş. En keskin kenarlar.",
+    "HIGH_HELP": "İki modeli karıştırır. Aslına daha yakın, kenarlar biraz daha yumuşak.",
+    "XHIGH_HELP": "Üç modeli karıştırır. Aslına en yakın, ama en yavaş ve en yumuşak."
   }
 }

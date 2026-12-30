@@ -235,12 +235,30 @@ fn auto_names_the_bundled_model_it_takes() {
             .lines()
             .find_map(|line| line.strip_prefix("Automatic model: "))
             .unwrap_or_else(|| panic!("{output:?}"));
+        let models = ["upscayl-standard-4x", "upscayl-lite-4x", "digital-art-4x"];
         assert!(
-            ["upscayl-standard-4x", "upscayl-lite-4x", "digital-art-4x"].contains(&chosen),
+            models
+                .iter()
+                .any(|m| chosen == format!("{m} (medium effort)")),
             "{chosen}"
         );
         assert!(!said.contains("orca-sr-auto-x2"), "{said}");
     }
+    let more = f.run(&[
+        "image",
+        "-i",
+        "in/page.png",
+        "-o",
+        "more",
+        "-m",
+        "orca-sr-auto-x2",
+        "--effort",
+        "XHigh",
+    ]);
+    let said = lines(&more.stdout);
+    let chosen = said.lines().next().unwrap_or_default();
+    assert!(chosen.ends_with(" (xhigh effort)"), "{said}");
+    assert_eq!(chosen.matches(" + ").count(), 2, "{said}");
 }
 
 #[test]

@@ -1,7 +1,7 @@
 # V3.0.0 引継書
 
-2026-12-29 16時時点。計画の全体は[V3_PLAN.md](V3_PLAN.md)、この文書は「今どこにいて、次に何をするか」。
-**作業ブランチは`claude/loving-newton-y1apug`**（mainには未統合）。
+2026-12-30時点。計画の全体は[V3_PLAN.md](V3_PLAN.md)、この文書は「今どこにいて、次に何をするか」。
+**作業ブランチは`claude/gracious-franklin-6i34xa`**（`claude/loving-newton-y1apug`の続き。mainには未統合）。
 
 ## 決まっていること（ユーザーの指示）
 - 速度目標は**内蔵GPUのみ**で、720p画像x2が10秒以内、720p 30秒映像x2が300秒以内。基準機はRyzen 5 5625U（Vega、7基）のWindowsノート
@@ -11,7 +11,7 @@
 - 目標に届かないときは、実測値を見せて相談してから進める
 - プルリクエストは頼まれるまで作らない。mainへの統合、タグ、公開はユーザーが行う
 - 画像の標準モデルとイラスト向けモデルが10秒を超える件は、**今の速度のままでよい**（2026-12-29、実測値を見せて確認済み）
-- **「Orca Auto」にEffortを追加する**。複数のモデルを回し、混ぜるところまで自動にする（2026-12-29の依頼。未着手）
+- **「Orca Auto」にEffortを追加する**。複数のモデルを回し、混ぜるところまで自動にする（2026-12-29の依頼）。段階は**Low・Medium・High・XHighの4つで固定**（2026-12-30）
 
 ## 今の状態
 
@@ -26,7 +26,7 @@
 | 配布 | `scripts/package-windows.ps1`とワークフロー「Build for Windows」。3.0のダウンローダーは作らない |
 | 版の番号 | `3.0.0`（未公開。タグなし） |
 | `cab7a5f`のGitHub上の試験 | 「Engine」（run 52402988771）と「Build for Windows」（run 52402987338）が全部合格。Setupの更新・巻き戻し・削除・新規導入を含む。成果物は`windows-build` |
-| Orca AutoのEffort | 未着手。コードは1行も書いていない。下の「次にやること」の1 |
+| Orca AutoのEffort | 画像に実装。実機での時間と見た目は未確認 |
 
 ## 計測結果（5625U、720p → 1440p、拡大処理のみ）
 
@@ -53,7 +53,26 @@
 | 720p画像 x2: `upscayl-standard-4x` | 1回目65.5秒、2回目58.4秒 | 届かない。了承済み |
 
 - 届かない2つは内部で4倍に拡大してから縮めるため、x2でも速くならない
-- 画像の「自動」は、写真で`upscayl-standard-4x`、イラストで`digital-art-4x`、文字で`upscayl-lite-4x`を選ぶ
+- 画像の「自動」は、Mediumのとき、写真で`upscayl-standard-4x`、イラストで`digital-art-4x`、文字で`upscayl-lite-4x`を選ぶ
+
+## Orca AutoのEffort
+段階ごとに動くモデルは[V3_ARCHITECTURE.md](V3_ARCHITECTURE.md)の「Automatic model」、コードは`crates/upn-core/src/effort.rs`。
+
+4倍拡大、圧縮なしでの実験結果（CPUのncnnとPythonで測定。写真5枚、アニメ7枚の平均。`輪郭`は元の画像を1.0とした強さ）:
+
+| 段階 | 写真 PSNR / 輪郭 | アニメ PSNR / 輪郭 |
+| --- | --- | --- |
+| 前の「自動」（補正なし） | 23.21 / 0.88 | 23.62 / 0.87 |
+| Low | 25.83 / 0.56 | 26.50 / 0.72 |
+| Medium | 24.40 / 0.88 | 24.69 / 0.88 |
+| High | 25.99 / 0.61 | 26.38 / 0.69 |
+| XHigh | 26.60 / 0.48 | 26.73 / 0.56 |
+
+- 段階を上げると元の絵に近づき、輪郭はやわらかくなる。LowはPSNRでMediumを上回るが、輪郭が弱い
+- アニメの7枚のうち4枚は、Orcaの学習に使った作品（Sol Levante）なので、Orcaに有利な数字
+- XHighは8通りの反転の平均も試したが、時間が8倍になるのに、3つ目のモデルを足すより伸びが小さかった
+- 動画では旧アニメモデルを25%混ぜると19場面×圧縮2種類の全部でPSNRとちらつきが良くなった。ただし見た目の差はほとんど分からず、時間は約6倍（計算値）なので入れていない
+- 部分テスト（ROI）は、切り出した位置によってJPEGのマス目を見落とすことがある。そのとき、文字とイラストは全体の結果とわずかに違う
 
 ## 動画用x2モデルの画質
 `orca-sr-core-x2`は、仕上げ学習の結果を元のモデルに50%混ぜたもの。未使用の映像16本で今の`animevideov3-x2`と比べた（圧縮はH.264 crf 23、強い圧縮はcrf 32）。`sharp`は元の映像の輪郭の強さを1.0とした値。
@@ -72,34 +91,11 @@
 
 ## 次にやること
 
-### 1. Orca AutoにEffortを追加する（ユーザーの依頼）
+### 1. Effortの実機確認
+実装は済んでいる（上の「Orca AutoのEffort」）。残りは次の2つ。
 
-依頼の言葉は「Orca AutoにEffort追加して 複数モデル回してミキシングとかも自動で」。以下の段階と混ぜ方は**設計案で、ユーザーには未確認、画質も未検証**。
-
-| 段階 | 画像 | 動画 |
-| --- | --- | --- |
-| 低 | `upscayl-lite-4x`だけ | `orca-sr-core-x2`だけ |
-| 中（初期値。今と同じ動き） | 内容に合う1つ | `orca-sr-core-x2`だけ |
-| 高 | 内容に合う2つを混ぜる | アニメ調の場面だけ`realesr-animevideov3-x2`を混ぜる |
-| 最高 | 3つを混ぜる | 高に加えて、左右反転の結果とも平均する |
-
-- 画像の混ぜ方の案: 部分ごとに内容（`content::look`と同じ考え方）で重みを決め、各結果を縮小して元画像とのずれが大きいモデルの重みを下げる。単純な平均はぼけやすい
-- 動画の重みは場面ごとに一定にする。画素ごとに変えると、ちらつくおそれがある。実写の場面ではCoreだけを回せば遅くならない。アニメ調の場面は5625Uで1コマ約1.3秒の見込み（0.2＋1.06秒）
-- 圧縮の強いアニメ調は`animevideov3`のほうがきれいという結果（上の表）が、動画で混ぜる根拠。実写で混ぜる根拠はまだない
-- 混ぜるモデルは、出力の大きさ（x2とx4）をそろえてから混ぜる
-
-進め方:
-1. 先に混ぜ方を実験する。各モデルの結果をコマンドラインで作り、Pythonで混ぜて、1つだけの場合とPSNR、輪郭の強さ、見た目を比べる。**よくならない段階は作らず、結果をユーザーに見せる**
-2. 段階の型と「内容→回すモデルと重み」を決める部分を、`crates/upn-core/src/effort.rs`（新規の案）にまとめてから、画像・動画・画面に分けて実装する
-3. 720pで実測し、時間予測、日英の説明、全言語の文言、テストを足す
-4. アプリが変わるので、「Engine」と「Build for Windows」をもう一度合格させる
-
-関係するコード:
-- 選択と混合: `crates/upn-core/src/family.rs`（`AUTO_ID`、`Mix`は重みの混合で、同じ形のモデル専用）、`models.rs`の`resolve_picture_model`、`content.rs`、`content_request.rs`
-- 実行: `upscale.rs`（`Upscalers::picture`、`Frames`）、`gpu.rs`（読み込んだまま保つモデルは3つまで）、`images/render.rs`、`images/pipeline.rs`、`preview.rs`の`model`、`images/blend.rs`（2枚を混ぜる既存の機能）
-- 動画: `video/run.rs`（`auto`と`members`）、`video/direct.rs`の`judge`（場面ごとの判定）、`video/work.rs`、`video/files.rs`、`video/session.rs`（再開する作業にもEffortを保存する）
-- 時間予測: `estimate.rs`。コマンドライン: `crates/upn-cli/src/parser.rs`、`commands.rs`の`picture_model`
-- 画面: `common/orca.ts`（`videoAutoOffered`は専用モデルがあるときだけ動画のAutoを出す。Effortを入れるなら常に出す）、`renderer/components/sidebar/index.tsx`の`pictureModel`、`renderer/components/hooks/use-image-estimate.ts`、`renderer/components/orca/`、`common/recipe-helpers.ts`（レシピ）、`renderer/locales/`の全言語。作る前に[DESIGN.md](../DESIGN.md)を読む
+- 5625Uで、720p画像の4段階の時間と見た目を確かめる。ここまでの速度は、モデルごとの実測からの計算
+- GitHubの「Engine」と「Build for Windows」をもう一度合格させる
 
 ### 2. リリースまで
 [V3_RELEASE_CHECKLIST.md](V3_RELEASE_CHECKLIST.md)の順に進める。Effortを入れたら、4番の試験をやり直す。
