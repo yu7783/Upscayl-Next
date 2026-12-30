@@ -25,7 +25,7 @@
 | 画像用x2モデル | 同梱していない |
 | 配布 | `scripts/package-windows.ps1`とワークフロー「Build for Windows」。3.0のダウンローダーは作らない |
 | 版の番号 | `3.0.0`（未公開。タグなし） |
-| `cab7a5f`のGitHub上の試験 | 「Engine」（run 52402988771）と「Build for Windows」（run 52402987338）が全部合格。Setupの更新・巻き戻し・削除・新規導入を含む。成果物は`windows-build` |
+| `1536cbe`のGitHub上の試験 | 「Engine」（run 52710005664）と「Build for Windows」（run 52712722676）が全部合格。Effortとスリープ防止を含む。Setupの更新・巻き戻し・削除・新規導入も合格。成果物は`windows-build`（2027-03-30まで） |
 | Orca AutoのEffort | 画像に実装。実機での時間と見た目は未確認 |
 | 処理中のスリープ防止 | 実装（`crates/upn-core/src/awake.rs`）。プレビュー以外の全部の処理が対象で、画面は消えてよい。Windowsの実機では未確認。処理中に管理者で`powercfg /requests`を実行すると、SYSTEMの欄に「Upscayl-Next is working」が出るはず |
 
@@ -93,10 +93,10 @@
 ## 次にやること
 
 ### 1. Effortの実機確認
-実装は済んでいる（上の「Orca AutoのEffort」）。残りは次の2つ。
+実装とGitHub上の試験は済んでいる（上の「Orca AutoのEffort」）。残りは次の2つ。
 
 - 5625Uで、720p画像の4段階の時間と見た目を確かめる。ここまでの速度は、モデルごとの実測からの計算
-- GitHubの「Engine」と「Build for Windows」をもう一度合格させる
+- 処理中にスリープしないことを確かめる
 
 ### 2. リリースまで
 [V3_RELEASE_CHECKLIST.md](V3_RELEASE_CHECKLIST.md)の順に進める。Effortを入れたら、4番の試験をやり直す。

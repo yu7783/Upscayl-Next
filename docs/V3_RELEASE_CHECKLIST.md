@@ -7,10 +7,10 @@
 確認できていること（詳しくは[V3_PARITY.md](V3_PARITY.md)）:
 - 自動テストと、ZIPを展開した版の操作（このPC、GTX 1660 SUPER、小さい素材）
 - 5625Uで、720p・900コマの動画がファイル完成まで231.5秒（目標300秒以内）。画像を含む実測値は[V3_HANDOVER.md](V3_HANDOVER.md)
-- コミット`cab7a5f`で、「Engine」と、Setupの試験を含む「Build for Windows」（2.1.1と2.1.2からの更新、使用中のファイルがあるときの巻き戻し、削除、新規導入）
+- コミット`1536cbe`（Effortとスリープ防止を含む）で、「Engine」と、Setupの試験を含む「Build for Windows」（2.1.1と2.1.2からの更新、使用中のファイルがあるときの巻き戻し、削除、新規導入）
 
 確認できていないこと:
-- [ ] Orca AutoのEffortとスリープ防止を入れたあとの、GitHub上の「Build for Windows」と、5625Uでの動作
+- [ ] Orca AutoのEffort（時間と見た目）とスリープ防止の、5625Uでの動作
 - [ ] 公開した版からの、実際のアプリ内更新（公開するまで試せません。2.1.2は下書きとプレリリースを見ません）
 - [ ] IntelのGPU、複数GPU
 - [ ] 本物のGFPGAN、Pythonモデル、FFmpegの導入、モデルのダウンロード
