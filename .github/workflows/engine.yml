@@ -32,7 +32,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -48,14 +48,11 @@ jobs:
 
       - run: cargo clippy --release --locked --all-targets -- -D warnings
 
-      # Everything but the video jobs, which run beside this, in "video".
+      # upn-core runs beside this, in "core" and "video".
       - name: Tests
         run: |
           cargo test --release --locked --workspace \
             --exclude upn-core --exclude upscayl-next-shell
-          others=$(cd crates/upn-core/tests && ls *.rs | sed 's/\.rs$//' |
-            grep -vx video | sed 's/^/--test /')
-          cargo test --release --locked -p upn-core --lib $others
 
       - name: Package the benchmark
         run: scripts/package-bench.sh
@@ -66,10 +63,53 @@ jobs:
           path: dist/*.zip
           if-no-files-found: error
 
-  # Video jobs with the FFmpeg of Ubuntu and lavapipe, the slowest tests.
+  # upn-core without the video jobs.
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install the Vulkan driver and FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            mesa-vulkan-drivers libvulkan1 ffmpeg
+
+      - name: Tests
+        run: |
+          others=$(cd crates/upn-core/tests && ls *.rs | sed 's/\.rs$//' |
+            grep -vx video | sed 's/^/--test /')
+          cargo test --release --locked -p upn-core --lib $others
+
+  # Video jobs with the FFmpeg of Ubuntu and lavapipe, the slowest tests. The
+  # longest run on runners of their own. "others" leaves out exactly those, so
+  # that a new test always runs somewhere.
   video:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: others
+            tests: >-
+              --skip exact_differential_processing_changes_no_byte
+              --skip every_scene_gets_its_mixture_also_after_a_resume
+              --skip only_drawn_scenes_get_the_anime_model_also_after_a_resume
+              --skip sessions_of_low_and_medium_are_as_before_and_names_differ_by_level
+          - part: differences
+            tests: --exact exact_differential_processing_changes_no_byte
+          - part: differences of a mixture
+            tests: --exact exact_differential_processing_changes_no_byte_of_a_mixture
+          - part: mixtures
+            tests: >-
+              --exact
+              every_scene_gets_its_mixture_also_after_a_resume
+              only_drawn_scenes_get_the_anime_model_also_after_a_resume
+              sessions_of_low_and_medium_are_as_before_and_names_differ_by_level
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -86,8 +126,8 @@ jobs:
 
       # A test that hangs ends here, with its name in the log.
       - name: Video tests
-        timeout-minutes: 15
-        run: cargo test --release --locked -p upn-core --test video
+        timeout-minutes: 30
+        run: cargo test --release --locked -p upn-core --test video -- ${{ matrix.tests }}
 
   # The runner has no Vulkan driver: the program has to start and to say so.
   windows:
@@ -137,9 +177,9 @@ jobs:
 
       # The runner has no Vulkan driver: the tests that need one (the engine,
       # its use in upn-core, video jobs) run on Linux with lavapipe, above
-      # (jobs "test" and "video").
+      # (jobs "test", "core" and "video").
       - run: cargo test --release --locked -p upn-cli -p upn-media -p upn-bench -p upscayl-next-shell
 
-      - run: cargo test --release --locked -p upn-core --lib --test images --test tools --test tools_queue --test tools_update
+      - run: cargo test --release --locked -p upn-core --lib --test images --test tools --test tools_queue --test tools_update -- --skip a_model_that_sat_out_a_frame_computes_all_of_the_next --skip scenes_that_are_not_drawn_are_the_core_result_restored_by_hand
 
       - run: cargo test --release --locked -p upn-engine --lib -- --skip gpu::tests --skip runner::tests --skip upscale::tests
