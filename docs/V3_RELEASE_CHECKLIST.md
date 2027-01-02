@@ -35,9 +35,8 @@
    コミットの前に `cargo test --release --workspace` を実行する。2.1.2の更新テスト（`scripts/test-update.cjs`）はタグ`v2.1.2`のコードを読むので、そのまま動く。
 3. [x] 版を`3.0.0`にする: `Cargo.toml`（`[workspace.package]`）、`package.json`、`package-lock.json`。
    `cargo update --workspace`で`Cargo.lock`も合わせる。`node scripts/list-licenses.cjs --check`が通ることを確認する。
-4. [ ] **GitHub Supportがリポジトリをフォークのネットワークから切り離し終わるまで、push、タグ、リリースをしない。**
-   終わったらpushして、ブランチ`claude/loving-newton-y1apug`で、GitHubのActionsの「Engine」と「Build for Windows」（Run workflow）が成功することを確認する。
-   `cab7a5f`では成功。Effortでアプリのコードを変えたが、新しいコミットのCIはまだ実行していない。
+4. [ ] 統合待ちの変更（[V3_HANDOVER.md](V3_HANDOVER.md)）を入れてpushし、ブランチ`claude/loving-newton-y1apug`で、GitHubのActionsの「Engine」と「Build for Windows」（Run workflow）が成功することを確認する。
+   Effortまでのコードでは両方成功（`db01797`と`bf20aca`、2027-01-02）。統合のあとにもう一度実行する。
 5. [ ] 「Build for Windows」の成果物`windows-build`を自分のPCで試す。起動、画像1枚、動画1本、設定の引き継ぎ。
    2.1.2のダウンローダー版があれば、ZIPを上書き展開して起動し、設定が残ることを確認する。
 6. [ ] 5625UのPCで速さを測る（900コマの動画と、720pの画像1枚）。動画は達成。画像は標準とイラスト向けが10秒に届かないが、そのまま出すと決めた。リリースノートに実測値を載せた。

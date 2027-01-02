@@ -13,7 +13,6 @@
 - 画像の標準モデルとイラスト向けモデルが10秒を超える件は、**今の速度のままでよい**（2026-12-29、実測値を見せて確認済み）
 - 「Orca Auto」にEffortを追加する（2026-12-29の依頼。実装済み）。段階はLow / Medium / High / XHighの4つ、画像と動画の両方。選択欄の名前は日本語でも「Effort」
 - XHighは時間度外視。変化が少なくてもよい。選んだときは「時間は数倍程度に伸びるが、完成度はそこまで上がらない」という注意だけを出す
-- **今はpush、タグ、リリースをしない**（下の「GitHubは保留中」）
 
 ## 今の状態
 
@@ -29,11 +28,17 @@
 | 版の番号 | `3.0.0`（未公開。タグなし） |
 | `cab7a5f`のGitHub上の試験 | 「Engine」（run 52402988771）と「Build for Windows」（run 52402987338）が全部合格。Setupの更新・巻き戻し・削除・新規導入を含む。成果物は`windows-build` |
 | Orca AutoのEffort | 実装済み（画像、動画、コマンドライン、画面）。中身と根拠は[V3_EFFORT.md](V3_EFFORT.md) |
-| Effortを入れたコミットのCI | 「Engine」「Build for Windows」は**未実行**（push保留のため） |
+| Effortを入れたコミットのCI | 合格（2027-01-02）。「Build for Windows」は`db01797`（run 53308534999、Setupの試験を含む）、「Engine」は`bf20aca`（run 53312368452）。2つの違いはEngineの動かし方だけで、アプリのコードは同じ |
 | 最後のコード（`f677700`）でのテスト | このPCで合格: Rust 256件（ほかに4件は既定で実行しない）、画面 59件、clippy、型チェック、ビルド。画面と実際の操作は`f677700`の直前のコードで確認（日本語のみ） |
 
-### GitHubは保留中
-GitHub Supportが、このリポジトリをフォークのネットワークから切り離す作業をする。終わるまで、push、タグ、リリースをしないよう利用者にお願いしている。
+### フォークの切り離しは完了
+2027-01-02に完了（GitHub上でもフォークではない）。pushしてよい。
+
+### 統合待ちの変更
+- `claude/orca-level-models`: イラスト用の新しいモデル`orca-sr-illust-x2`と、絵の判定の修正
+- `integrate/effort-both`: 別に作られたEffort（`claude/gracious-franklin-6i34xa`）との統合。このブランチには直接取り込まない
+
+**入れたあとのコードで、全テスト、画面の確認、CIをやり直す。**
 
 ## 計測結果（5625U、720p → 1440p、拡大処理のみ）
 
@@ -110,8 +115,8 @@ GitHub Supportが、このリポジトリをフォークのネットワークか
 
 ## 次にやること
 
-### 1. GitHubの作業の完了を待つ
-GitHub Supportの切り離しが終わったら、ブランチをpushして「Engine」と「Build for Windows」を通す。
+### 1. 統合待ちの変更を入れる
+上の2つがまとまったら入れて、pushし、「Engine」と「Build for Windows」を通す。
 
 ### 2. リリースまで
 [V3_RELEASE_CHECKLIST.md](V3_RELEASE_CHECKLIST.md)の順に進める。Effortを入れたので、4番と5番の試験はやり直し。
